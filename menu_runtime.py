@@ -23,9 +23,8 @@ BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
-FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,shop_hiring.KEY,shop_hiring.MONSTERS)
-LATER_FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,shop_hiring.KEY,shop_hiring.MONSTERS,loadout_controls.KEY)
-FIELDS+=(loadout_controls.KEY,)
+FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
+LATER_FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
 FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
@@ -63,7 +62,7 @@ LABELS[versus.MOD_KEY]='Versus Mode'
 LABELS['guestPlayerControl']='Player-controlled guests'
 LABELS[world_map.EXPANSION]='World Map Event Expansion'
 LABELS[shop_hiring.KEY]='Custom shop hiring'
-LABELS[shop_hiring.MONSTERS]='Large monster hiring'
+LABELS.update({pool['setting']:pool['label']+' hiring' for pool in shop_hiring.presets()})
 LABELS[loadout_controls.KEY]='Expand Skill & Spell Slots'
 def settings(value=None):
  if isinstance(value,dict) and value.get('equipmentSetFreeSkills') is True and 'equipmentSetBonuses' not in value:
@@ -200,6 +199,9 @@ def select_loader(value,executable_hash,sets=False):
   if profile is None:
    raise ValueError('This menu mod does not support the selected game executable version')
   requested={key:LABELS[key] for key in FIELDS if value[key] and key not in ('modPreparation',versus.MOD_KEY,world_map.EXPANSION)}
+  for option in shop_hiring.OPTIONS[1:]:
+   if option in requested:
+    requested[shop_hiring.KEY]=requested.pop(option)
   if value['enemyItemPool']:requested['enemyItemPool']=LABELS['enemyItemPool']
   if value['enemyEquipmentOverrides']:requested['enemyEquipmentOverrides']=LABELS['enemyEquipmentOverrides']
   if value['formationLimit']:requested['formationLimit']='Formation limit'
@@ -249,17 +251,14 @@ def shop_hiring_config(meta,value,read=None):
  editor=meta.get('editor',{})
  hiring=shop_hiring.configuration(editor,value)
  if hiring['mode']=='stock':return b''
- if hiring['mode']=='fixed':
-  roster=shop_hiring.settings(editor.get(shop_hiring.ROSTER))[:shop_hiring.SLOTS]
- else:
-  roster=list(hiring['pool']) if hiring['includeCustom'] else []
-  if hiring['includeMonsters']:
-   roster+=shop_hiring.large_monsters()
-  if len(roster)<shop_hiring.SLOTS:
-   raise ValueError('Shop hiring needs at least ten eligible choices in Random pool. Add more or include large monsters.')
+ random=hiring['mode']=='random'
+ roster=shop_hiring.random_pool(hiring) if random else shop_hiring.settings(editor.get(shop_hiring.ROSTER))[:shop_hiring.SLOTS]
+ if len(roster)<shop_hiring.SLOTS:
+  raise ValueError('Shop hiring needs at least ten eligible choices in Random pool. Add more choices or enable another group.')
+ if len(roster)>shop_hiring.MAX_POOL:
+  raise ValueError(f'Shop hiring supports up to {shop_hiring.MAX_POOL} total pool choices.')
  if read is not None:
   shop_hiring.validate(read(shop_hiring.BATTLE),roster)
- random=hiring['mode']=='random'
  return shop_hiring.ini(roster,random and hiring['afterBattle'],random and hiring['onOpen'],random)
 
 def battle_pilot_applied(config,applied):
@@ -293,7 +292,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v['aiChoices'] and not(v['aiStatus']or v['aiStatusAll']):raise ValueError('Enable AI status scoring with the Buff / Debuff buttons')
  if v['equipmentSetBonuses'] and not project:raise ValueError('Open a project to use Equipment Set Bonuses')
  if v['modPreparation'] and not project:raise ValueError('Open a project to use Mod Preparation')
- if (v[shop_hiring.KEY] or v[shop_hiring.MONSTERS]) and not project:raise ValueError('Open a project to customize shop hiring')
+ if any(v[key] for key in shop_hiring.OPTIONS) and not project:raise ValueError('Open a project to customize shop hiring')
  if weapon_mods.active(v) and not project:raise ValueError('Open a project to use Proficiency II, Throw Reborn or Rouges Reborn')
  if v['enemyArcherRange'] and not project:raise ValueError('Open a project to use Hard Mode')
  if v['levelCap99'] and not project:raise ValueError('Open a project to raise the player level cap')
@@ -419,7 +418,7 @@ def info(config):
          'worldEventExpansionRequired':world_map.requires_expansion(editor),
          'shopHiringRoster':shop_hiring.settings(editor.get(shop_hiring.ROSTER))[:shop_hiring.SLOTS],
          shop_hiring.PLAN:shop_hiring.configuration(editor,value),
-         'shopHiringMonsterChoices':len(shop_hiring.large_monsters()),
+         'shopHiringPresets':shop_hiring.presets(),'shopHiringMaxChoices':shop_hiring.MAX_CHOICES,'shopHiringMaxPool':shop_hiring.MAX_POOL,
          'stockShopHiringRoster':shop_hiring.stock(),
          shop_hiring.ROTATE:editor.get(shop_hiring.ROTATE) is True,
          shop_hiring.REOPEN:editor.get(shop_hiring.REOPEN) is True,
@@ -450,7 +449,7 @@ def save(config,body,atomic):
  if name and versus.MOD_KEY not in body['settings']:value[versus.MOD_KEY]=versus.enabled_in(meta)
  if name and world_map.EXPANSION not in body['settings']:
   value[world_map.EXPANSION]=project_settings(meta)[world_map.EXPANSION]
- for key in (shop_hiring.KEY,shop_hiring.MONSTERS):
+ for key in shop_hiring.OPTIONS:
   if name and key not in body['settings']:
    value[key]=project_settings(meta)[key]
  if name and body.get('keepSavedExpandedBattleLimit') is True:
@@ -471,7 +470,7 @@ def save(config,body,atomic):
  if value['enemyLevelScaling']and not name:raise ValueError('Open a project to scale enemy levels')
  if value['equipmentSetBonuses']and not name:raise ValueError('Open a project to use Equipment Set Bonuses')
  if value['modPreparation']and not name:raise ValueError('Open a project to use Mod Preparation')
- if not name and (value[shop_hiring.KEY] or value[shop_hiring.MONSTERS] or any(key in body for key in (shop_hiring.ROSTER,shop_hiring.PLAN,shop_hiring.ROTATE,shop_hiring.REOPEN))):
+ if not name and (any(value[key] for key in shop_hiring.OPTIONS) or any(key in body for key in (shop_hiring.ROSTER,shop_hiring.PLAN,shop_hiring.ROTATE,shop_hiring.REOPEN))):
   raise ValueError('Open a project to customize shop hiring')
  if name:
   editor=meta.setdefault('editor',{})
@@ -498,7 +497,7 @@ def save(config,body,atomic):
  if any(k in body for k in (modprep_groups.OVERRIDES,'communityClassGroups','communityEquipmentSets','communitySpellSets','communitySkillSets','communityEquipmentPermissions')):raise ValueError('Open a project to save class groups and sets')
  installed=settings((config.state().get('menuRuntime')or{}).get('settings'))
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
- if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or installed[shop_hiring.KEY] or installed[shop_hiring.MONSTERS] or installed['pspSpellRuntime'] or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
+ if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed['pspSpellRuntime'] or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')
  plan=prepare(config,value);state=config.state();receipt,changed=deploy(config,plan,atomic)
  try:

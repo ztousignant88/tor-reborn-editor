@@ -11,17 +11,79 @@ MONSTERS = 'shopHiringLargeMonsters'
 SLOTS = 10
 POOL = 4
 MAX_CHOICES = 64
+MAX_POOL = 160  # Match HIRE_MAX_CHOICES in loader-source/shop_hiring.h.
 NAME_BYTES = 56
 BATTLE = 'battle/battle_data_release.dat'
 
 # Stock recruitable classes and the first templates of their four-sheet families.
 LARGE_FAMILIES = ((range(27, 35), 211), ((35,), 215), (range(36, 40), 235),
                   ((40,), 219), ((41,), 223), ((42,), 227), ((43,), 231))
+TRANSFORMATION_CLASSES = (17, 18)
+
+# Generic racial sheets, with their stock playable jobs from the class-group table.
+# Each tuple is the first of four templates, its name bank, and its class IDs.
+HUMANOID_FAMILIES = (
+    (167, 1, (1, 2, 3, 4, 5, 14, 58)),     # Hawkman
+    (171, 1, (1, 8, 19, 20, 21)),          # Lizardman
+    (175, 2, (1, 2, 3, 15, 19, 20, 21)),   # Lamia
+    (179, 1, (1, 2, 3, 5, 7, 8, 19, 20, 21)),  # Orc
+    (199, 2, (14, 22)),                    # Faerie
+    (203, 1, (1, 22)),                     # Gremlin
+    (207, 2, (8, 22, 62)),                 # Pumpkinhead
+)
+UNDEAD_FAMILIES = (
+    (183, 1, (1, 2, 3, 6, 7)), (187, 2, (1, 2, 3, 6, 7)),  # Skeleton
+    (191, 1, (3, 15)), (195, 2, (3, 15)),                    # Ghost
+)
+
+POOL_FIELDS = {
+    'includeMonsters': MONSTERS,
+    'includeHumanoids': 'shopHiringHumanoids',
+    'includeUndead': 'shopHiringUndead',
+    'includeTransformations': 'shopHiringTransformations',
+}
+OPTIONS = (KEY, *POOL_FIELDS.values())
+
+
+def family_choices(families):
+    return [{'class': klass, 'templates': list(range(first, first + POOL)), 'bank': bank}
+            for first, bank, classes in families for klass in classes]
 
 
 def large_monsters():
-    return [{'class': klass, 'templates': list(range(first, first + POOL)), 'bank': 3}
-            for family, first in LARGE_FAMILIES for klass in family]
+    return family_choices((first, 3, classes) for classes, first in LARGE_FAMILIES)
+
+
+def presets():
+    choices = (
+        ('Large monsters', large_monsters()),
+        ('Humanoid races', family_choices(HUMANOID_FAMILIES)),
+        ('Skeletons and ghosts', family_choices(UNDEAD_FAMILIES)),
+        ('Divine Knight and Lich', family_choices(
+            ((159, 1, TRANSFORMATION_CLASSES), (163, 2, TRANSFORMATION_CLASSES)))),
+    )
+    return [
+        {'key': key, 'setting': setting, 'label': label, 'choices': rows}
+        for (key, setting), (label, rows) in zip(POOL_FIELDS.items(), choices, strict=True)
+    ]
+
+
+def random_pool(value):
+    rows = [row for row in value['pool']
+            if value['includeCustom'] and
+            (value['includeTransformations'] or row['class'] not in TRANSFORMATION_CLASSES)]
+    def choice_key(row):
+        return row['class'], tuple(row['templates']), row['bank']
+    seen = {choice_key(row) for row in rows if 'identity' not in row}
+    for pool in presets():
+        if not value[pool['key']]:
+            continue
+        for row in pool['choices']:
+            token = choice_key(row)
+            if token not in seen:
+                rows.append(row)
+                seen.add(token)
+    return rows
 
 
 def stock():
@@ -84,33 +146,34 @@ def settings(value, *, pool=False):
 
 def plan(value):
     keys = {'mode', 'pool', 'includeCustom', 'includeMonsters', 'afterBattle', 'onOpen'}
-    if (not isinstance(value, dict) or value.keys() != keys or
+    if (not isinstance(value, dict) or not keys <= value.keys() <= keys | POOL_FIELDS.keys() or
             value['mode'] not in ('stock', 'fixed', 'random') or
-            any(type(value[key]) is not bool for key in ('includeCustom', 'includeMonsters', 'afterBattle', 'onOpen'))):
+            any(type(value[key]) is not bool for key in value.keys() - {'mode', 'pool'})):
         raise ValueError('Invalid shop hiring mode or random pool settings.')
-    return {**value, 'pool': settings(value['pool'], pool=True)}
+    return {**dict.fromkeys(POOL_FIELDS, False), **value, 'pool': settings(value['pool'], pool=True)}
 
 
 def configuration(editor, value):
     if PLAN in editor:
         return plan(editor[PLAN])
-    custom, monsters = (bool(value.get(key)) for key in (KEY, MONSTERS))
+    custom = bool(value.get(KEY))
+    pools = {option: bool(value.get(key)) for option, key in POOL_FIELDS.items()}
     after, reopen = (editor.get(key) is True for key in (ROTATE, REOPEN))
-    random = monsters or (custom and (after or reopen))
+    random = any(pools.values()) or (custom and (after or reopen))
     existing = settings(editor.get(ROSTER))
     if random and custom:
         pool = [{**row, 'bank': row.get('bank', 1 if i < 5 else 2)} for i, row in enumerate(existing)]
     else:
         pool = existing[SLOTS:] or stock_pool()
     return {'mode': 'random' if random else 'fixed' if custom else 'stock',
-            'pool': pool, 'includeCustom': custom or not monsters, 'includeMonsters': monsters,
+            'pool': pool, 'includeCustom': custom or not any(pools.values()), **pools,
             'afterBattle': after, 'onOpen': reopen}
 
 
 def flags(value):
     mode = value['mode']
     return {KEY: mode == 'fixed' or (mode == 'random' and value['includeCustom']),
-            MONSTERS: mode == 'random' and value['includeMonsters']}
+            **{key: mode == 'random' and value[option] for option, key in POOL_FIELDS.items()}}
 
 
 def validate(data, roster):

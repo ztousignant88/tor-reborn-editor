@@ -1187,13 +1187,22 @@ that name in its current language. For a regular offer using a single sheet,
 open **Name and clan** to give it a custom identity. Both kinds of identity are
 used in the Hire preview and carried into the army when purchased.
 
-In **Random pool**, use **Pool contents** to include custom choices, large
-monsters, or both. **Add pool choice** adds a class and sheet combination to the
-custom list, which supports up to 64 choices. Large monsters adds all 17 normally
-recruitable large classes. The pool needs at least ten eligible choices, and each
-entry can be drawn once per lineup. Choose **After each battle** or **When
-reopening Hire** under **Reroll lineup** to refresh the draw. With both off,
-the game draws a lineup when Hire is initialized and keeps it for that session.
+In **Random pool**, use **Pool contents** to combine custom choices with these presets.
+
+- **Humanoid races** includes Hawkmen, Lizardmen, Lamiae, Orcs, Faeries, Gremlins and Pumpkinheads with their playable classes.
+- **Skeletons and ghosts** includes both forms' playable classes.
+- **Large monsters** includes the 17 normally recruitable large classes.
+- **Divine Knight and Lich** adds these two classes and enables custom random choices for them.
+
+**Add pool choice** adds a class and sheet combination to the custom list, which
+supports up to 64 choices. The combined pool supports up to 160 choices and
+requires at least ten eligible choices. Each entry can be drawn once per lineup.
+Choose **After each battle** or **When reopening Hire** under **Reroll lineup**
+to refresh the draw. With both off, the game draws when Hire is initialized and
+keeps the lineup for that session.
+
+In either custom mode, hired Songstresses start with Ardent Conga and Weakening
+Joropo equipped. A copy of each spellbook is added to the army's inventory.
 
 Save the project, apply it, and restart the game. Battle recruitment and story
 joins use separate rules.

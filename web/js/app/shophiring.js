@@ -55,10 +55,25 @@ export class ShopHiringEditor{
   const random=mode==='random';
   const custom=mode==='fixed'||(random&&plan.includeCustom);
   const roster=random?plan.pool:mods.shopHiringRoster;
-  const monsterCount=mods.saved?.shopHiringMonsterChoices??0;
-  const eligible=random?(plan.includeCustom?roster.length:0)+(plan.includeMonsters?monsterCount:0):0;
-  const poolStatus=random&&!plan.includeCustom&&!plan.includeMonsters?'Choose what to include in the pool.':
-   eligible<10?`${eligible} eligible choices. Add ${10-eligible} more or include large monsters.`:
+  const presets=mods.saved?.shopHiringPresets??[];
+  const maxCustom=mods.saved?.shopHiringMaxChoices??64;
+  const maxPool=mods.saved?.shopHiringMaxPool??160;
+  const transformations=new Set(presets.find(preset=>preset.key==='includeTransformations')?.choices.map(row=>row.class));
+  const customPool=random&&plan.includeCustom?roster.filter(row=>plan.includeTransformations||!transformations.has(row.class)):[];
+  const seen=new Set(customPool.filter(row=>!row.identity).map(row=>JSON.stringify([row.class,row.templates,row.bank])));
+  let eligible=customPool.length;
+  for(const preset of presets){
+   if(!random||!plan[preset.key])continue;
+   for(const row of preset.choices){
+    const key=JSON.stringify([row.class,row.templates,row.bank]);
+    if(seen.has(key))continue;
+    seen.add(key);
+    eligible++;
+   }
+  }
+  const poolStatus=!eligible?'Choose what to include in the pool.':
+   eligible<10?`${eligible} eligible choices. Add ${10-eligible} more or enable another group.`:
+   eligible>maxPool?`${eligible} choices exceed the ${maxPool}-choice limit.`:
    `Draws ten offers from ${eligible} eligible choices.`;
   const modeOptions=[['stock','Game default'],['fixed','Fixed roster'],['random','Random pool']];
   const heading=embedded?'<h2>Shop hiring</h2>':'<h1>Shop hiring</h1>';
@@ -68,22 +83,26 @@ export class ShopHiringEditor{
      ${modeOptions.map(([id,label])=>`<label><input type="radio" name="hire-mode" value="${id}" ${mode===id?'checked':''} ${editable?'':'disabled'}> ${label}</label>`).join('')}
     </fieldset>
     ${!mods.info.project?'<p class="hint">Open a project to edit shop hiring.</p>':!plan?'<p class="hint">Restart the editor to load the updated hiring settings.</p>':''}
+    ${mode!=='stock'?'<p class="hint">Hired Songstresses start with Ardent Conga and Weakening Joropo equipped.</p>':''}
     ${mode==='fixed'?'<p class="hint">Set the ten offers that appear each time you open Hire.</p>':''}
     ${random?`
      <div class="hiring-pool-options">
      <fieldset><legend>Pool contents</legend>
       <label class="menu-mod-option"><input type="checkbox" data-hire-option="includeCustom" ${plan.includeCustom?'checked':''} ${editable?'':'disabled'}> <span>Custom choices</span></label>
-      <label class="menu-mod-option"><input type="checkbox" data-hire-option="includeMonsters" ${plan.includeMonsters?'checked':''} ${editable?'':'disabled'}> <span>Large monsters (${monsterCount})</span></label>
+      ${presets.map(({key,label,choices})=>`<label class="menu-mod-option"><input type="checkbox" data-hire-option="${esc(key)}" ${plan[key]?'checked':''} ${editable?'':'disabled'}>
+       <span>${esc(label)} (${choices.length})${key==='includeHumanoids'?'<small>Hawkmen, lizardmen, lamiae, orcs, faeries, gremlins and pumpkinheads</small>':''}</span></label>`).join('')}
      </fieldset>
      <fieldset><legend>Reroll lineup</legend>
       <label class="menu-mod-option"><input type="checkbox" data-hire-option="afterBattle" ${plan.afterBattle?'checked':''} ${editable?'':'disabled'}> <span>After each battle</span></label>
       <label class="menu-mod-option"><input type="checkbox" data-hire-option="onOpen" ${plan.onOpen?'checked':''} ${editable?'':'disabled'}> <span>When reopening Hire</span></label>
      </fieldset>
      </div>
-     <p class="${eligible<10?'error':'hint'}" aria-live="polite">${poolStatus}</p>`:''}
+     <p class="${eligible<10||eligible>maxPool?'error':'hint'}" aria-live="polite">${poolStatus}</p>
+     ${random&&plan.includeCustom&&!plan.includeTransformations&&roster.some(row=>transformations.has(row.class))
+       ?'<p class="hint">Enable Divine Knight and Lich to include your saved choices for those classes.</p>':''}`:''}
     ${custom?`
      <div class="hiring-actions">
-      ${random?`<button type="button" data-hire-add ${editable&&roster.length<64?'':'disabled'}>Add pool choice</button>`:''}
+      ${random?`<button type="button" data-hire-add ${editable&&roster.length<maxCustom?'':'disabled'}>Add pool choice</button>`:''}
       <button type="button" data-hire-reset ${editable?'':'disabled'}>${random?'Reset custom pool':'Restore stock slots'}</button>
      </div>
      <table class="hiring-table"><thead><tr><th scope="col">${random?'Choice':'Slot'}</th><th scope="col">Class</th><th scope="col">Character or pool</th><th scope="col">Name bank</th><th scope="col">Identity</th>${random?'<th scope="col"></th>':''}</tr></thead>
@@ -91,7 +110,7 @@ export class ShopHiringEditor{
    </div>`;
   const changed=()=>{
    mods.value.customShopHiring=plan.mode==='fixed'||(plan.mode==='random'&&plan.includeCustom);
-   mods.value.shopHiringLargeMonsters=plan.mode==='random'&&plan.includeMonsters;
+   for(const {key,setting} of presets)mods.value[setting]=plan.mode==='random'&&plan[key];
    onChange();
   };
   for(const input of detail.querySelectorAll('[name="hire-mode"]'))input.onchange=()=>{

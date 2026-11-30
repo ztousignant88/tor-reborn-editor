@@ -124,7 +124,8 @@ export class MenuMods{
   }
  }
  enabledIn(scope){
-  if(scope==='menu'&&(this.value.expandedBattleLimit||this.value.customShopHiring||this.value.shopHiringLargeMonsters))return true;
+  if(scope==='menu'&&(this.value.expandedBattleLimit||this.value.customShopHiring||
+     this.saved?.shopHiringPresets?.some(({setting})=>this.value[setting])))return true;
   return scopedOptions(scope).some(([key])=>this.value[key]);
  }
  dirtyIn(scope){

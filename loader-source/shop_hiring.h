@@ -2,8 +2,9 @@
    details. The two template relays replace just the randomly picked sheet. */
 enum { HIRE_COUNT = 10, HIRE_POOL = 4, HIRE_BANK = HIRE_COUNT / 2 };
 enum { HIRE_UNIT_START = 0x260, HIRE_UNIT_STRIDE = 0x1b8 };
-enum { HIRE_MAX_CHOICES = 81, HIRE_MONSTER_BANK = 2 };
+enum { HIRE_MAX_CHOICES = 160, HIRE_MONSTER_BANK = 2 };
 enum { HIRE_NAME_START = HIRE_UNIT_START + HIRE_COUNT * HIRE_UNIT_STRIDE, HIRE_NAME_STRIDE = 0x3e, HIRE_NAME_BYTES = 56 };
+enum { HIRE_PARTY_CORE = 0x40, HIRE_SPELL_SLOTS = 0xfc, HIRE_SONGSTRESS = 62 };
 
 static uint16_t hire_templates[HIRE_COUNT][HIRE_POOL];
 static uint32_t hire_name_banks[HIRE_COUNT];
@@ -42,6 +43,11 @@ static const unsigned hire_prepare_appearance = 0x3494f0;
 static const unsigned hire_campaign = 0x2c80e0;
 static const unsigned hire_template_pointer = 0xd68340;
 static const unsigned hire_class_pointer = 0xd68338;
+static const unsigned hire_commodity_pointer = 0xd68318;
+static const unsigned hire_add_party_member = 0x31bd40;
+static const unsigned hire_add_item = 0x39d910;
+static const unsigned hire_purchase_call = 0x40bf7a;
+static const uint8_t hire_purchase_original[] = {0xe8,0xc1,0xfd,0xf0,0xff};
 static const unsigned hire_native_format = 0x5c7f0;
 static const unsigned hire_bind_picture = 0x2698b0;
 static const unsigned hire_size_picture = 0x25e760;
@@ -69,6 +75,11 @@ static const unsigned hire_prepare_appearance = 0x346570;
 static const unsigned hire_campaign = 0x2c6080;
 static const unsigned hire_template_pointer = 0xd78e80;
 static const unsigned hire_class_pointer = 0xd78e78;
+static const unsigned hire_commodity_pointer = 0xd78e58;
+static const unsigned hire_add_party_member = 0x3194f0;
+static const unsigned hire_add_item = 0x39a920;
+static const unsigned hire_purchase_call = 0x408dc7;
+static const uint8_t hire_purchase_original[] = {0xe8,0x24,0x07,0xf1,0xff};
 static const unsigned hire_native_format = 0x5bfc0;
 static const unsigned hire_bind_picture = 0x267720;
 static const unsigned hire_size_picture = 0x25c580;
@@ -112,6 +123,46 @@ static const uint8_t *hire_sheet(const uint8_t *unit) {
     uint16_t ident;
     memcpy(&ident, unit, sizeof(ident));
     return hire_table_row(hire_template_pointer, ident, 0x3a);
+}
+
+static uint8_t *hire_purchase(void *army, const uint8_t *offer, const void *name, uint8_t mode) {
+    uint8_t *(*add_member)(void *, const uint8_t *, const void *, uint8_t) = (void *)(mm_base + hire_add_party_member);
+    uint8_t *member = add_member(army, offer, name, mode);
+    if (!member || member[HIRE_PARTY_CORE + 0x49] != HIRE_SONGSTRESS)
+        return member;
+
+    uint8_t *loadout = member + HIRE_PARTY_CORE + HIRE_SPELL_SLOTS;
+    uint16_t slots[4];
+    memcpy(slots, loadout, sizeof(slots));
+    static const struct { uint16_t book, effect; } songs[] = {
+        {1407, 257}, /* Ardent Conga */
+        {1408, 258}, /* Weakening Joropo */
+    };
+    void *(*add_item)(void *, void *, uint16_t) = (void *)(mm_base + hire_add_item);
+    for (unsigned i = 0; i < sizeof(songs) / sizeof(songs[0]); ++i) {
+        unsigned empty = 4;
+        unsigned slot = 0;
+        for (; slot < 4 && slots[slot] != songs[i].book; ++slot)
+            if (!slots[slot] && empty == 4)
+                empty = slot;
+        if (slot < 4 || empty == 4)
+            continue;
+        const uint8_t *book = hire_table_row(hire_commodity_pointer, songs[i].book - 1000, 6);
+        uint16_t effect;
+        if (!book || book[2] != 0x22)
+            continue;
+        memcpy(&effect, book + 4, sizeof(effect));
+        if (effect != songs[i].effect)
+            continue;
+
+        /* Equipped spells count against the army's spellbook inventory. */
+        uint8_t award[2] = {0};
+        add_item(army, award, songs[i].book);
+        if (award[0])
+            slots[empty] = songs[i].book;
+    }
+    memcpy(loadout, slots, sizeof(slots));
+    return member;
 }
 
 /* The stock status window compares template IDs to the first female human.
@@ -424,6 +475,10 @@ static void mm_install_shop_hiring(const wchar_t *config) {
             return;
         }
     }
+    if (memcmp(mm_base + hire_purchase_call, hire_purchase_original, sizeof(hire_purchase_original))) {
+        mm_log("Shop hiring: purchase fingerprint differs.\r\n");
+        return;
+    }
     static const uint8_t size_signature[] = {0x48,0x89,0x5c,0x24,0x18,0x57,0x48,0x83,0xec,0x20};
     if (memcmp(mm_base + hire_size_picture, size_signature, sizeof(size_signature))) {
         mm_log("Shop hiring: picture resizing fingerprint differs.\r\n");
@@ -484,7 +539,10 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     memcpy(relay + 320, count_args, sizeof(count_args));
     mm_abs_jump(relay + 320 + sizeof(count_args), (void *)hire_count_sex);
     hire_make_call(art[6], hire_art_calls[6].at, relay + 320);
-    FlushInstructionCache(GetCurrentProcess(), relay, 340);
+    uint8_t purchase[5];
+    mm_abs_jump(relay + 352, (void *)hire_purchase);
+    hire_make_call(purchase, hire_purchase_call, relay + 352);
+    FlushInstructionCache(GetCurrentProcess(), relay, 366);
     if (!mm_write(mm_base + hire_class_table, classes, sizeof(classes)) ||
         !mm_write(mm_base + hire_sites[0].at, patches[0], sizeof(patches[0])) ||
         !mm_write(mm_base + hire_sites[1].at, patches[1], sizeof(patches[1])) ||
@@ -496,7 +554,8 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         !mm_write(mm_base + hire_art_calls[3].at, art[3], sizeof(art[3])) ||
         !mm_write(mm_base + hire_art_calls[4].at, art[4], sizeof(art[4])) ||
         !mm_write(mm_base + hire_art_calls[5].at, art[5], sizeof(art[5])) ||
-        !mm_write(mm_base + hire_art_calls[6].at, art[6], sizeof(art[6]))) {
+        !mm_write(mm_base + hire_art_calls[6].at, art[6], sizeof(art[6])) ||
+        !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase))) {
         mm_write(mm_base + hire_class_table, original_classes, sizeof(original_classes));
         for (unsigned i = 0; i < 2; ++i)
             mm_write(mm_base + hire_sites[i].at, hire_sites[i].original, sizeof(hire_sites[i].original));
@@ -504,6 +563,7 @@ static void mm_install_shop_hiring(const wchar_t *config) {
             mm_write(mm_base + hire_generation_calls[i].at, hire_generation_calls[i].original, sizeof(calls[i]));
         for (unsigned i = 0; i < HIRE_ART_CALLS; ++i)
             mm_write(mm_base + hire_art_calls[i].at, hire_art_calls[i].original, sizeof(art[i]));
+        mm_write(mm_base + hire_purchase_call, hire_purchase_original, sizeof(hire_purchase_original));
         mm_log("Shop hiring: could not install the roster.\r\n");
         return;
     }
