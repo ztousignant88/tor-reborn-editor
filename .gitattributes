@@ -1,2 +1,4 @@
 /tools/class_change/*/modprep-classgroups-project.json text eol=lf
 /tools/class_change/*/*.bin -text
+# fingerprinted by tools/weapon_mods/manifest.json: keep the exact bytes (no line-ending changes)
+/tools/weapon_mods/*.json -text
