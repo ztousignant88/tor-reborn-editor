@@ -14,6 +14,7 @@ MAX_CHOICES = 64
 MAX_POOL = 164  # Match HIRE_MAX_CHOICES in loader-source/shop_hiring.h.
 NAME_BYTES = 56
 BATTLE = 'battle/battle_data_release.dat'
+UNUSED_PUMPKINHEAD_CLASS = 26
 
 # Stock recruitable classes and the first templates of their four-sheet families.
 LARGE_FAMILIES = ((range(27, 35), 211), ((35,), 215), (range(36, 40), 235),
@@ -188,6 +189,10 @@ def validate(data, roster):
         klass = row['class']
         if klass >= classes.count or not any(classes.row(klass)):
             raise ValueError(f'Shop hiring choice {i} references unavailable class #{klass}.')
+        class_row = classes.row(klass)
+        if (klass == UNUSED_PUMPKINHEAD_CLASS and not class_row[0x56]
+                and u16(class_row, 0xB2) == UNUSED_PUMPKINHEAD_CLASS):
+            raise ValueError(f'Shop hiring choice {i} uses the unused Pumpkinhead class #26. Choose a different class.')
         for ident in set(row['templates']):
             if ident >= templates.count or not u16(templates.row(ident), 0x18):
                 raise ValueError(f'Shop hiring choice {i} references unavailable character sheet #{ident}.')

@@ -13,7 +13,7 @@ import { buildPakd, isXlce, parsePakd, parseXlce, view } from '../lib/pakd.js';
 import { rebuildPakd } from '../lib/artrebuild.js';
 import { encodeDat, loadDat } from '../game/datfile.js';
 import { CLASS_TEXT_ENTRY, CLASS_TEXT_PREFIX, classTextCount, linkClassText, missingClassTextLinks } from '../game/classtext.js';
-import { loadIconArchive } from '../game/icons.js';
+import { invalidateIconArchive, loadIconArchive } from '../game/icons.js';
 import { LocalizeFile } from '../game/localize.js';
 import { LANGUAGES } from '../game/texts.js';
 import { decodeForEdit, encodeFromEdit } from '../game/textcodec.js';
@@ -872,6 +872,7 @@ export class DataEditor {
           <div class="meta">${esc(kind === 'effect' ? 'Effect' : this.kind.title)} #${i} · ${this.table().rowSize}-byte record</div>
           <div class="data-names"></div>
           <div data-custom-icon hidden></div>
+          ${kind === 'class' && i > 0 ? '<div data-class-list-art></div>' : ''}
           ${KIND_HINTS[kind] ? `<p class="hint">${KIND_HINTS[kind]}</p>` : ''}
           ${kind === 'class' && this.marks && this.marks.mark(i) !== null ? '<div class="data-mark"></div>' : ''}
           <div class="data-actions">
@@ -919,11 +920,77 @@ export class DataEditor {
       this.select(to);
     });
     this.renderNames(detail.querySelector('.data-names'), kind, i);
+    if (kind === 'class' && i > 0) this.renderClassListArt(detail.querySelector('[data-class-list-art]'), i);
     this.renderCustomIcon(detail.querySelector('[data-custom-icon]'), kind, row);
     const skillBox = detail.querySelector('.data-linked-skills');
     for (const skill of skills) this.renderLinkedSkill(skillBox, skill);
     this.renderMark(detail.querySelector('.data-mark'), i);
     this.renderGroups(detail, schema, row, i);
+  }
+
+  renderClassListArt(host, classId) {
+    const tables = this.ctx.tables();
+    const characters = tables.customCharacters;
+    const project = this.menuMods?.info.project;
+    if (!project || !characters.length) {
+      host.innerHTML = '<details class="class-list-art"><summary>Class-list artwork</summary>'
+        + '<p class="hint">Open the project containing the imported character sprite to create its icon here.</p></details>';
+      return;
+    }
+    const selected = characters.find(character => character.classId === classId)?.template ?? 0;
+    host.innerHTML = `<details class="class-list-art">
+      <summary>Class-list artwork</summary>
+      <div class="data-actions"><span data-character-picker></span>
+        <button type="button" data-create-class-art>Use selected sprite</button>
+      </div>
+      <p class="hint">Creates the class-list icon for this character’s race or sex.</p>
+    </details>`;
+    const create = host.querySelector('[data-create-class-art]');
+    const picker = createPicker({
+      options: characters.map(character => ({
+        id: character.template, name: character.name, look: () => tables.templateLook(character.template),
+      })),
+      value: selected, emptyLabel: 'Choose a project character', allowRaw: false,
+      onChange: value => { create.disabled = !Number(value); },
+    });
+    picker.setAttribute('aria-label', 'Character for class-list artwork');
+    picker.disabled = !!this.ctx.readOnly?.();
+    create.disabled = picker.disabled || !selected;
+    host.querySelector('[data-character-picker]').append(picker);
+    create.onclick = async () => {
+      const template = Number(picker.value);
+      create.disabled = true;
+      try {
+        if (this.ctx.pending() && !await this.ctx.saveChanges()) return;
+        const info = await source.info();
+        if (info.project !== project) throw new Error('The project changed. Choose the class again.');
+        const { stageArtImport } = await import('../game/artimport.js');
+        this.ctx.setStatus('Building class-list artwork…');
+        const result = await stageArtImport({
+          title: 'Class-list artwork', files: [],
+          classListSprite: { classId, template, battleRevision: this.dat.revision?.split(':').at(-1) },
+        }, { name: project, baseProject: project, dataRoot: info.dataRoot, intoOpen: true });
+        const refreshed = await loadDat(PATH);
+        invalidateIconArchive('com_class');
+        if (this.ctx.pending()) {
+          this.ctx.toast('Class-list artwork saved. Your other edits are still open.');
+          return;
+        }
+        Object.assign(this.dat, refreshed);
+        this.keepOriginal();
+        this.refreshBattleData();
+        this.ctx.onChange();
+        this.renderList();
+        this.renderDetail();
+        this.ctx.setStatus(`Class-list icon #${result.classIcon} saved to ${project}`);
+        this.ctx.toast('Class-list artwork saved to the project. Apply the project to see it in game.');
+      } catch (error) {
+        this.ctx.setStatus(error.message, true);
+        this.ctx.toast(error.message, true);
+      } finally {
+        if (create.isConnected) create.disabled = false;
+      }
+    };
   }
 
   renderCustomIcon(host, kind, row) {
@@ -1178,6 +1245,17 @@ export class DataEditor {
       control = createPicker({ options: this.ctx.tables().lists.unitName, value, onChange: commit, allowRaw: false });
     } else if (f.type === 'enum' && kind === 'class' && f.offset >= 0x98 && f.offset <= 0xa4) {
       const options = f.options.map(([id, name]) => ({ id, name }));
+      if (value < 255) {
+        let selected = options.find(option => option.id === value);
+        if (!selected) {
+          selected = { id: value, name: `Class menu art ${value}` };
+          options.push(selected);
+        }
+        selected.art = async () => {
+          const texture = (await loadIconArchive('com_class')).get(`com_class00_unit${pad(value, 4)}_00`);
+          return texture ? textureCanvas(texture, 0.5) : null;
+        };
+      }
       control = createPicker({ options, value, onChange: commit, allowRaw: false, beforeOpen: () => this.classMenuArtOptions(f) });
     } else if (f.type === 'enum') {
       control = document.createElement('select');

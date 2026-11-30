@@ -446,6 +446,10 @@ Developer pages, served while the editor runs:
     the text in the game's class text index. To repair a class from an older project whose
     text is visible in the editor but blank in game, open **Stats & Values**, save the project,
     and apply it again.
+  - Use **Class-list artwork** on the class sheet to build the standing icon and
+    small face from a saved project character. Select the character, click
+    **Use selected sprite**, then apply the project. The editor updates the class
+    variant for that character's race or sex.
 - **Class mark** (classes 0–79): the item the class-change screen asks for to change into
   the class. The list is `menu/menu_data.dat` entry 35, one item per class; marks are items
   of type 35, and which class a mark serves is only recorded there. Pick any mark, or
@@ -1194,7 +1198,7 @@ the checkboxes to add or remove presets.
 
 - **Human classes** adds 15 generic jobs for both male and female humans.
 - **Humanoid races** includes Hawkmen, Lizardmen, Lamiae, Orcs, Faeries, Gremlins and Pumpkinheads with their playable classes.
-- **Skeletons and ghosts** includes both forms' playable classes.
+- **Skeletons and ghosts** includes their playable classes. Both Skeleton variants can be Warriors.
 - **Large monsters** includes the 17 normally recruitable large classes.
 - **Divine Knight and Lich** adds these two classes and enables custom random choices for them.
 

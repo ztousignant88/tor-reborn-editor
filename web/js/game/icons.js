@@ -84,6 +84,11 @@ function rawArchive(name){
   return archives.get(name);
 }
 
+export function invalidateIconArchive(name){
+  archives.delete(name);
+  for(const key of merged.keys())if(key.startsWith(name+':'))merged.delete(key);
+}
+
 export function loadIconArchive(name,lang='en-us'){
   if(!LANGUAGES.has(lang))lang='en-us';
   const key=`${name}:${lang}`;

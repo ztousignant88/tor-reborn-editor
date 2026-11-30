@@ -25,6 +25,7 @@ import ai_validation
 import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 import class_change
+import class_list_art
 import dorgalua_xl
 import integrated_content
 import battle_encounters
@@ -1802,6 +1803,28 @@ class Handler(SimpleHTTPRequestHandler):
         self._json({"ok": True, "restored": restored, "runtimeFiles": runtime_files})
 
 
+def _class_list_sprite_entries(config, spec, content, read):
+    if (not isinstance(spec, dict) or
+            any(type(spec.get(key)) is not int for key in ('classId', 'template'))):
+        raise ValueError('Choose a class and a saved project character.')
+    character = next((c for c in config.custom_characters() if c['template'] == spec['template']), None)
+    if character is None:
+        raise ValueError('The selected character is no longer part of this project.')
+    battle_path, art_path = class_list_art.BATTLE, class_list_art.ARCHIVE
+    raw_art = read(art_path) if art_path in content else config.read_editable(config.resolve(art_path))
+    old_art = content.get(art_path, raw_art)
+    old_battle = content[battle_path] if battle_path in content else config.read_editable(config.resolve(battle_path))
+    if spec.get('battleRevision') != _sha1(old_battle):
+        raise ValueError('The class table changed. Reload the project before creating its icon.')
+    body = config.read_editable(config.resolve(f"object/{character['stem']}.dat"))
+    battle, art, icon = class_list_art.build(old_battle, raw_art, old_art, body, character, spec['classId'])
+    return [
+        {'path': path, 'expectedSHA256': hashlib.sha256(before).hexdigest(),
+         'data': base64.b64encode(after).decode('ascii')}
+        for path, before, after in ((battle_path, old_battle, battle), (art_path, old_art, art))
+    ], icon
+
+
 def _stage_art_project(config, body, project_view=None):
     """Commit verified art to a new or open project without activating game files."""
     if config.read_only:
@@ -1817,7 +1840,11 @@ def _stage_art_project(config, body, project_view=None):
         raise ValueError("Game folder changed; reload before importing")
     entries = body.get("files")
     new_icon = body.get("icon")
-    if not isinstance(entries, list) or len(entries) > 128 or (not entries) != (new_icon is not None):
+    class_sprite = body.get('classListSprite')
+    if class_sprite is not None:
+        if not into_open or entries != [] or new_icon is not None:
+            raise ValueError('Save class-list artwork into the open project.')
+    elif not isinstance(entries, list) or len(entries) > 128 or (not entries) != (new_icon is not None):
         raise ValueError("Choose one new icon or 1 to 128 rebuilt art files")
     title = body.get("title", "Art import")
     if not isinstance(title, str) or len(title) > 200:
@@ -1830,8 +1857,11 @@ def _stage_art_project(config, body, project_view=None):
             raise FileExistsError("Choose a new project name; existing projects are preserved")
         content, defaults, read = {}, {}, None
         if project_view:
-            content, defaults, read = project_view(strict=True) if new_icon is not None else project_view()
+            content, defaults, read = project_view(strict=True) if new_icon is not None or class_sprite is not None else project_view()
         table = bytearray(config.virtual_table(content))
+        class_icon = None
+        if class_sprite is not None:
+            entries, class_icon = _class_list_sprite_entries(config, class_sprite, content, read)
         icon = None
         if new_icon is not None:
             icon = icon_import.icon_record(new_icon)
@@ -1913,7 +1943,7 @@ def _stage_art_project(config, body, project_view=None):
             for rel, path, data in changes:
                 copy = stage / "files" / rel
                 base_data = None
-                if icon is not None and rel in content:
+                if rel in content and (icon is not None or class_icon is not None and rel == class_list_art.ARCHIVE):
                     base_data = read(rel)
                 elif rel in content:
                     base_data = read(rel)
@@ -1970,7 +2000,10 @@ def _stage_art_project(config, body, project_view=None):
             if stage.exists() and stage.resolve().parent == config.project_root.resolve() and stage.name.startswith(".art-stage-"):
                 shutil.rmtree(stage)
             raise
-    return {"ok": True, "project": name, "files": len(changes), "gameChanged": False, "intoOpen": into_open}
+    result = {"ok": True, "project": name, "files": len(changes), "gameChanged": False, "intoOpen": into_open}
+    if class_icon is not None:
+        result["classIcon"] = class_icon
+    return result
 
 
 def _set_recorded_size(table: bytearray, rel: str, size: int):

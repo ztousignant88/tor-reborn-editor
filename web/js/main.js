@@ -948,6 +948,7 @@ function openDataEditor() {
     const editor = new DataEditor($('#data-layout'), { tables: () => state.tables, lang: () => $('#lang').value, toast, setStatus,
       onChange: () => { state.tables?.updateProjectOptions(editor.menuMods); updateToolbar(); }, readOnly: () => !!state.info?.readOnly,
       createModProject: () => projects.saveAs(),
+      pending: () => pendingChanges().total, saveChanges: () => save(),
       openWorldMap,
       onOpenData: () => { state.mode = 'data'; highlightMode('data'); } });
     await editor.open();

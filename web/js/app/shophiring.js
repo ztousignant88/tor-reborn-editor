@@ -6,6 +6,13 @@ import {addLook,createPicker} from '../ui/picker.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const HIRING_TEMPLATES=[159,160,161,162,163,164,165,166];
 const nameBanks=['','Male','Female','Monster'];
+const unusedPumpkinheadClass=26;
+
+function unusedHireClass(tables,id){
+ if(id!==unusedPumpkinheadClass||id>=tables.tables.class.count)return false;
+ const row=tables.tables.class.row(id);
+ return row[0x56]===0&&view(row).getUint16(0xb2,true)===unusedPumpkinheadClass;
+}
 
 function hiringLook(tables,sheet,klass){
  if(tables.templateSprite(sheet)>0)return tables.templateLook(sheet);
@@ -71,7 +78,7 @@ export class ShopHiringEditor{
   const roster=random?plan.pool:mods.shopHiringRoster;
   const presets=mods.saved?.shopHiringPresets??[];
   const maxCustom=mods.saved?.shopHiringMaxChoices??64;
-  const maxPool=mods.saved?.shopHiringMaxPool??160;
+  const maxPool=mods.saved?.shopHiringMaxPool??164;
   const transformations=new Set(presets.find(preset=>preset.key==='includeTransformations')?.choices.map(row=>row.class));
   const customPool=random&&plan.includeCustom?roster.filter(row=>plan.includeTransformations||!transformations.has(row.class)):[];
   const choiceKey=row=>JSON.stringify([row.class,row.templates,row.bank]);
@@ -217,7 +224,7 @@ export class ShopHiringEditor{
    const rebuildClass=()=>{
     const sheet=entry.templates[0];
     const classes=tables.classOptionsFor(sheet,entry.class)
-     .filter(({id})=>id>0 && id<=255 && tables.tables.class.row(id).some(Boolean))
+     .filter(({id})=>id>0 && id<=255 && tables.tables.class.row(id).some(Boolean) && !unusedHireClass(tables,id))
      .map(option=>({...option,look:()=>hiringLook(tables,sheet,option.id)}));
     const picker=createPicker({options:classes,value:entry.class,allowRaw:false,onChange:value=>{
      entry.class=Number(value);
@@ -226,6 +233,12 @@ export class ShopHiringEditor{
     picker.setAttribute('aria-label',`Hiring slot ${index+1} class`);
     picker.disabled=!editable||!custom;
     klassCell.replaceChildren(picker);
+    if(unusedHireClass(tables,entry.class)){
+     const warning=document.createElement('small');
+     warning.className='error';
+     warning.textContent='Class #26 is unused. Choose a different class.';
+     klassCell.append(warning);
+    }
    };
    rebuildClass();
    const rebuildIdentity=()=>{

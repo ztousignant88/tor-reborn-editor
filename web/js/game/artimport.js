@@ -46,7 +46,7 @@ export async function appearanceImportPlan({target='Warrior_m',donor='Pumpkin',b
  return {title:`${targets.join(' / ')} → ${donor}`,summary:`${files.length} rebuilt files. Battle sprites${portraits?', linked object portraits':''}${menuFaces?' and matching menu faces':''}${menuPoses?' plus mapped standing pictures':''}.`,notes,before,after,files};
 }
 export async function stageArtImport(plan,{name,baseProject=null,dataRoot,intoOpen=false}={}){
- if(!plan.files.length&&!plan.icon)throw new Error('The import has no changed pixels');const encode=b=>{let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s);};
+ if(!plan.files.length&&!plan.icon&&!plan.classListSprite)throw new Error('The import has no changed pixels');const encode=b=>{let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s);};
  const files=plan.files.map(f=>({path:f.path,data:encode(f.bytes),expectedSHA256:f.expectedSHA256}));
- const icon=plan.icon?{...plan.icon,texture:encode(plan.icon.texture)}:undefined;const res=await fetch('/api/art/stage',{method:'POST',headers:{'X-TOR-Editor':'1','Content-Type':'application/json'},body:JSON.stringify({name,baseProject,dataRoot,intoOpen,title:plan.title,files,icon,registrations:plan.registrations??[],characters:plan.characters??[]})});const result=await res.json();if(!res.ok)throw new Error(result.error||'Could not stage art import');return result;
+ const icon=plan.icon?{...plan.icon,texture:encode(plan.icon.texture)}:undefined;const res=await fetch('/api/art/stage',{method:'POST',headers:{'X-TOR-Editor':'1','Content-Type':'application/json'},body:JSON.stringify({name,baseProject,dataRoot,intoOpen,title:plan.title,files,icon,classListSprite:plan.classListSprite,registrations:plan.registrations??[],characters:plan.characters??[]})});const result=await res.json();if(!res.ok)throw new Error(result.error||'Could not stage art import');return result;
 }
