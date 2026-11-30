@@ -428,8 +428,7 @@ Developer pages, served while the editor runs:
     name ID nobody uses, starting from the texts it showed. A free ID whose texts already
     exist in every language (cut content) is used first; otherwise the next number past the
     highest in use, whose name and description are created in all 8 languages on save.
-    Classes have no free ID (all 256 are in use). Entries using brand-new IDs still need
-    checking in game.
+    Class text IDs stay within the game's 256-entry text index.
 - **New equipment / New entry from this one** copies the open entry into a new one with its
   own name and description ("… (new)", ready to rename):
   - **Equipment** can't grow: the game and its saves hold exactly 761 slots. A new piece takes
@@ -443,8 +442,10 @@ Developer pages, served while the editor runs:
   - **Classes** can't grow either (256 rows; units store the class in one byte), but 92 class
     rows have no texts at all and no unit in any battle uses them. **New class from this one**
     copies the open class into the first of those: same stats, look, race permissions and
-    icons, with its own name and description IDs (its row number, as the game's own classes
-    have) and new texts in all 8 languages. Untested in game.
+    icons, with its own name and description IDs and text in all eight languages. Save registers
+    the text in the game's class text index. To repair a class from an older project whose
+    text is visible in the editor but blank in game, open **Stats & Values**, save the project,
+    and apply it again.
 - **Class mark** (classes 0–79): the item the class-change screen asks for to change into
   the class. The list is `menu/menu_data.dat` entry 35, one item per class; marks are items
   of type 35, and which class a mark serves is only recorded there. Pick any mark, or

@@ -952,6 +952,7 @@ function openDataEditor() {
       onOpenData: () => { state.mode = 'data'; highlightMode('data'); } });
     await editor.open();
     dataEditor = editor;
+    updateToolbar();
   })().catch(error => { openingDataEditor = null; throw error; });
   return openingDataEditor;
 }

@@ -10,7 +10,9 @@ import {projectArtOptions}from '../game/customcharacters.js';
 // the files are kept. Field layouts: data/schemas/*.json (see tools/build_schemas.py).
 
 import { buildPakd, isXlce, parsePakd, parseXlce, view } from '../lib/pakd.js';
+import { rebuildPakd } from '../lib/artrebuild.js';
 import { encodeDat, loadDat } from '../game/datfile.js';
+import { CLASS_TEXT_ENTRY, CLASS_TEXT_PREFIX, classTextCount, linkClassText, missingClassTextLinks } from '../game/classtext.js';
 import { loadIconArchive } from '../game/icons.js';
 import { LocalizeFile } from '../game/localize.js';
 import { LANGUAGES } from '../game/texts.js';
@@ -59,7 +61,7 @@ const fileOf = (kindKey) => KINDS.find((k) => k.key === kindKey)?.file ?? 'battl
 // Which classes each race may use: edits class rows too (see races.js).
 // Where an entry's name ID sits and the game texts it names: <prefix><id, padded><suffix>.
 const NAME_IDS = {
-  class: { offset: 0xB2, desc: 0xB4, prefix: 'CLASS_TEXT_DATA_CLASS', width: 4, suffixes: ['_MALE', '_FEMALE', '_HELP'] },
+  class: { offset: 0xB2, desc: 0xB4, prefix: CLASS_TEXT_PREFIX, width: 4, suffixes: ['_MALE', '_FEMALE', '_HELP'] },
   armament: { offset: 0x86, desc: 0x62, prefix: 'ARMSTEXT_LC_ARMS_', width: 3, suffixes: ['_NAME', '_HELP'] },
   effect: { offset: 0x94, desc: 0x16, prefix: 'EFFECTTEXT_LC_EFFECT_', width: 3, suffixes: ['_NAME', '_HELP'] },
 };
@@ -250,16 +252,24 @@ export class DataEditor {
   freeNameId(kind, prefer = null) {
     const spec = NAME_IDS[kind];
     const t = this.tables[kind];
-    const used = new Set(Array.from({ length: t.count }, (_, r) => (r === prefer ? -1 : view(t.row(r)).getUint16(spec.offset, true))));
-    const key = (id, s) => `${spec.prefix}${pad(id, spec.width)}${s}`;
-    const limit = 10 ** spec.width;
-    if (prefer !== null && prefer > 0 && !used.has(prefer) && spec.suffixes.every((s) => !this.renames.has(key(prefer, s)))) {
-      return { id: prefer, isNew: !this.localize.has(key(prefer, spec.suffixes[0])) };
+    const used = new Set();
+    for (let r = 0; r < t.count; r++) {
+      if (r === prefer) continue;
+      const row = view(t.row(r));
+      used.add(row.getUint16(spec.offset, true));
+      if (kind === 'class') used.add(row.getUint16(spec.desc, true));
     }
+    const key = (id, s) => `${spec.prefix}${pad(id, spec.width)}${s}`;
+    const limit = kind === 'class' ? classTextCount(this.classTextIndex()) : 10 ** spec.width;
+    const available = (id) => !used.has(id) && spec.suffixes.every((s) => !this.renames.has(key(id, s)));
+    if (prefer !== null && prefer > 0 && prefer < limit && available(prefer))
+      return { id: prefer, isNew: !this.localize.has(key(prefer, spec.suffixes[0])) };
     for (let id = 1; id < limit; id++) {
-      if (used.has(id) || !this.localize.has(key(id, spec.suffixes[0]))) continue;
-      if (spec.suffixes.some((s) => this.renames.has(key(id, s)))) continue; // given out this session
-      return { id, isNew: false };
+      if (available(id) && this.localize.has(key(id, spec.suffixes[0]))) return { id, isNew: false };
+    }
+    if (kind === 'class') {
+      for (let id = 1; id < limit; id++) if (available(id)) return { id, isNew: true };
+      return null;
     }
     let max = Math.max(...used);
     for (const k of this.localize.index.keys()) if (k.startsWith(spec.prefix)) max = Math.max(max, Number(k.slice(spec.prefix.length, spec.prefix.length + spec.width)) || 0);
@@ -299,7 +309,15 @@ export class DataEditor {
 
   get dirty() {
     if (this.renames.size || this.entryEdits?.size || this.restrictionGroups?.dirty || this.warrenRules?.dirty || this.menuMods?.dirty || this.pspSpells?.dirty) return true;
-    return this.battleChanged() || this.menuChanged();
+    return this.battleChanged() || this.menuChanged() || (!this.ctx.readOnly?.() && this.classTextLinks().length > 0);
+  }
+
+  classTextIndex() { return this.dat?.pakd.entries[CLASS_TEXT_ENTRY]?.data; }
+
+  classTextLinks() {
+    if (!this.localize) return [];
+    return missingClassTextLinks(this.classTextIndex(), this.tables.class, key =>
+      this.renames.has(key) ? Boolean(this.renames.get(key).trim()) : Boolean(this.localize.get(key)?.length));
   }
 
   battleChanged() { return !!this.dat && differs(this.dat.pack, this.original); }
@@ -475,6 +493,10 @@ export class DataEditor {
     } else if (kind === 'armament' || kind === 'class') {
       to = this.unusedRow(kind);
       if (to === null) { this.ctx.toast(`Every unused ${kind === 'class' ? 'class' : 'equipment'} row has been given out.`, true); return null; }
+      if (kind === 'class' && !this.freeNameId(kind, to)) {
+        this.ctx.toast('Every class text slot is in use.', true);
+        return null;
+      }
       t.row(to).set(t.row(from).slice());
     } else {
       const reuse = kind === 'commodity' ? this.unusedRow(kind) : null;
@@ -1252,8 +1274,12 @@ export class DataEditor {
     this.refreshIntegratedContent = false;
     const files = [];
     let bytes = null;
-    if (this.battleChanged()) {
-      bytes = await encodeDat(this.dat.pack, this.dat.entryName);
+    const links = this.classTextLinks();
+    const battlePack = links.length ? rebuildPakd(this.dat.pack, new Map([
+      [CLASS_TEXT_ENTRY, linkClassText(this.classTextIndex(), links)],
+    ])) : this.dat.pack;
+    if (links.length || this.battleChanged()) {
+      bytes = await encodeDat(battlePack, this.dat.entryName);
       files.push({ path: PATH, bytes, originalSize: this.dat.originalSize, dat:this.dat });
     }
     const texts = await this.renamedTextFiles();
@@ -1279,6 +1305,11 @@ export class DataEditor {
     const pspArt = this.pspSpells?.saveFiles() ?? [];
     files.push(...pspArt);
     const saved = await saveDataFiles(files);
+    if (links.length) {
+      this.dat.pack = battlePack;
+      this.dat.pakd = parsePakd(battlePack);
+      this.refreshBattleData();
+    }
     this.pspSpells?.saved();
     this.warrenRules?.saved(warrenFile);
     this.lastSavedGroupSettings = await this.restrictionGroups?.save() ?? false;
