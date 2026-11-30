@@ -161,7 +161,7 @@ function open(anchor, options, emptyLabel, choose,allowRaw=true) {
   input.focus();
 }
 
-function addLook(host,option,slot){
+export function addLook(host,option,slot){
   const artworkSlot = () => {
     if (slot) return slot;
     const created = document.createElement('span');

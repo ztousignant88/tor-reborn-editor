@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**November 29, 2026**
+**November 30, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -60,7 +60,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 
 ## Shop Hiring
 
-Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** to turn off custom hiring. Combine custom choices with presets for humanoid races, skeletons and ghosts, large monsters, and Divine Knight and Lich. You can reroll after a battle, when reopening Hire, or at both points. Custom Hire Songstresses start with Ardent Conga and Weakening Joropo equipped.
+Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** for stock hiring. The Random pool table shows sprites for preset and custom choices. **Human classes** adds 15 generic jobs for both male and female recruits. You can reroll after a battle, when reopening Hire, or at both points. Custom Hire Songstresses start with Ardent Conga and Weakening Joropo equipped.
 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
 

@@ -2,9 +2,21 @@ import{view}from'../lib/pakd.js';
 import {templateFamilies} from '../game/genericroster.js';
 import {FIELD,readField} from '../game/entryunit.js';
 import {CLANS} from '../game/tables.js';
-import {createPicker} from '../ui/picker.js';
+import {addLook,createPicker} from '../ui/picker.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const HIRING_TEMPLATES=[159,160,161,162,163,164,165,166];
+const nameBanks=['','Male','Female','Monster'];
+
+function hiringLook(tables,sheet,klass){
+ if(tables.templateSprite(sheet)>0)return tables.templateLook(sheet);
+ const female=tables.isFemale(sheet);
+ const actor=tables.classSprite(klass,female)||tables.classSprite(klass,!female);
+ if(actor<=0)return tables.classLook(klass,female);
+ const templatePalette=tables.tables.unitTemplate.row(sheet)[0x3d];
+ const classPalette=tables.tables.class.row(klass)[0x94];
+ const palette=[templatePalette,classPalette].find(value=>value<255)??0;
+ return {actor,palette};
+}
 
 export function specialHiringChoices(tables, sheetIds){
  const forms=new Map();
@@ -48,6 +60,8 @@ export class ShopHiringEditor{
  renderRoster(detail,onChange,{embedded=false}={}){
   const ed=this.ed, mods=ed.menuMods;
   const panel=detail.closest('#data-detail')??detail;
+  const scrollTop=detail.querySelector('.hiring-pool-table')?.scrollTop??0;
+  this.presetSpriteObserver?.disconnect();
   const stock=mods.stockShopHiringRoster;
   const plan=mods.shopHiringPlan;
   const editable=!!(mods.info.project && plan && stock.length && !ed.ctx.readOnly?.());
@@ -60,17 +74,21 @@ export class ShopHiringEditor{
   const maxPool=mods.saved?.shopHiringMaxPool??160;
   const transformations=new Set(presets.find(preset=>preset.key==='includeTransformations')?.choices.map(row=>row.class));
   const customPool=random&&plan.includeCustom?roster.filter(row=>plan.includeTransformations||!transformations.has(row.class)):[];
-  const seen=new Set(customPool.filter(row=>!row.identity).map(row=>JSON.stringify([row.class,row.templates,row.bank])));
-  let eligible=customPool.length;
+  const choiceKey=row=>JSON.stringify([row.class,row.templates,row.bank]);
+  const seen=new Set(customPool.filter(row=>!row.identity).map(choiceKey));
+  const presetChoices=[];
   for(const preset of presets){
    if(!random||!plan[preset.key])continue;
    for(const row of preset.choices){
-    const key=JSON.stringify([row.class,row.templates,row.bank]);
+    const key=choiceKey(row);
     if(seen.has(key))continue;
     seen.add(key);
-    eligible++;
+    presetChoices.push({row,preset:preset.label});
    }
   }
+  const eligible=customPool.length+presetChoices.length;
+  const tables=custom||presetChoices.length?ed.ctx.tables():null;
+  const families=tables?templateFamilies(tables.templateLabels,tables.tables.unitTemplate):null;
   const poolStatus=!eligible?'Choose what to include in the pool.':
    eligible<10?`${eligible} eligible choices. Add ${10-eligible} more or enable another group.`:
    eligible>maxPool?`${eligible} choices exceed the ${maxPool}-choice limit.`:
@@ -104,9 +122,12 @@ export class ShopHiringEditor{
      <div class="hiring-actions">
       ${random?`<button type="button" data-hire-add ${editable&&roster.length<maxCustom?'':'disabled'}>Add pool choice</button>`:''}
       <button type="button" data-hire-reset ${editable?'':'disabled'}>${random?'Reset custom pool':'Restore stock slots'}</button>
-     </div>
-     <table class="hiring-table"><thead><tr><th scope="col">${random?'Choice':'Slot'}</th><th scope="col">Class</th><th scope="col">Character or pool</th><th scope="col">Name bank</th><th scope="col">Identity</th>${random?'<th scope="col"></th>':''}</tr></thead>
-      <tbody data-hire-rows></tbody></table>`:''}
+     </div>`:''}
+    ${custom||presetChoices.length?`
+     ${random?'<div class="hiring-pool-table" role="region" aria-label="Random hiring pool" tabindex="0">':''}
+     <table class="hiring-table"><thead><tr><th scope="col">${random?'Choice':'Slot'}</th><th scope="col">Class</th><th scope="col">Character or pool</th><th scope="col">Name bank</th><th scope="col">Identity</th>${random?'<th scope="col">Source</th><th scope="col"></th>':''}</tr></thead>
+      <tbody data-hire-rows></tbody></table>
+     ${random?'</div>':''}`:''}
    </div>`;
   const changed=()=>{
    mods.value.customShopHiring=plan.mode==='fixed'||(plan.mode==='random'&&plan.includeCustom);
@@ -124,7 +145,34 @@ export class ShopHiringEditor{
    changed();
    panel.querySelector(`[data-hire-option="${key}"]`)?.focus({preventScroll:true});
   };
-  if(!custom)return;
+  const rows=detail.querySelector('[data-hire-rows]');
+  const poolRegion=detail.querySelector('.hiring-pool-table');
+  if(presetChoices.length){
+   this.presetSpriteObserver=new IntersectionObserver((items,observer)=>{
+    if(!poolRegion.isConnected){observer.disconnect();return;}
+    for(const {target,isIntersecting} of items){
+     if(!isIntersecting||!target.isConnected)continue;
+     observer.unobserve(target);
+     const {row}=presetChoices[Number(target.dataset.hireSprite)];
+     addLook(target,{look:()=>hiringLook(tables,row.templates[0],row.class)},target);
+    }
+   },{root:poolRegion});
+   for(const [index,{row:entry,preset}] of presetChoices.entries()){
+    const sheet=entry.templates[0];
+    const klass=tables.className(entry.class,tables.isFemale(sheet))||`Class ${entry.class}`;
+    const family=families.get(sheet)?.name||tables.templateName(sheet)||`Sheet ${sheet}`;
+    const row=document.createElement('tr');
+    row.innerHTML=`<th scope="row">${index+1}</th>
+     <td><span class="hiring-class"><span class="picker-art" data-hire-sprite="${index}" aria-hidden="true"></span>${esc(klass)}</span></td>
+     <td>${esc(family)}</td><td>${esc(nameBanks[entry.bank]||'')}</td><td></td><td>${esc(preset)}</td><td></td>`;
+    rows.append(row);
+    this.presetSpriteObserver.observe(row.querySelector('[data-hire-sprite]'));
+   }
+  }
+  if(!custom){
+   if(poolRegion)poolRegion.scrollTop=scrollTop;
+   return;
+  }
   detail.querySelector('[data-hire-reset]').onclick=()=>{
    const restored=structuredClone(stock);
    if(random)plan.pool=restored.map((row,index)=>({...row,bank:index<5?1:2}));
@@ -136,12 +184,11 @@ export class ShopHiringEditor{
    changed();
    panel.querySelector('[data-hire-rows] tr:last-child .picker')?.focus();
   };
-  const tables=ed.ctx.tables();
   const templateTable=tables.tables.unitTemplate;
   const sheets=tables.lists.template.filter(({id})=>id>0 && id<=65535 && view(templateTable.row(id)).getUint16(0x18,true));
   const sheetIds=new Set(sheets.map(({id})=>id));
   const pools=new Map();
-  for(const family of new Set(templateFamilies(tables.templateLabels,templateTable).values())){
+  for(const family of new Set(families.values())){
    if(family.ids.length===4 && family.ids.every(id=>sheetIds.has(id))){
     pools.set(family.ids.join(','),{id:family.ids.join(','),name:family.name,group:'Random pools',look:()=>tables.templateLook(family.ids[0])});
    }
@@ -153,23 +200,25 @@ export class ShopHiringEditor{
   const specials=specialHiringChoices(tables,sheetIds);
   const specialById=new Map(specials.map(option=>[option.id,option]));
   const options=[...specials,...pools.values(),...sheets.map(sheet=>({...sheet,group:sheet.group??'Character sheets'}))];
-  const rows=detail.querySelector('[data-hire-rows]');
   for(const [index,entry] of roster.entries()){
    const row=document.createElement('tr');
    const number=document.createElement('th');
    number.scope='row';
-   number.textContent=String(index+1);
+   number.textContent=String(presetChoices.length+index+1);
    const klassCell=document.createElement('td'), templateCell=document.createElement('td');
    const bankCell=document.createElement('td'), identityCell=document.createElement('td'), actionCell=document.createElement('td');
    row.append(number,klassCell,templateCell,bankCell,identityCell);
-   if(random)row.append(actionCell);
+   if(random){
+    const sourceCell=document.createElement('td');
+    sourceCell.textContent=plan.includeTransformations||!transformations.has(entry.class)?'Custom':'Custom (inactive)';
+    row.append(sourceCell,actionCell);
+   }
    rows.append(row);
    const rebuildClass=()=>{
     const sheet=entry.templates[0];
-    const female=tables.isFemale(sheet);
     const classes=tables.classOptionsFor(sheet,entry.class)
      .filter(({id})=>id>0 && id<=255 && tables.tables.class.row(id).some(Boolean))
-     .map(option=>({...option,look:()=>tables.classLook(option.id,female)}));
+     .map(option=>({...option,look:()=>hiringLook(tables,sheet,option.id)}));
     const picker=createPicker({options:classes,value:entry.class,allowRaw:false,onChange:value=>{
      entry.class=Number(value);
      changed();
@@ -266,6 +315,7 @@ export class ShopHiringEditor{
     bankCell.textContent=index<5?'Male':'Female';
    }
   }
+  if(poolRegion)poolRegion.scrollTop=scrollTop;
  }
  renderDetail(detail,id,onChange){
   const ed=this.ed;

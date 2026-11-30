@@ -2,7 +2,7 @@
    details. The two template relays replace just the randomly picked sheet. */
 enum { HIRE_COUNT = 10, HIRE_POOL = 4, HIRE_BANK = HIRE_COUNT / 2 };
 enum { HIRE_UNIT_START = 0x260, HIRE_UNIT_STRIDE = 0x1b8 };
-enum { HIRE_MAX_CHOICES = 160, HIRE_MONSTER_BANK = 2 };
+enum { HIRE_MAX_CHOICES = 164, HIRE_MONSTER_BANK = 2 };
 enum { HIRE_NAME_START = HIRE_UNIT_START + HIRE_COUNT * HIRE_UNIT_STRIDE, HIRE_NAME_STRIDE = 0x3e, HIRE_NAME_BYTES = 56 };
 enum { HIRE_PARTY_CORE = 0x40, HIRE_SPELL_SLOTS = 0xfc, HIRE_SONGSTRESS = 62 };
 

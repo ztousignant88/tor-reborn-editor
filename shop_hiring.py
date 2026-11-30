@@ -11,7 +11,7 @@ MONSTERS = 'shopHiringLargeMonsters'
 SLOTS = 10
 POOL = 4
 MAX_CHOICES = 64
-MAX_POOL = 160  # Match HIRE_MAX_CHOICES in loader-source/shop_hiring.h.
+MAX_POOL = 164  # Match HIRE_MAX_CHOICES in loader-source/shop_hiring.h.
 NAME_BYTES = 56
 BATTLE = 'battle/battle_data_release.dat'
 
@@ -22,6 +22,9 @@ TRANSFORMATION_CLASSES = (17, 18)
 
 # Generic racial sheets, with their stock playable jobs from the class-group table.
 # Each tuple is the first of four templates, its name bank, and its class IDs.
+# Divine Knight and Lich have their own preset.
+HUMAN_CLASSES = (*range(1, 12), *range(13, 17))
+HUMAN_FAMILIES = ((159, 1, HUMAN_CLASSES), (163, 2, HUMAN_CLASSES))
 HUMANOID_FAMILIES = (
     (167, 1, (1, 2, 3, 4, 5, 14, 58)),     # Hawkman
     (171, 1, (1, 8, 19, 20, 21)),          # Lizardman
@@ -38,6 +41,7 @@ UNDEAD_FAMILIES = (
 
 POOL_FIELDS = {
     'includeMonsters': MONSTERS,
+    'includeHumans': 'shopHiringHumans',
     'includeHumanoids': 'shopHiringHumanoids',
     'includeUndead': 'shopHiringUndead',
     'includeTransformations': 'shopHiringTransformations',
@@ -57,6 +61,7 @@ def large_monsters():
 def presets():
     choices = (
         ('Large monsters', large_monsters()),
+        ('Human classes', family_choices(HUMAN_FAMILIES)),
         ('Humanoid races', family_choices(HUMANOID_FAMILIES)),
         ('Skeletons and ghosts', family_choices(UNDEAD_FAMILIES)),
         ('Divine Knight and Lich', family_choices(
