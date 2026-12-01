@@ -182,8 +182,8 @@ static unsigned hire_count_sex(const void *member, const uint8_t *shop, unsigned
     return sheet && sheet[3] < 2 && member_sex < 2 ? member_sex ^ sheet[3] ^ row_sex : member_sex;
 }
 
-static int hire_picture_name(char *out, const char *format, const char *prefix, const uint8_t *unit) {
-    int (*native_format)(char *, const char *, ...) = (void *)(mm_base + hire_native_format);
+/* The offer's class picture, 255 when the class has none (the Templar classes). */
+static unsigned hire_class_icon(const uint8_t *unit) {
     const uint8_t *sheet = hire_sheet(unit);
     const uint8_t *klass = hire_table_row(hire_class_pointer, unit[0x49], 0xa8);
     unsigned icon = 255;
@@ -198,7 +198,12 @@ static int hire_picture_name(char *out, const char *format, const char *prefix, 
         for (unsigned i = 0; icon == 255 && i < 16; ++i)
             icon = klass[0x98 + i];
     }
-    return native_format(out, format, prefix, icon);
+    return icon;
+}
+
+static int hire_picture_name(char *out, const char *format, const char *prefix, const uint8_t *unit) {
+    int (*native_format)(char *, const char *, ...) = (void *)(mm_base + hire_native_format);
+    return native_format(out, format, prefix, hire_class_icon(unit));
 }
 
 /* The Class Change path sizes the live renderer after binding its artwork. */
@@ -211,6 +216,274 @@ static uint8_t hire_bind_and_size_picture(void *widget, const char *name) {
     }
     return result;
 }
+
+#ifdef SHOP_HIRING_STEAM
+/* Live status picture. The stock status panel shows a class picture chosen by
+   class and race, so special sprites and unique-class mismatches (a hawkman
+   Vartan shows Canopus) never appear. The editor exports every sheet's standing
+   pose and the battle palettes to hire-sprites.bin; here the offer's pose is
+   coloured with its palette and handed to the game as an uncompressed btx
+   texture, through the same holder call the picture binder uses for files.
+   Offers without an exported pose keep the class picture. */
+enum { HIRE_ART_HEADER = 0x50, HIRE_ART_CACHE = 96, HIRE_ART_MAX_SIDE = 512 };
+static uint8_t *hire_art_file;
+static size_t hire_art_size;
+static unsigned hire_art_palettes, hire_art_poses;
+static const uint8_t *hire_status_unit;
+static struct { uint32_t key; uint8_t *btx; } hire_art_cache[HIRE_ART_CACHE];
+static unsigned hire_art_cached;
+static const unsigned hire_holder_set_data = 0x26f4b0;
+static const unsigned hire_renderer_attach = 0xe0700;
+static const unsigned hire_status_rect_call = 0x3fe586;
+static const uint8_t hire_status_rect_original[] = {0xe8,0x05,0x23,0xe6,0xff};
+
+static void hire_art_load(const wchar_t *config) {
+    wchar_t path[32768];
+    wcsncpy(path, config, 32767);
+    path[32767] = 0;
+    wchar_t *slash = wcsrchr(path, L'\\');
+    if (!slash || (size_t)(slash + 1 - path) + 17 > 32767)
+        return;
+    wcscpy(slash + 1, L"hire-sprites.bin");
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+    if (file == INVALID_HANDLE_VALUE) {
+        mm_log("Shop hiring: hire-sprites.bin not found; Hire keeps the class pictures.\r\n");
+        return;
+    }
+    LARGE_INTEGER size;
+    uint8_t *data = NULL;
+    DWORD read = 0;
+    if (GetFileSizeEx(file, &size) && size.QuadPart >= 12 && size.QuadPart < 64 * 1024 * 1024 &&
+        (data = HeapAlloc(GetProcessHeap(), 0, (size_t)size.QuadPart)) &&
+        !(ReadFile(file, data, (DWORD)size.QuadPart, &read, 0) && read == (DWORD)size.QuadPart)) {
+        HeapFree(GetProcessHeap(), 0, data);
+        data = NULL;
+    }
+    CloseHandle(file);
+    if (!data) {
+        mm_log("Shop hiring: could not read hire-sprites.bin.\r\n");
+        return;
+    }
+    uint32_t version;
+    uint16_t palettes, poses;
+    memcpy(&version, data + 4, 4);
+    memcpy(&palettes, data + 8, 2);
+    memcpy(&poses, data + 10, 2);
+    const size_t index = 12 + (size_t)palettes * 1024, end = index + (size_t)poses * 8;
+    int valid = !memcmp(data, "HSPR", 4) && version == 1 && palettes && end <= (size_t)size.QuadPart;
+    for (unsigned i = 0; valid && i < poses; ++i) {
+        uint32_t at;
+        uint16_t w, h;
+        memcpy(&at, data + index + i * 8 + 4, 4);
+        if (at < end || (size_t)at + 8 > (size_t)size.QuadPart) {
+            valid = 0;
+            break;
+        }
+        memcpy(&w, data + at, 2);
+        memcpy(&h, data + at + 2, 2);
+        valid = w && h && w <= HIRE_ART_MAX_SIDE && h <= HIRE_ART_MAX_SIDE &&
+                (size_t)at + 8 + (size_t)w * h <= (size_t)size.QuadPart;
+    }
+    if (!valid) {
+        HeapFree(GetProcessHeap(), 0, data);
+        mm_log("Shop hiring: hire-sprites.bin is invalid; Hire keeps the class pictures.\r\n");
+        return;
+    }
+    hire_art_file = data;
+    hire_art_size = (size_t)size.QuadPart;
+    hire_art_palettes = palettes;
+    hire_art_poses = poses;
+}
+
+static const uint8_t *hire_art_pose(unsigned actor, unsigned family) {
+    const uint8_t *index = hire_art_file + 12 + (size_t)hire_art_palettes * 1024;
+    for (unsigned i = 0; i < hire_art_poses; ++i, index += 8) {
+        uint16_t a;
+        memcpy(&a, index, 2);
+        if (a == actor && index[2] == family) {
+            uint32_t at;
+            memcpy(&at, index + 4, 4);
+            return hire_art_file + at;
+        }
+    }
+    return NULL;
+}
+
+/* The offer's standing sprite as a btx texture, built once per sprite and palette. */
+static uint8_t *hire_art_texture(const uint8_t *unit) {
+    if (!hire_art_file || !unit || !mm_readable(unit, 0x50))
+        return NULL;
+    const uint8_t *sheet = hire_sheet(unit);
+    const uint8_t *klass = hire_table_row(hire_class_pointer, unit[0x49], 0xa8);
+    if (!sheet || !klass)
+        return NULL;
+    uint16_t actor;
+    memcpy(&actor, sheet + 0x3a, 2);
+    const unsigned family = sheet[0x3c];
+    unsigned palette;
+    if (actor) {
+        /* The sheet's own sprite: its palette, else the class palette. */
+        palette = sheet[0x3d] != 255 ? sheet[0x3d] : klass[0x94];
+    } else {
+        /* The sheet wears its class's sprite (+0x90 male, +0x92 female). The
+           class picture already shows it, so draw it only when there is none. */
+        if (hire_class_icon(unit) != 255)
+            return NULL;
+        memcpy(&actor, klass + (sheet[3] == 1 ? 0x92 : 0x90), 2);
+        if (!actor)
+            return NULL;
+        palette = klass[0x94] != 255 ? klass[0x94] : sheet[0x3d];
+    }
+    if (palette >= hire_art_palettes)
+        palette = 0; /* 255 included: the player palette, as generics use. */
+    const uint32_t key = actor | (uint32_t)family << 16 | (uint32_t)palette << 24;
+    for (unsigned i = 0; i < hire_art_cached; ++i)
+        if (hire_art_cache[i].key == key)
+            return hire_art_cache[i].btx;
+    const uint8_t *pose = hire_art_pose(actor, family);
+    if (!pose || hire_art_cached == HIRE_ART_CACHE)
+        return NULL;
+    uint16_t w, h;
+    memcpy(&w, pose, 2);
+    memcpy(&h, pose + 2, 2);
+    const uint32_t size = (uint32_t)w * h * 4;
+    uint8_t *b = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, HIRE_ART_HEADER + size);
+    if (!b)
+        return NULL;
+    /* btx header, as in the game's own menu textures, with format 0 (R8G8B8A8). */
+    const uint32_t stride = (uint32_t)w * 4, data = HIRE_ART_HEADER, tail = HIRE_ART_HEADER + size + 0x30;
+    const uint32_t name_at = 0x34, one = 1, name_end = 0x4c, ff = 0xff;
+    memcpy(b, "btx", 4);
+    b[4] = 3;
+    b[5] = 1;
+    memcpy(b + 8, &w, 2);
+    memcpy(b + 10, &h, 2);
+    memcpy(b + 12, &stride, 4);
+    b[16] = 0;
+    b[19] = 1;
+    b[20] = 1;
+    b[21] = 5;
+    memcpy(b + 24, &data, 4);
+    memcpy(b + 28, &ff, 4);
+    memcpy(b + 32, &tail, 4);
+    memcpy(b + 36, &name_at, 4);
+    memcpy(b + 40, &one, 4);
+    memcpy(b + 44, &name_end, 4);
+    /* The texture manager caches textures by this embedded name. */
+    snprintf((char *)b + 0x34, 0x18, "hire_unit_%04x_%02x_%02x", actor, family, palette);
+    const uint8_t *colours = hire_art_file + 12 + (size_t)palette * 1024;
+    const uint8_t *indexes = pose + 8;
+    uint8_t *p = b + data;
+    for (uint32_t i = 0; i < (uint32_t)w * h; ++i, p += 4)
+        if (indexes[i]) {
+            memcpy(p, colours + indexes[i] * 4, 4);
+            p[3] = 255;
+        }
+    hire_art_cache[hire_art_cached].key = key;
+    hire_art_cache[hire_art_cached].btx = b;
+    ++hire_art_cached;
+    return b;
+}
+
+/* The status panel formats its class-picture name from the offer, then binds it. */
+static int hire_status_picture_name(char *out, const char *format, const char *prefix, const uint8_t *unit) {
+    hire_status_unit = unit;
+    return hire_picture_name(out, format, prefix, unit);
+}
+
+static uint8_t hire_bind_sprite(uint8_t *widget, const char *name, uint8_t *btx) {
+    void *renderer = btx && mm_readable(widget, 0xc8) ? *(void **)(widget + 8) : NULL;
+    uint8_t *holder = renderer ? *(uint8_t **)(widget + 0xc0) : NULL;
+    if (!holder || !mm_readable(holder, 0x60) || !mm_readable(renderer, 8))
+        return hire_bind_and_size_picture(widget, name);
+    typedef unsigned (*Kind)(void *);
+    if (((Kind)(*(void ***)renderer)[0x148 / 8])(renderer) != 1)
+        return hire_bind_and_size_picture(widget, name);
+    typedef void (*SetData)(void *, const void *, const void *, int, const char *, int);
+    ((SetData)(mm_base + hire_holder_set_data))(holder, btx, NULL, -1, (const char *)btx + 0x34, 0);
+    uint8_t *texture = *(uint8_t **)(holder + 0x38);
+    if (!texture)
+        return 0;
+    typedef void (*Attach)(void *, void *);
+    ((Attach)(mm_base + hire_renderer_attach))(renderer, texture + 0xbc);
+    void (*size)(void *) = (void *)(mm_base + hire_size_picture);
+    size(widget);
+    return 1;
+}
+
+/* An offer with neither a class picture nor any sprite (a generic sheet in a
+   boss class such as Death Knight) would ask for the missing picture 255; the
+   game then keeps whatever it showed last. Show nothing instead. */
+static uint8_t hire_blank_btx[HIRE_ART_HEADER + 4 * 4 * 4];
+static uint8_t *hire_blank(void) {
+    uint8_t *b = hire_blank_btx;
+    if (!b[0]) {
+        const uint16_t side = 4;
+        const uint32_t stride = 16, data = HIRE_ART_HEADER, tail = HIRE_ART_HEADER + 64 + 0x30;
+        const uint32_t name_at = 0x34, one = 1, name_end = 0x4c, ff = 0xff;
+        b[4] = 3;
+        b[5] = 1;
+        memcpy(b + 8, &side, 2);
+        memcpy(b + 10, &side, 2);
+        memcpy(b + 12, &stride, 4);
+        b[19] = 1;
+        b[20] = 1;
+        b[21] = 5;
+        memcpy(b + 24, &data, 4);
+        memcpy(b + 28, &ff, 4);
+        memcpy(b + 32, &tail, 4);
+        memcpy(b + 36, &name_at, 4);
+        memcpy(b + 40, &one, 4);
+        memcpy(b + 44, &name_end, 4);
+        memcpy(b + 0x34, "hire_unit_blank", 16);
+        memcpy(b, "btx", 4); /* last, so a half-built header is never used */
+    }
+    return b;
+}
+
+/* The offer's sprite; a blank picture when it has no class picture either. */
+static uint8_t *hire_offer_picture(const uint8_t *unit, int sprite) {
+    uint8_t *btx = sprite ? hire_art_texture(unit) : NULL;
+    if (!btx && unit && hire_class_icon(unit) == 255)
+        btx = hire_blank();
+    return btx;
+}
+
+static uint8_t hire_status_bind(uint8_t *widget, const char *name) {
+    return hire_bind_sprite(widget, name, hire_offer_picture(hire_status_unit, 1));
+}
+
+/* The class list keeps its class pictures; an offer whose class has none
+   (which would show a stale picture) gets its sprite instead. */
+static const uint8_t *hire_list_unit;
+static int hire_list_picture_name(char *out, const char *format, const char *prefix, const uint8_t *unit) {
+    hire_list_unit = unit;
+    return hire_picture_name(out, format, prefix, unit);
+}
+
+static uint8_t hire_list_bind(uint8_t *widget, const char *name) {
+    const uint8_t *unit = hire_list_unit;
+    hire_list_unit = NULL;
+    const int no_picture = unit && hire_class_icon(unit) == 255;
+    return hire_bind_sprite(widget, name, no_picture ? hire_offer_picture(unit, 1) : NULL);
+}
+
+/* Replaces the rectangle getter the status code calls right after its own
+   refresh, which restores the layout's 64-pixel box (squashing wider pictures).
+   Size the picture again and give the stock centring maths the picture's own
+   size, so it leaves the picture where the resize put it. */
+static uint8_t *hire_status_rect(uint8_t *widget) {
+    void (*size)(void *) = (void *)(mm_base + hire_size_picture);
+    size(widget);
+    float rect[4];
+    memcpy(rect, widget + 0x28, sizeof(rect));
+    if (rect[2] > 0 && rect[2] < 4096 && rect[3] > 0 && rect[3] < 4096) {
+        const uint16_t uv[4] = {0, 0, (uint16_t)(rect[2] + 0.5f), (uint16_t)(rect[3] + 0.5f)};
+        memcpy(widget + 0xd0, uv, sizeof(uv));
+    }
+    return widget + 0x28;
+}
+#endif
 
 /* Draw from the campaign's saved Battles counter without touching game RNG. */
 static uint32_t hire_random(uint32_t *seed) {
@@ -479,6 +752,12 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         mm_log("Shop hiring: purchase fingerprint differs.\r\n");
         return;
     }
+#ifdef SHOP_HIRING_STEAM
+    if (memcmp(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original))) {
+        mm_log("Shop hiring: status picture fingerprint differs.\r\n");
+        return;
+    }
+#endif
     static const uint8_t size_signature[] = {0x48,0x89,0x5c,0x24,0x18,0x57,0x48,0x83,0xec,0x20};
     if (memcmp(mm_base + hire_size_picture, size_signature, sizeof(size_signature))) {
         mm_log("Shop hiring: picture resizing fingerprint differs.\r\n");
@@ -524,17 +803,34 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     };
     static const uint8_t status_unit[] = {0x4d,0x89,0xe9}; /* mov r9, r13 */
     memcpy(relay + 192, list_unit, sizeof(list_unit));
+#ifdef SHOP_HIRING_STEAM
+    mm_abs_jump(relay + 192 + sizeof(list_unit), (void *)hire_list_picture_name);
+#else
     mm_abs_jump(relay + 192 + sizeof(list_unit), (void *)hire_picture_name);
+#endif
     memcpy(relay + 224, status_unit, sizeof(status_unit));
+#ifdef SHOP_HIRING_STEAM
+    mm_abs_jump(relay + 224 + sizeof(status_unit), (void *)hire_status_picture_name);
+#else
     mm_abs_jump(relay + 224 + sizeof(status_unit), (void *)hire_picture_name);
+#endif
     mm_abs_jump(relay + 256, (void *)hire_status_sex);
     hire_make_call(art[0], hire_art_calls[0].at, relay + 192);
     hire_make_call(art[1], hire_art_calls[1].at, relay + 224);
     hire_make_call(art[2], hire_art_calls[2].at, relay + 224);
     hire_make_call(art[3], hire_art_calls[3].at, relay + 256);
+#ifdef SHOP_HIRING_STEAM
+    mm_abs_jump(relay + 288, (void *)hire_list_bind);
+#else
     mm_abs_jump(relay + 288, (void *)hire_bind_and_size_picture);
+#endif
     hire_make_call(art[4], hire_art_calls[4].at, relay + 288);
+#ifdef SHOP_HIRING_STEAM
+    mm_abs_jump(relay + 384, (void *)hire_status_bind);
+    hire_make_call(art[5], hire_art_calls[5].at, relay + 384);
+#else
     hire_make_call(art[5], hire_art_calls[5].at, relay + 288);
+#endif
     static const uint8_t count_args[] = {0x48,0x89,0xfa,0x45,0x89,0xf8}; /* mov rdx,rdi; mov r8d,r15d */
     memcpy(relay + 320, count_args, sizeof(count_args));
     mm_abs_jump(relay + 320 + sizeof(count_args), (void *)hire_count_sex);
@@ -542,7 +838,12 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     uint8_t purchase[5];
     mm_abs_jump(relay + 352, (void *)hire_purchase);
     hire_make_call(purchase, hire_purchase_call, relay + 352);
-    FlushInstructionCache(GetCurrentProcess(), relay, 366);
+#ifdef SHOP_HIRING_STEAM
+    uint8_t status_rect[5];
+    mm_abs_jump(relay + 416, (void *)hire_status_rect);
+    hire_make_call(status_rect, hire_status_rect_call, relay + 416);
+#endif
+    FlushInstructionCache(GetCurrentProcess(), relay, 448);
     if (!mm_write(mm_base + hire_class_table, classes, sizeof(classes)) ||
         !mm_write(mm_base + hire_sites[0].at, patches[0], sizeof(patches[0])) ||
         !mm_write(mm_base + hire_sites[1].at, patches[1], sizeof(patches[1])) ||
@@ -555,7 +856,11 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         !mm_write(mm_base + hire_art_calls[4].at, art[4], sizeof(art[4])) ||
         !mm_write(mm_base + hire_art_calls[5].at, art[5], sizeof(art[5])) ||
         !mm_write(mm_base + hire_art_calls[6].at, art[6], sizeof(art[6])) ||
-        !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase))) {
+        !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase))
+#ifdef SHOP_HIRING_STEAM
+        || !mm_write(mm_base + hire_status_rect_call, status_rect, sizeof(status_rect))
+#endif
+        ) {
         mm_write(mm_base + hire_class_table, original_classes, sizeof(original_classes));
         for (unsigned i = 0; i < 2; ++i)
             mm_write(mm_base + hire_sites[i].at, hire_sites[i].original, sizeof(hire_sites[i].original));
@@ -564,10 +869,21 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         for (unsigned i = 0; i < HIRE_ART_CALLS; ++i)
             mm_write(mm_base + hire_art_calls[i].at, hire_art_calls[i].original, sizeof(art[i]));
         mm_write(mm_base + hire_purchase_call, hire_purchase_original, sizeof(hire_purchase_original));
+#ifdef SHOP_HIRING_STEAM
+        mm_write(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original));
+#endif
         mm_log("Shop hiring: could not install the roster.\r\n");
         return;
     }
     mm_log(hire_rotate_on_open ? "Shop hiring: visit rotation enabled.\r\n" :
            hire_rotate_after_battle ? "Shop hiring: battle-based rotation enabled.\r\n" :
            hire_rotation_enabled ? "Shop hiring: hiring pool enabled.\r\n" : "Shop hiring: custom roster enabled.\r\n");
+#ifdef SHOP_HIRING_STEAM
+    hire_art_load(config);
+    if (hire_art_file) {
+        char line[96];
+        snprintf(line, sizeof(line), "Shop hiring: status picture draws each offer's own sprite (%u poses).\r\n", hire_art_poses);
+        mm_log(line);
+    }
+#endif
 }

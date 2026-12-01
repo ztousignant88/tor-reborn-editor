@@ -13,6 +13,7 @@ import modprep_equipperms
 import enemy_equipment_overrides as equipment_overrides
 import battle_encounters
 import shop_hiring
+import hire_sprites
 import versus
 import world_map
 from tools.menu_mods.compiler import loadout_controls
@@ -26,7 +27,7 @@ LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaul
 FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 LATER_FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER)
+FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS={0,1,2,3,13,15}
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -329,7 +330,8 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  sections=modprep_sets.ini(sets,v['equipmentSetFreeSkills'])+modprep_equipperms.ini(permissions)
  sections+=custom_icon_ini(custom_icons)
  sections+=custom_classes_ini(v)
- sections+=shop_hiring_config(meta,v,read)
+ hiring_section=shop_hiring_config(meta,v,read)
+ sections+=hiring_section
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
  active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION)) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
@@ -343,6 +345,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  for name,expected in recorded.items():
   if current[name]is not None and sha(current[name])!=expected:raise ValueError(name+' was changed outside the editor. It has been preserved.')
  desired={n:None for n in FILES}
+ executable_hash=None
  if active or class_payload or encounters:
   exe=game_root(config)/'Tactics Ogre Reborn.exe'
   if not exe.is_file():raise ValueError('The selected game folder is missing Tactics Ogre Reborn.exe')
@@ -375,6 +378,10 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v['dorgaluaXLFix']:
   sprite = read(dorgalua_xl.SPRITE) if read else config.resolve(dorgalua_xl.SPRITE).read_bytes()
   desired[dorgalua_xl.SIDECAR] = dorgalua_xl.roster_sidecar(sprite)
+ if hiring_section and read is not None and executable_hash==battle_encounters.STEAM_HASH:
+  # The Steam loader draws each Hire offer's own standing sprite from this file.
+  characters=[(c['actor'],'object/'+c['stem']+'.dat') for c in config.custom_characters()]
+  desired[hire_sprites.SIDECAR]=hire_sprites.build(read,characters)
  for name,data in desired.items():
   if data is not None and current[name] is not None and name not in recorded:
    raise ValueError(name+' belongs to another mod. The editor will not overwrite its loader or configuration.')

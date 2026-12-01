@@ -196,6 +196,13 @@ def validate(data, roster):
         for ident in set(row['templates']):
             if ident >= templates.count or not u16(templates.row(ident), 0x18):
                 raise ValueError(f'Shop hiring choice {i} references unavailable character sheet #{ident}.')
+            sheet = templates.row(ident)
+            # A sheet without its own sprite wears its class's (+0x90 male, +0x92
+            # female). Boss classes such as Death Knight have none, and the game
+            # crashes building that offer when the shop opens.
+            if not u16(sheet, 0x3a) and not u16(class_row, 0x92 if sheet[3] == 1 else 0x90):
+                raise ValueError(f'Shop hiring choice {i}: class #{klass} has no battle sprite for character '
+                                 f'sheet #{ident}. Use that class with a character that has its own sprite.')
 
 
 def ini(roster, rotate=False, reopen=False, random=False):

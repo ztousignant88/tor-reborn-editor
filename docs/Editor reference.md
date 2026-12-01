@@ -1203,6 +1203,15 @@ that name in its current language. For a regular offer using a single sheet,
 open **Name and clan** to give it a custom identity. Both kinds of identity are
 used in the Hire preview and carried into the army when purchased.
 
+On Steam 1.0.8, the Hire status picture shows each offer's own standing sprite.
+Apply writes `hire-sprites.bin` next to the game with every sheet's standing pose
+and the battle palettes, and the game loader colours the offer's pose with its
+sheet palette (or its class palette). A sheet without its own sprite uses its
+class's sprite when the class has no class picture, such as the Templar classes.
+The class list keeps its class pictures. Apply refuses a choice whose class has
+no sprite for a generic sheet, such as a generic Death Knight, because the game
+crashes building that offer when the shop opens.
+
 In **Random pool**, use **Pool contents** to combine custom choices with these presets.
 The table shows the active presets and your custom choices together, with
 sprites alongside their classes. Edit custom choices in the table and use

@@ -62,7 +62,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 
 ## Shop Hiring
 
-Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** for stock hiring. The Random pool table shows sprites for preset and custom choices. **Human classes** adds 15 generic jobs for both male and female recruits. You can reroll after a battle, when reopening Hire, or at both points. Custom Hire Songstresses start with Ardent Conga and Weakening Joropo equipped.
+Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** for stock hiring. The Random pool table shows sprites for preset and custom choices. **Human classes** adds 15 generic jobs for both male and female recruits. You can reroll after a battle, when reopening Hire, or at both points. Custom Hire Songstresses start with Ardent Conga and Weakening Joropo equipped. On Steam 1.0.8, the Hire status picture shows each offer's own standing sprite and palette, so special characters, a hawkman Vartan or a Templar look like themselves instead of a class picture, and wide pictures are no longer squashed.
 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
 
