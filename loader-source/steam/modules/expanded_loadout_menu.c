@@ -40,6 +40,20 @@ static void loadout_expand_grid(uint8_t *grid) {
     }
 }
 
+/* Items, Spells and Skills are all built from the same control (pt_organize_equip_items),
+ * which the layout compiler now makes two rows of four so that the Spells and Skills
+ * click areas cover both rows. Items has only four slots: keep its grid at one row of
+ * four, so the game never creates second-row item cells (assigning to them misbehaved). */
+static uint8_t *loadout_resolve_items(void *layout, uint32_t name) {
+    typedef uint8_t *(*Resolve)(void *, uint32_t);
+    typedef void (*SetCount)(uint8_t *, unsigned);
+    uint8_t *widget = ((Resolve)(mm_base + 0x266360))(layout, name);
+    uint8_t *grid = widget ? loadout_widget_pointer(widget, 0xb8) : NULL;
+    if (grid && loadout_word(grid + 0x9a) == LOADOUT_STOCK && loadout_word(grid + 0x80) != LOADOUT_STOCK)
+        ((SetCount)(mm_base + 0x280320))(grid, LOADOUT_STOCK);
+    return widget;
+}
+
 static uint8_t *loadout_resolve_grid(void *layout, uint32_t name) {
     typedef uint8_t *(*Resolve)(void *, uint32_t);
     uint8_t *widget = ((Resolve)(mm_base + 0x266360))(layout, name);

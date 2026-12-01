@@ -95,6 +95,13 @@ def _append_part(arc):
     # inside the part so the bar stays at its original position.
     grid = loadout_layout._node(item, 'list', 5)
     loadout_layout._replace(item, grid, -0x5c, '<f', (40,), (40 - ITEM_ROW_LIFT,))
+    # Steam builds the Items, Spells and Skills grids from THIS stock control by name;
+    # the appended control below is never used for them. Its click areas are fixed when
+    # the screen is built, so stretching the grid at run time only moved the drawing:
+    # the second row was clickable in a 16-pixel band (players' mouse reports). Give the
+    # shared control the two-row sizes: box 176, list 144, buttons 64, cells 68 x 64,
+    # 2 rows. The game still gives Items only four slots, so Items keeps one row.
+    item = bytearray(_eight_buttons(bytes(item)))
     native[start - body_at:end - body_at] = item
     footer = arc[body_at + len(native):]
     if len(footer) > 63 or any(footer):
@@ -124,6 +131,11 @@ def _align_finishers(layout):
     for name in ('list_zabuton_04', 'list_equip_finisher'):
         grid = loadout_layout._node(layout, name, 5)
         loadout_layout._replace(layout, grid, 0x174, '<f', (68,), (64,))
+    # Each finisher slot's button must match its 64-pixel row too. Left at the stock 68,
+    # the buttons no longer lined up with the cells, and clicks that missed them fell
+    # through to the section's group button (a "phantom" selection to the left).
+    button = loadout_layout._node(layout, 'finisher_list_item_button', 10)
+    loadout_layout._replace(layout, button, -0x4c, '<f', (68,), (64,))
 
 
 def build(layout_data, parts_data):

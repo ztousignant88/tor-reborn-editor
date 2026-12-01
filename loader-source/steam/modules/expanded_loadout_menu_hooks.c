@@ -23,6 +23,7 @@ typedef struct {
     LOADOUT_BYTE_CHANGE(first + 0x3c, d, d + LOADOUT_STOCK)
 
 static const LoadoutJump loadout_menu_jumps[] = {
+    LOADOUT_CALL(0x524c54, 0x266360, loadout_resolve_items),
     LOADOUT_CALL(0x525571, 0x266360, loadout_resolve_grid),
     LOADOUT_CALL(0x525f11, 0x266360, loadout_resolve_grid),
     /* R9 carries the selected unit for the added bank. The stock path has
