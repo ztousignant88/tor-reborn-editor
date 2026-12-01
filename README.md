@@ -54,6 +54,8 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 
 **Add an icon:** Use **Files → Art importer/exporter → Add new icon**. Choose the icon type and a 64 × 64 PNG, preview it, and add it to the project. Select its name in the record's **Custom icon** picker. For an active ability, use its linked effect. Save, then apply the project. Imported icons can be exported as PNGs from the art viewer.
 
+**New classes in Change Class:** Make a class with **New class from this one** on a real class such as Cleric or Knight, never an "(unnamed)" row: those have no race permissions. The game only lists classes the player has unlocked and never unlocks a new one, so new classes get **Always available in Change Class** ticked; the editor's game loader then lists them. Apply the project and restart the game.
+
 **Share a project:** Zip the individual folder under `editor/projects` that contains `project.json` and `files`. The recipient extracts that folder under their own `editor/projects`, then loads and applies it. Use **Files → Merge Projects…** to review conflicts before combining edits. Review exported art packages and project files for third-party game assets before sharing them.
 
 **Edit a game save:** Open **Files → Save Editor…** and choose a profile and slot. The save editor reads names and art from the installed game. It can edit your army, inventory, campaign records, faction reputation, shop level, and the Auto-battle and Chariot Tarot unlocks. See the [Save Editor guide](docs/Save%20Editor.md) for supported save layouts and backups.

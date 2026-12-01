@@ -400,6 +400,13 @@ def renumber(config, current, incoming, left, right, named_classes, find_base, e
                 files[path] = (original, arch.rebuild(rebuild_pakd(pack, reps)))
 
     editor = dict(incoming)
+    if 14 in moves and isinstance(editor.get('menuMods'), dict):
+        # always-available classes follow their class to its new number
+        listed = editor['menuMods'].get('alwaysAvailableClasses')
+        if isinstance(listed, list):
+            editor['menuMods'] = {**editor['menuMods'],
+                                  'alwaysAvailableClasses': sorted({moves[14].get(c, c) for c in listed
+                                                                    if moves[14].get(c, c) < 80})}  # the menu stops at 80
     if 23 in moves and editor.get('customCharacters'):
         editor['customCharacters'] = [
             {**c, 'template': moves[23].get(c.get('template'), c.get('template'))} if isinstance(c, dict) else c

@@ -387,6 +387,10 @@ def merge_editor(choose, runtime, left_meta, right_meta, left, right, linked):
                                  show=runtime.enemy_item_pool_label)
         else:
             settings[key]=choose(('Integrated mods',labels.get(key,key)),base,a[key],b[key],both=both)
+    # classes listed as always available in either project stay listed
+    always=sorted(set(a.get(runtime.CUSTOM_CLASSES,[]))|set(b.get(runtime.CUSTOM_CLASSES,[])))
+    if always:
+        settings[runtime.CUSTOM_CLASSES]=always
     merged['menuMods']=runtime.settings(settings)
     return merged
 

@@ -450,6 +450,18 @@ Developer pages, served while the editor runs:
     small face from a saved project character. Select the character, click
     **Use selected sprite**, then apply the project. The editor updates the class
     variant for that character's race or sex.
+  - **Always available in Change Class** (classes 1–79, under the class mark). The
+    Change Class menu only lists classes the player has unlocked, from a per-class unlock
+    entry kept with the game's progress. The game never unlocks a class made in the
+    editor, so a new class stays hidden even when its race permissions and mark are set.
+    With this ticked, the editor's game loader lists the class anyway: race permissions,
+    Height/Size and the class mark still apply, and nothing is written to the save. New
+    classes are ticked automatically. Apply the project and restart the game. Classes
+    80 and above can't be listed: the game's menu, mark table and unlock table stop at 80.
+    Technical: the menu loop (1.0.2 0x51e680, Steam 0x521a40) calls one availability
+    routine per class (1.0.2 0x2c60e0, Steam 0x2c8140); `custom_classes.c` wraps that
+    call and passes a copy of the unlock table with the listed classes' entries set
+    (`[CustomClasses] Classes=` in `menu-mods.ini`).
 - **Class mark** (classes 0–79): the item the class-change screen asks for to change into
   the class. The list is `menu/menu_data.dat` entry 35, one item per class; marks are items
   of type 35, and which class a mark serves is only recorded there. Pick any mark, or

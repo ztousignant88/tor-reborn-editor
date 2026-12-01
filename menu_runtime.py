@@ -64,6 +64,19 @@ LABELS[world_map.EXPANSION]='World Map Event Expansion'
 LABELS[shop_hiring.KEY]='Custom shop hiring'
 LABELS.update({pool['setting']:pool['label']+' hiring' for pool in shop_hiring.presets()})
 LABELS[loadout_controls.KEY]='Expand Skill & Spell Slots'
+# Classes made with "New class from this one" are never unlocked by the game, so the
+# Change Class menu would hide them. The loader lists these classes without the unlock.
+CUSTOM_CLASSES='alwaysAvailableClasses'
+def custom_classes(value):
+ classes=value.get(CUSTOM_CLASSES,[]) if isinstance(value,dict) else []
+ if not isinstance(classes,list) or any(type(c) is not int or not 1<=c<80 for c in classes):
+  raise ValueError('Always-available classes must be class numbers 1 to 79')
+ return sorted(set(classes))
+
+def custom_classes_ini(value):
+ classes=custom_classes(value)
+ return (b'\r\n[CustomClasses]\r\nClasses='+','.join(map(str,classes)).encode('ascii')+b'\r\n') if classes else b''
+
 def settings(value=None):
  if isinstance(value,dict) and value.get('equipmentSetFreeSkills') is True and 'equipmentSetBonuses' not in value:
   value={**value,'equipmentSetBonuses':True}
@@ -75,7 +88,7 @@ def settings(value=None):
   # Retired settings in older projects and installed runtime receipts.
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements'}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','enemyLevelOffset','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','enemyLevelOffset','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -103,6 +116,9 @@ def settings(value=None):
  for fight, option in battle_encounters.ONE_TIME_OPTIONS.items():
   if not value[fight]:value[option]=False
  result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
+ always=custom_classes(value)
+ if always:
+  result[CUSTOM_CLASSES]=always
  if profile_mode:
   result['aiPlusProfiles'] = profile_mode
  if replacements:
@@ -312,10 +328,11 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if pilot and v['formationLimit'] not in (0,1):raise ValueError('Versus needs one spectator slot. Set Formation Limit to one or disable it.')
  sections=modprep_sets.ini(sets,v['equipmentSetFreeSkills'])+modprep_equipperms.ini(permissions)
  sections+=custom_icon_ini(custom_icons)
+ sections+=custom_classes_ini(v)
  sections+=shop_hiring_config(meta,v,read)
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
- active=pilot or custom_icons or advanced or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION)) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
+ active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION)) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
  manifest=bundle();current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one

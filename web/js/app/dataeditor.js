@@ -464,6 +464,7 @@ export class DataEditor {
   /** Undo newEntry: an unused row goes back to how it was, an added (last) row is removed; its new texts go. */
   discardNewEntry(kind, i) {
     const keys = this.textKeys(kind, i);
+    if (kind === 'class' && this.alwaysAvailable(i)) this.setAlwaysAvailable(i, false);
     const forget = () => { for (const k of ['name', 'female', 'help']) if (keys[k]) { this.renames.delete(keys[k]); this.newKeys.delete(keys[k]); } };
     const o = this.originalRowStart(kind, i);
     if (o === null) {
@@ -523,6 +524,8 @@ export class DataEditor {
     const nameKey = this.textKeys(kind, to).name;
     if (!this.localize.has(nameKey)) this.newKeys.add(nameKey);
     this.rename(nameKey, name ?? `${texts.name} (new)`);
+    // the game never unlocks a class it doesn't know: list it in Change Class through the loader
+    if (kind === 'class') this.setAlwaysAvailable(to, true);
     this.ctx.onChange();
     return to;
   }
@@ -1110,6 +1113,28 @@ export class DataEditor {
     }
   }
 
+  /** Classes listed in Change Class without the player unlocking them (the loader does it). */
+  alwaysAvailable(c) { return !!this.menuMods?.value.alwaysAvailableClasses?.includes(c); }
+  setAlwaysAvailable(c, on) {
+    if (!this.menuMods?.supported || c < 1 || c >= 80) return;
+    const list = new Set(this.menuMods.value.alwaysAvailableClasses ?? []);
+    if (on) list.add(c); else list.delete(c);
+    this.menuMods.value.alwaysAvailableClasses = [...list].sort((a, b) => a - b);
+    this.ctx.onChange();
+  }
+  renderAlwaysAvailable(box, c) {
+    if (!this.menuMods?.supported || c < 1 || c >= 80) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'always-available';
+    wrap.innerHTML = `<label class="check"><input type="checkbox" class="always-pick" ${this.alwaysAvailable(c) ? 'checked' : ''}> Always available in Change Class</label>
+      <p class="hint">The game only lists classes the player has unlocked, and it never unlocks a class made in the editor. With this ticked, the editor's game loader lists the class anyway (race permissions and the class mark still apply). Takes effect after you apply the project and restart the game.</p>`;
+    wrap.querySelector('.always-pick').onchange = (e) => {
+      if (this.ctx.readOnly?.()) { this.ctx.toast('Read-only mode: start the server without --readonly to edit.', true); e.target.checked = !e.target.checked; return; }
+      this.setAlwaysAvailable(c, e.target.checked);
+    };
+    box.append(wrap);
+  }
+
   /** A class's mark: the item the class-change screen asks for (menu data, classes 0-79). */
   renderMark(box, c) {
     if (!box) return;
@@ -1118,6 +1143,7 @@ export class DataEditor {
     if (marks.integrated(c) !== undefined) {
       const name = cur ? this.name('commodity',cur-ITEM_BASE) || `Item #${cur}` : 'No class mark';
       box.innerHTML = `<p class="hint">Class mark from Special Class Change · ${esc(name)}</p>`;
+      this.renderAlwaysAvailable(box, c);
       return;
     }
     const items = marks.markItems();
@@ -1148,6 +1174,7 @@ export class DataEditor {
       this.ctx.setStatus(`New class mark: item #${id - ITEM_BASE} "${this.editText(this.textKeys('commodity', id - ITEM_BASE).name)}", for ${this.name('class', c)}`);
       this.renderMark(box, c);
     });
+    this.renderAlwaysAvailable(box, c);
   }
 
   renderGroups(detail, schema, row, i) {

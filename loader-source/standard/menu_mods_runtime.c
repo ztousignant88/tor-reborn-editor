@@ -145,6 +145,7 @@ static int mfx_spellbook_capacity_active;
 #include "modules/trap_ai.c"
 #include "modules/class_groups.c"
 #include "modules/class_info.c"
+#include "modules/custom_classes.c"
 #include "modules/equipment_sets.c"
 #include "modules/skill_slots.c"
 #include "modules/effect_runtime.c"
@@ -174,6 +175,7 @@ static DWORD WINAPI mm_initialize(void *module){
     if (GetPrivateProfileIntW(L"DorgaluaXLFix", L"Enabled", 0, config))
         mm_install_dorgalua_xl();
     if(GetPrivateProfileIntW(L"ModPreparationClassGroups",L"Enabled",0,config)){if(mm_install_class_groups(config))mm_install_class_info();}
+    mm_install_custom_classes(config); /* after class groups: it wraps whatever the class menu calls */
     if(GetPrivateProfileIntW(L"ChapterVideos",L"Disabled",0,config))mm_install_chapter_videos();
     else mm_log("Chapter videos: normal playback.\r\n");
     mm_install_early_unlocks(GetPrivateProfileIntW(L"EarlyUnlocks",L"AutoBattle",0,config),GetPrivateProfileIntW(L"EarlyUnlocks",L"Chariot",0,config));
