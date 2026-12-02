@@ -1186,6 +1186,45 @@ Others category rows use the full name column; reward and set names wrap in the
 scrollable list. Native evidence: RVAs 4448F0, 445140, 445B30, 69AC58.
 
 
+### Others → Buff Cards
+
+In Battles, select a unit and open **Element & behaviour → Buff cards** to
+assign its four starting cards. The pickers show each card’s name and artwork.
+Team-wide starting cards in Integrated Mods can replace these assignments.
+
+Under **Stats & Values → Others → Buff Cards**, choose one of the 16 stock
+definitions to edit its text, recurring battlefield spawn weight, and any
+supported bonus. Spawn weights are relative. Used by default, the five starting
+card types share their names and artwork with the Integrated Mods pickers.
+Save and apply the project to update the game data.
+
+### Others → Stat Cards
+
+Choose one of the 22 green card IDs under **Stats & Values → Others → Stat Cards**.
+Set the boosted stat and the minimum and maximum gain per pickup. Equal values
+give a fixed roll. The game stores gains in tenths of a point and converts Luck
+and Loyalty to whole points. Cards that share a name have separate IDs and may
+be edited independently. The displayed name comes from the linked item.
+Save the project, then apply it. Card selection still uses the game's stock roll.
+
+### Others → Equipment sets
+
+Six native set groups can be edited: choose a set, stage member additions or
+removals, Apply equipment set, then Save. Adding equipment from another set
+moves its single membership. Only equipment byte +0x77 is changed.
+
+The PC executable scans seven equipped slots, requires three matching pieces,
+and keeps the highest-numbered qualifying set. Six fixed mappings grant skills
+190, 195, 277, 200, 675 and 169. Set 6 (Charmproof) is empty in the base game
+but recognized by the engine. A seventh bonus, a different threshold, a
+different granted skill or simultaneous bonuses requires a runtime change.
+The panel keeps those engine values read-only. Set membership may contain more
+than three equipment entries. Each equipment entry can belong to only one set.
+
+Others category rows use the full name column; reward and set names wrap in the
+scrollable list. Native evidence: RVAs 4448F0, 445140, 445B30, 69AC58.
+
+
 ### Menu controls and Others → Shop hiring
 
 Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or

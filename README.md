@@ -44,7 +44,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Cutscenes** | Cast, dialogue, movement, commands, linked battle scenes, and after-events |
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
 | **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, shops, spell and skill sets, crafting, and auto loadouts |
-| **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, the Warren Report, and other tables |
+| **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, buff and stat cards, the Warren Report, and other tables |
 | **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, Miscellaneous race movement options, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 

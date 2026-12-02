@@ -1,11 +1,8 @@
 import {source}from '../game/source.js';
 import {createPicker} from '../ui/picker.js';
 import {renderEnemyLevels} from './enemylevels.js';
-import {startingCardArt} from '../game/cardart.js';
+import {cardOptions} from '../game/buffcards.js';
 import {renderStartingStatuses, startingStatusDefaults, startingStatusesEnabled, startingStatusesChanged} from './startingstatus.js';
-const startingCards=[
- [0,'None'],[1,'Physical Attack'],[2,'Magic Attack'],[3,'Critical Rate'],[13,'MP Recovery'],[15,'Auto Skill'],
-].map(([id,name])=>({id,name,art:id?()=>startingCardArt(id):undefined}));
 const emptyCards=()=>[0,0,0,0];
 const battleLimitOption=['expandedBattleLimit','Expanded Battle Limit (62 units)','Raises the battle limit from 30 to 62 slots, including player deployment, allies and enemies. The Battles editor uses the larger limit. Battle Suspend is disabled in battles using the extra slots. Turning this off also turns off The Final Showdown and The Walking Dead.'];
 const overworldEncounterOptions=[
@@ -232,12 +229,14 @@ export class MenuMods{
   section.innerHTML=`<h2>${team} starting cards</h2>
    <p class="hint">${supported?(enemy?'Replaces the starting buff cards for enemies, including bosses.':'Replaces the starting buff cards for your side, including friendly guests.'):'Open a project in the updated editor to configure starting cards.'} Choose None in all four slots to keep the game’s starting cards. You can choose the same card more than once.</p>`;
   const values=this.value[key]??emptyCards();
+  const tables=ed.ctx.tables();
+  const options=cardOptions(key=>tables?.text(key),'starting');
   for(const [index,value] of values.entries()){
    const row=document.createElement('div');
    row.className='menu-mod-option';
    const label=document.createElement('b');
    label.textContent=`Card ${index+1}`;
-   const picker=createPicker({options:startingCards,value,allowRaw:false,onChange:id=>{
+   const picker=createPicker({options,value,allowRaw:false,onChange:id=>{
     const next=[...(this.value[key]??emptyCards())];
     next[index]=id;
     this.value[key]=next;

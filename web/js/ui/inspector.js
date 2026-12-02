@@ -5,6 +5,7 @@ import { displayHeight } from '../game/bgmap.js';
 import { createPicker } from './picker.js';
 import { abilityArt, itemOptionArt } from './iconart.js';
 import { ARMS_AUTO } from '../game/tables.js';
+import { cardOptions } from '../game/buffcards.js';
 import { settings } from '../app/settings.js';
 import { attachHelp, battleFieldHelp } from '../app/fieldhelp.js';
 
@@ -102,7 +103,7 @@ export class Inspector {
         h('div', { class: 'pair' }, this.field('element'), this.field('ai')),
         this.field('scream'),
         h('div', { class: 'sub' }, 'Buff cards'),
-        h('div', { class: 'quad' }, [0, 1, 2, 3].map((i) => this.field(`card${i}_id`, `#${i + 1}`)))),
+        h('div', { class: 'slots' }, [0, 1, 2, 3].map((i) => this.field(`card${i}_id`, `Card ${i + 1}`)))),
       settings.hideUnknown ? null : group('raw', 'Unknown bytes', this.rawBytes(row)),
     );
   }
@@ -126,6 +127,10 @@ export class Inspector {
     }
     if(key==='template'){
       control=createPicker({options:t.lists.template,value,onChange:v=>this.ctx.apply(fd,v)});
+    } else if (fd.group === 'card') {
+      const options = cardOptions(key => t.text(key), 'battle', value);
+      control = createPicker({ options, value, allowRaw: true, onChange: v => this.ctx.apply(fd, v) });
+      control.setAttribute('aria-label', `Starting buff card ${fd.slot + 1}`);
     } else if (key === 'autoSpellProfile') {
       const options = t.spellProfileOptions(readField(row, FIELD.class));
       control = createPicker({ options, value, onChange: (v) => this.ctx.apply(fd, v) });

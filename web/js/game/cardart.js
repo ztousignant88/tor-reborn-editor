@@ -20,8 +20,11 @@ async function loadAtlas() {
   throw new Error('Buff card artwork is unavailable');
 }
 
-export async function startingCardArt(id) {
-  cardAtlas ??= loadAtlas();
+export async function buffCardArt(id) {
+  cardAtlas ??= loadAtlas().catch(error => {
+    cardAtlas = undefined;
+    throw error;
+  });
   const pixels = await cardAtlas;
   const x = (id + 1) % 8 * 64, y = Math.floor((id + 1) / 8) * 64;
   const card = new Uint8Array(64 * 64 * 4);
