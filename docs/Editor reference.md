@@ -1406,6 +1406,30 @@ without enabled menu controls, or Restore originals removes only owned runtime f
 Application keeps backups and rolls back the data, FileTable and runtime if writing
 fails. This is not an automatic merger with other native runtime mods.
 
+### Integrated mods → Miscellaneous
+
+Steam 1.0.8.0 race movement options, saved with the project and applied with it.
+A unit has one move type: its character sheet's override, else its class's move
+type, raised by equipment in the game's order (Teleport > Fly > Float > walking).
+These options set that starting value and never change the game's order, so
+movement items and statuses such as Leaden behave as before. Each race includes
+its upgraded form, and the options apply to enemies too.
+
+- **Floating races keep their hover with Fly or Teleport**: a Float unit stands one
+  step above its tile. Ghosts, faeries and gremlins (Wraiths, Duinshees and Incubi
+  included) given Fly or Teleport by equipment keep that lift and still move with
+  Fly or Teleport. Leaden still grounds them.
+- **Gremlins fly**, **Faeries fly**, **Ghosts teleport**: these races start with
+  Fly (gremlins, faeries) or Teleport (ghosts) and keep their hover. A Teleport item
+  still upgrades a flying gremlin or faerie; a Fly item doesn't change a ghost.
+- **Lizardmen / Lamias / Orcs / Skeletons are Agile 3/4**: every unit of the race
+  (Blood Gavials, Gorgons, Uruks and Wights included) starts with Agile 3/4 in place
+  of its class's walking type. Units that fly, float or teleport keep that.
+
+A modder who sets a race's sheet to Fly makes it a true flyer: it moves with Fly
+and stands on the ground. For a flying unit that still hovers, leave the sheet on
+Float and use **Gremlins fly**, **Faeries fly** or a Fly item.
+
 ### Art package reimport
 
 Files → Art importer/exporter → Import package accepts ZIPs made by Export archive

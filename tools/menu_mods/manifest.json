@@ -77,6 +77,7 @@
     "63941a23b30e06debd22e392b8a59c11e2de0fed215223d88748b2b7f9772965",
     "68b3a69723ad6e2bf754d589d3722d6e16afea2fed2741545accaaa74eabfbf7",
     "68e15840eaf5cef84ff859aba0e6e2a33ade68c4446a3ccd2f88e1cb0d3b2bfe",
+    "6bcea415988fd81488afbb004ddf5b87b37c470aeb4ba3101b2d7671a024d93b",
     "6de39c0103f308f5dc744ccc88c6bc3af4e813e46392e10a63aaf89220148b20",
     "6ea0141290a357ae5edac3ee5623751ac36997ce8d670a79c39847c788596ec5",
     "6ec3ca2c6f89750e92ec23be45a958ccacf1f4e0cd6855b102d9da80bfb1886d",
@@ -192,7 +193,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "6bcea415988fd81488afbb004ddf5b87b37c470aeb4ba3101b2d7671a024d93b",
+      "dllSHA256": "eb80acb12eabbbe429a3e79dd5c1744ccdcc9cd43eaef89dbe4fac2e07485cb8",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -249,7 +250,15 @@
         "enemyAutoMovement",
         "enemyForceCrestOfFire",
         "enemyEquipmentOverrides",
-        "enemyAutoHeavenlyWeapons"
+        "enemyAutoHeavenlyWeapons",
+        "floatHoverFix",
+        "gremlinFly",
+        "faerieFly",
+        "ghostTeleport",
+        "lizardmanAgile",
+        "lamiaAgile",
+        "orcAgile",
+        "skeletonAgile"
       ]
     }
   },

@@ -35,11 +35,20 @@ const options=[
  ['aiDefaultHealingWeights','Default HP healing weights','Uses 25 for zero HP healing weights across all AI profiles. The game still checks how much healing the target needs.'],
  ["offhandDamageFix", "Two-handed weapon and empty offhand fix", "Uses the main-hand weapon for affected spells and special attacks when the game selects an empty offhand."],
  ["armorResistanceFix", "Armor physical resistance fix", "Uses the incoming attack’s crushing, slashing or piercing type to choose the defender’s physical resistance."],
+ ["floatHoverFix", "Floating races keep their hover with Fly or Teleport", "Ghosts, faeries and gremlins (and Wraiths, Duinshees and Incubi) keep floating one step above the ground when equipment gives them Fly or Teleport. They still move with Fly or Teleport. Statuses that ground them, such as Leaden, still do."],
+ ["gremlinFly", "Gremlins fly", "Gremlins and Incubi move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every gremlin, enemies included."],
+ ["faerieFly", "Faeries fly", "Faeries and Duinshees move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every faerie, enemies included."],
+ ["ghostTeleport", "Ghosts teleport", "Ghosts and Wraiths move with Teleport by default and keep their hover. Teleport outranks Fly in the game's order, so a Fly item doesn't change them. Applies to every ghost, enemies included."],
+ ["lizardmanAgile", "Lizardmen are Agile 3/4", "Every lizardman (Blood Gavials included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
+ ["lamiaAgile", "Lamias are Agile 3/4", "Every lamia (Gorgons included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
+ ["orcAgile", "Orcs are Agile 3/4", "Every orc (Uruks included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
+ ["skeletonAgile", "Skeletons are Agile 3/4", "Every skeleton (Wights included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
  ["dorgaluaXLFix", "XL Dorgalua fix", "Prevents recruited XL Dorgalua from crashing the game on load and gives him access to Umbra, Exhalatio and Deathproof. Axe counterattacks use his native punch animation."],
 ];
 const aiKeys=new Set(['aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights']);
 const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix']);
-const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':'menu')===scope);
+const miscKeys=new Set(['floatHoverFix','gremlinFly','faerieFly','ghostTeleport','lizardmanAgile','lamiaAgile','orcAgile','skeletonAgile']);
+const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':'menu')===scope);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enemyEquipmentOptions=[
  ['enemyRandomEquipment', 'Randomize enemy auto equipment', 'Rolls among eligible pieces at the highest available tier for each empty auto-equipment slot. Set matching minimum levels under Auto Loadouts → Equipment pool to give enemies more choices.', 5],
@@ -77,7 +86,7 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,dorgaluaXLFix:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
+const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
 export class MenuMods{
  constructor(info,saved){
   this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
@@ -568,12 +577,16 @@ export class MenuMods{
   detail.innerHTML=`<div class="data-head"><div><h1>Bug Fixes</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'bug-fixes');
  }
+ renderMisc(detail,onChange,ed){
+  detail.innerHTML=`<div class="data-head"><div><h1>Miscellaneous</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
+  this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'misc');
+ }
  renderExpandedLoadout(detail,onChange,ed){
   detail.innerHTML='<div class="data-head"><div><h1>Expand Skill &amp; Spell Slots</h1><div class="meta">Integrated mods</div><p class="mod-summary">Random enemy skills and spells can fill the extra slots when their Hard Mode options are enabled. The Save Editor can edit the extra slots after you apply the project.</p></div></div><div class="mod-details"></div>';
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'expanded-loadout');
  }
  renderOptions(detail,onChange,ed,scope){
-  const resetLabel={menu:'Reset general controls',ai:'Disable AI Plus runtime options','bug-fixes':'Disable all fixes'}[scope];
+  const resetLabel={menu:'Reset general controls',ai:'Disable AI Plus runtime options','bug-fixes':'Disable all fixes',misc:'Disable all'}[scope];
   const applyHint=scope==='menu'?'':this.info.project?'Save these choices with the project, then apply it for the next game launch.':scope==='expanded-loadout'?'':'Save these choices with the game closed, then restart it.';
   const readOnly=!this.supported||ed.ctx.readOnly?.();
   const option=([key,label,about])=>{

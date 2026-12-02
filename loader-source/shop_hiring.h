@@ -309,8 +309,15 @@ static const uint8_t *hire_art_pose(unsigned actor, unsigned family) {
     return NULL;
 }
 
-/* The offer's standing sprite as a btx texture, built once per sprite and palette. */
-static uint8_t *hire_art_texture(const uint8_t *unit) {
+/* The offer's standing sprite as a btx texture, built once per sprite and palette.
+   class_sprites: also draw a class's sprite for sheets that wear it when the class
+   has a picture of its own. The status picture uses this so every switch between
+   offers goes from one of these textures to another; a stock picture after one of
+   them was briefly drawn at the previous picture's width. Only generic humans do
+   this; large monsters keep their stock pictures, as does any class sprite wider
+   than the stock pictures (96). */
+enum { HIRE_STOCK_WIDTH = 96 };
+static uint8_t *hire_art_texture(const uint8_t *unit, int class_sprites) {
     if (!hire_art_file || !unit || !mm_readable(unit, 0x50))
         return NULL;
     const uint8_t *sheet = hire_sheet(unit);
@@ -321,14 +328,20 @@ static uint8_t *hire_art_texture(const uint8_t *unit) {
     memcpy(&actor, sheet + 0x3a, 2);
     const unsigned family = sheet[0x3c];
     unsigned palette;
+    int instead_of_picture = 0;
     if (actor) {
         /* The sheet's own sprite: its palette, else the class palette. */
         palette = sheet[0x3d] != 255 ? sheet[0x3d] : klass[0x94];
     } else {
-        /* The sheet wears its class's sprite (+0x90 male, +0x92 female). The
-           class picture already shows it, so draw it only when there is none. */
-        if (hire_class_icon(unit) != 255)
-            return NULL;
+        /* The sheet wears its class's sprite (+0x90 male, +0x92 female). */
+        if (hire_class_icon(unit) != 255) {
+            /* Only generic humans (race value 1). Large monsters' class sprites need
+               a pose family the sheet doesn't give (it says 0, which crops them), so
+               they keep their stock picture. */
+            if (!class_sprites || sheet[0x39] != 1)
+                return NULL;
+            instead_of_picture = 1;
+        }
         memcpy(&actor, klass + (sheet[3] == 1 ? 0x92 : 0x90), 2);
         if (!actor)
             return NULL;
@@ -338,14 +351,19 @@ static uint8_t *hire_art_texture(const uint8_t *unit) {
         palette = 0; /* 255 included: the player palette, as generics use. */
     const uint32_t key = actor | (uint32_t)family << 16 | (uint32_t)palette << 24;
     for (unsigned i = 0; i < hire_art_cached; ++i)
-        if (hire_art_cache[i].key == key)
-            return hire_art_cache[i].btx;
+        if (hire_art_cache[i].key == key) {
+            uint16_t cached_width;
+            memcpy(&cached_width, hire_art_cache[i].btx + 8, 2);
+            return instead_of_picture && cached_width > HIRE_STOCK_WIDTH ? NULL : hire_art_cache[i].btx;
+        }
     const uint8_t *pose = hire_art_pose(actor, family);
     if (!pose || hire_art_cached == HIRE_ART_CACHE)
         return NULL;
     uint16_t w, h;
     memcpy(&w, pose, 2);
     memcpy(&h, pose + 2, 2);
+    if (instead_of_picture && w > HIRE_STOCK_WIDTH)
+        return NULL;
     const uint32_t size = (uint32_t)w * h * 4;
     uint8_t *b = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, HIRE_ART_HEADER + size);
     if (!b)
@@ -442,8 +460,8 @@ static uint8_t *hire_blank(void) {
 }
 
 /* The offer's sprite; a blank picture when it has no class picture either. */
-static uint8_t *hire_offer_picture(const uint8_t *unit, int sprite) {
-    uint8_t *btx = sprite ? hire_art_texture(unit) : NULL;
+static uint8_t *hire_offer_picture(const uint8_t *unit, int class_sprites) {
+    uint8_t *btx = hire_art_texture(unit, class_sprites);
     if (!btx && unit && hire_class_icon(unit) == 255)
         btx = hire_blank();
     return btx;
@@ -465,7 +483,7 @@ static uint8_t hire_list_bind(uint8_t *widget, const char *name) {
     const uint8_t *unit = hire_list_unit;
     hire_list_unit = NULL;
     const int no_picture = unit && hire_class_icon(unit) == 255;
-    return hire_bind_sprite(widget, name, no_picture ? hire_offer_picture(unit, 1) : NULL);
+    return hire_bind_sprite(widget, name, no_picture ? hire_offer_picture(unit, 0) : NULL);
 }
 
 /* Replaces the rectangle getter the status code calls right after its own

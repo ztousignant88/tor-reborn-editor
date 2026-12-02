@@ -17,6 +17,10 @@ export class IntegratedMods {
       applied:()=>!!ed.menuMods?.enabledIn('bug-fixes'),
       changed:()=>!!ed.menuMods?.dirtyIn('bug-fixes'),
       render:(detail,onChange)=>ed.menuMods.renderBugFixes(detail,onChange,ed)});
+    this.mods.push({key:'misc',title:'Miscellaneous',
+      applied:()=>!!ed.menuMods?.enabledIn('misc'),
+      changed:()=>!!ed.menuMods?.dirtyIn('misc'),
+      render:(detail,onChange)=>ed.menuMods.renderMisc(detail,onChange,ed)});
     this.mods.push(this.classChange('modPreparation','Mod Preparation'));
     this.mods.push({key:'equipment-set-bonuses',title:'Equipment Set Bonuses',
       applied:()=>!!ed.menuMods?.value.equipmentSetBonuses,

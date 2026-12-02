@@ -20,10 +20,15 @@ from tools.menu_mods.compiler import loadout_controls
 
 BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 'ArmorResistanceFix',
                   'dorgaluaXLFix': 'DorgaluaXLFix'}
+# Integrated mods > Miscellaneous: loader switches, one ini section each.
+MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
+               'faerieFly': 'FaerieFly', 'ghostTeleport': 'GhostTeleport',
+               'lizardmanAgile': 'LizardmanAgile', 'lamiaAgile': 'LamiaAgile',
+               'orcAgile': 'OrcAgile', 'skeletonAgile': 'SkeletonAgile'}
 
-FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
+FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
-LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
+LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 LATER_FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
@@ -37,6 +42,10 @@ LABELS['aiDefaultHealingWeights']='Default HP healing weights'
 LABELS['offhandDamageFix']='Two-handed weapon and empty offhand fix'
 LABELS['armorResistanceFix']='Armor physical resistance fix'
 LABELS['dorgaluaXLFix']='XL Dorgalua fix'
+LABELS['floatHoverFix']='Floating races keep their hover with Fly or Teleport'
+LABELS.update(gremlinFly='Gremlins fly',faerieFly='Faeries fly',ghostTeleport='Ghosts teleport')
+LABELS.update(lizardmanAgile='Lizardmen are Agile 3/4',lamiaAgile='Lamias are Agile 3/4',
+              orcAgile='Orcs are Agile 3/4',skeletonAgile='Skeletons are Agile 3/4')
 LABELS.update(modPreparation='Mod Preparation',specialClassChange='Special Characters Can Change Class',advancedBeastFamilies='Advanced beast families')
 LABELS.update(equipmentSetBonuses='Equipment Set Bonuses',equipmentSetFreeSkills='Slot-free equipment set skills')
 LABELS['genericSpecialRecruitment']='Recruit generic special units'
@@ -202,7 +211,7 @@ def ini(value):
   + ('\r\n[EnemySpells]\r\nEnabled=1\r\n' if v['enemyRandomSpells'] else '')
   + (f"\r\n[EnemyItems]\r\nPool={v['enemyItemPool']}\r\n" if v['enemyItemPool'] else '')
   + ('\r\n[AIMPRecovery]\r\nEnabled=1\r\n' if v['aiEnemyMpRecovery'] else '')
-  + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in BUG_FIX_SECTIONS.items())
+  + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in {**BUG_FIX_SECTIONS,**MISC_SECTIONS}.items())
   + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] else '')
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 

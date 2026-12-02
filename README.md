@@ -45,7 +45,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
 | **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, shops, spell and skill sets, crafting, and auto loadouts |
 | **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, the Warren Report, and other tables |
-| **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
+| **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, Miscellaneous race movement options, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 
 **Formulas:** Open **Stats & Values → Others → Formulas** to edit HP Damage, Accuracy, HP Healing, and MP Damage weights. Each profile lists its stock values and the equipment and effect records that currently reference it. Select a record from **Used by** to open it. Save and apply the project to use your changes in game.
@@ -67,6 +67,8 @@ Open a project and choose **Integrated Mods → Menu controls → Shop hiring** 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
 
 ## Expand Skill & Spell Slots
+
+On Steam **1.0.8.0**, **Integrated Mods → Miscellaneous** has race movement options: floating races (ghosts, faeries, gremlins and their upgraded forms) keep their hover when they fly or teleport, gremlins and faeries can fly and ghosts teleport by default, and lizardmen, lamias, orcs and skeletons can move with Agile 3/4. Movement items still follow the game's Teleport > Fly > Float order.
 
 On Steam **1.0.8.0**, open a project and enable **Integrated Mods → Expand Skill & Spell Slots**. It adds a second row of four slots to Spells and Skills in Unit Details. The Battles editor exposes the extra slots for roster assignments. The Save Editor uses the expanded slots after you apply the project.
 
