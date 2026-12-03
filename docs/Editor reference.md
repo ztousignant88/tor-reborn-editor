@@ -1189,13 +1189,15 @@ scrollable list. Native evidence: RVAs 4448F0, 445140, 445B30, 69AC58.
 ### Others → Buff Cards
 
 In Battles, select a unit and open **Element & behaviour → Buff cards** to
-assign its four starting cards. The pickers show each card’s name and artwork.
-Team-wide starting cards in Integrated Mods can replace these assignments.
+assign its four starting cards. The pickers show each card’s name and artwork
+and offer all 16 cards. Team-wide starting cards in Integrated Mods can replace
+these assignments and offer the same 16. Reset and Random normally act when
+picked up, so as starting cards they may have no effect.
 
 Under **Stats & Values → Others → Buff Cards**, choose one of the 16 stock
 definitions to edit its text, recurring battlefield spawn weight, and any
-supported bonus. Spawn weights are relative. Used by default, the five starting
-card types share their names and artwork with the Integrated Mods pickers.
+supported bonus. Spawn weights are relative. Name and artwork edits also show
+in the Battles and Integrated Mods card pickers.
 Save and apply the project to update the game data.
 
 ### Others → Stat Cards

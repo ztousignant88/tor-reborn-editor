@@ -93,14 +93,10 @@ static int read_starting_cards(const wchar_t *config, const wchar_t *section,
     static const wchar_t *const slots[] = {L"Card1", L"Card2", L"Card3", L"Card4"};
     for (unsigned i = 0; i < 4; ++i) {
         unsigned id = GetPrivateProfileIntW(section, slots[i], 0, config);
-        switch (id) {
-        case 0: break;
-        case 1: case 2: case 3: case 13: case 15:
-            loadout->ids[loadout->count++] = (uint8_t)id;
-            break;
-        default:
+        if (id > 16)
             return 0;
-        }
+        if (id)
+            loadout->ids[loadout->count++] = (uint8_t)id;
     }
     return 1;
 }

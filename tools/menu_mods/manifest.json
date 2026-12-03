@@ -36,6 +36,7 @@
     "2325e4f7afcb8e4828d6b9e699b74db3f242dd9115302dce3cce298c7575c815",
     "24e501a5dcc0cf2112f1536b9e3e614d0970ba6eaae43af165c810b9eacec990",
     "255f6b3a412919c92bc9ba8be9c6b55030e56cf0327497af7c0207f13638e24e",
+    "25749a1469a8be560d6b2b17acced5642405ac260226c5ae63aee70864b5203f",
     "26364285ec1dde8c0d7df6d2908d7c2ea98b30fe21dbd6c61a3dc4b7652de1f4",
     "27d87a11ff00292ef27c9599d2e5fcf800602abb336e95a5b0906f4a06ad4b3d",
     "2806714307d5ed37b3d22ee1b8e826f90f772466345515d0273813c8bf9bdf85",
@@ -78,6 +79,7 @@
     "68b3a69723ad6e2bf754d589d3722d6e16afea2fed2741545accaaa74eabfbf7",
     "68e15840eaf5cef84ff859aba0e6e2a33ade68c4446a3ccd2f88e1cb0d3b2bfe",
     "6bcea415988fd81488afbb004ddf5b87b37c470aeb4ba3101b2d7671a024d93b",
+    "6dc289200bd7d88f84a8825ae3e8707654c39dd64c7e940b7b2f3731ae565e67",
     "6de39c0103f308f5dc744ccc88c6bc3af4e813e46392e10a63aaf89220148b20",
     "6ea0141290a357ae5edac3ee5623751ac36997ce8d670a79c39847c788596ec5",
     "6ec3ca2c6f89750e92ec23be45a958ccacf1f4e0cd6855b102d9da80bfb1886d",
@@ -163,6 +165,7 @@
     "def05198db9a2d3fdd8436fa394bbd75b591185d27c2336a8c93004a42f8262b",
     "dfe0444c4cf35e2df34d39586fd4dc86622e7d6b0bfd6c1dc93ae06b258ed0bd",
     "dfe5f8af8aa6ef3dc3c33d3bcb1e10fa9597705b77fb514b78fbef26134ac842",
+    "eb80acb12eabbbe429a3e79dd5c1744ccdcc9cd43eaef89dbe4fac2e07485cb8",
     "ec8f4a8d62bf0cac67b9ce57e5b9334f490aeb08a5f28e675ee627ba568d801a",
     "f16f3c1e803d520de9fed2832f3511a3a441384b51bcc27bb7ccd6a14b37c89c",
     "f26337e3157f6246df2c6f7cfae4e335e885a92475ff9993fa58a079c3fff3c0",
@@ -193,7 +196,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "eb80acb12eabbbe429a3e79dd5c1744ccdcc9cd43eaef89dbe4fac2e07485cb8",
+      "dllSHA256": "c2d652a8347b3c923379ab8b8c188c28351f48bf815617eaea160131725d45fc",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -265,11 +268,11 @@
   "pspLegacyLoaders": {
     "standard": {
       "loader": "psp-standard.dll",
-      "dllSHA256": "25749a1469a8be560d6b2b17acced5642405ac260226c5ae63aee70864b5203f"
+      "dllSHA256": "24350421c472fa0e123e97a59ac4848d4cbec1b00b1b91d0adfcdfb528dae663"
     },
     "throw": {
       "loader": "psp-throw.dll",
-      "dllSHA256": "6dc289200bd7d88f84a8825ae3e8707654c39dd64c7e940b7b2f3731ae565e67"
+      "dllSHA256": "54c0fd22c418e1c68a33d79ff1fed514040622c773c8a0c4d48468a88eb8a0bf"
     }
   }
 }

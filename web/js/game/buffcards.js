@@ -9,17 +9,14 @@ const names = [
 
 // Battle records store 1-based IDs. The engine and localized texts use 0-based IDs.
 export const BUFF_CARDS = names.map((name, index) => ({ id: index + 1, name, index }));
-const stockStarting = new Set([1, 2, 3, 13, 15]);
-const pickupOnly = new Set([14, 16]);
 
 export function cardTextKey(card, suffix) {
   return `BUFFCARDTEXT_LC_BUFFCARD_${String(card.index).padStart(3, '0')}_${suffix}`;
 }
 
-export function cardOptions(text, scope, current = 0) {
-  const options = BUFF_CARDS.filter(({ id }) => scope === 'starting'
-    ? stockStarting.has(id) : scope === 'battle' ? !pickupOnly.has(id) || id === current : true);
-  return [{ id: 0, name: 'None' }, ...options.map(card => ({
+// Every picker (Battles, Integrated Mods starting cards, Buff Cards page) offers all 16 cards.
+export function cardOptions(text) {
+  return [{ id: 0, name: 'None' }, ...BUFF_CARDS.map(card => ({
     id: card.id,
     name: text?.(cardTextKey(card, 'NAME')) || card.name,
     art: () => buffCardArt(card.id),
