@@ -10,7 +10,15 @@ export function outcomeOf(chapter,scope,root){
  const walk=(r,seen)=>{
   if(r.nextOther)return new Set([r.nextOther===3?'defeat':[1,2,5].includes(r.nextOther)?'victory':'other']);
   if(seen.has(r.i))return new Set(['loop']);const set=new Set(seen);set.add(r.i);
-  if(chapter.records[r.i][0x19]===4)return new Set(['guarded']);
+  if(chapter.records[r.i][0x19]===4){
+   // A survivor's join and skip rejoin at the same victory. Keep recognizing
+   // that victory in Battle Rules, including after a project has been reopened.
+   const pair=byScene.get(r.scene),a=pair?.[0],b=pair?.[1],offer=a&&byScene.get(a.nextScene);
+   const matches=pair?.length===2 && chapter.records[a.i][0x16]===1 && chapter.records[b.i][0x16]===0 &&
+    chapter.records[b.i][0x19]===4 && view(chapter.records[a.i]).getUint16(0x1a,true)===view(chapter.records[b.i]).getUint16(0x1a,true);
+   if(!matches || (a.nextScene!==b.nextScene && !(offer?.length===1 && !offer[0].invk && !offer[0].nextOther && offer[0].nextScene===b.nextScene)))return new Set(['guarded']);
+   if(r===a && r!==root)return new Set(); // The sibling covers the same ending.
+  }
   const next=byScene.get(r.nextScene);if(!r.nextScene||!next?.length)return new Set(['event']);
   return new Set(next.flatMap(n=>n.invk&&n.invk!==root.invk?['guarded']:[...walk(n,set)]));
  };

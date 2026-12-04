@@ -31,11 +31,12 @@
     },
     {
      "key": "hp",
-     "label": "? HP...?",
+     "label": "HP Flat Bonus",
      "offset": 6,
      "size": 2,
-     "notes": "Not sure what these are.",
-     "type": "uint"
+     "notes": "Added once whenever the game rebuilds a unit's stats: stat = base + (race growth + class growth) x (level - 1) + this value. Same scale as the Growth field (tenths). Every stock class uses 1.",
+     "type": "uint",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_mp_magic_points",
@@ -53,10 +54,12 @@
     },
     {
      "key": "mp",
-     "label": "? MP...?",
+     "label": "MP Flat Bonus",
      "offset": 12,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for MP.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_str_strength",
@@ -74,10 +77,12 @@
     },
     {
      "key": "str",
-     "label": "? STR...?",
+     "label": "STR Flat Bonus",
      "offset": 18,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for STR.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_vit_vitality",
@@ -95,10 +100,12 @@
     },
     {
      "key": "vit",
-     "label": "? VIT...?",
+     "label": "VIT Flat Bonus",
      "offset": 24,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for VIT.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_dex_dexterity",
@@ -116,10 +123,12 @@
     },
     {
      "key": "dex",
-     "label": "? DEX...?",
+     "label": "DEX Flat Bonus",
      "offset": 30,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for DEX.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_agi_agility",
@@ -137,10 +146,12 @@
     },
     {
      "key": "agi",
-     "label": "? AGI...?",
+     "label": "AGI Flat Bonus",
      "offset": 36,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for AGI.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_avd_avoidance",
@@ -158,10 +169,12 @@
     },
     {
      "key": "avd",
-     "label": "? AVD...?",
+     "label": "AVD Flat Bonus",
      "offset": 42,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for AVD.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_int_intelligence",
@@ -179,10 +192,12 @@
     },
     {
      "key": "int",
-     "label": "? INT...?",
+     "label": "INT Flat Bonus",
      "offset": 48,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for INT.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_mnd_mind",
@@ -200,10 +215,12 @@
     },
     {
      "key": "mnd",
-     "label": "? MND...?",
+     "label": "MND Flat Bonus",
      "offset": 54,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for MND.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_res_resistance",
@@ -221,17 +238,21 @@
     },
     {
      "key": "res",
-     "label": "? RES...?",
+     "label": "RES Flat Bonus",
      "offset": 60,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like HP Flat Bonus, for RES.",
+     "confidence": "confirmed"
     },
     {
      "key": "base_luk_luck",
-     "label": "Base LUK : Luck",
+     "label": "Level-up Random Spread (community name: Base LUK)",
      "offset": 62,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "For each level gained, the game rolls a normal-distribution random number per stat with this spread and keeps it in a separate per-stat total. 0 = no random variation. Stock: 20, 22 or 25 on playable classes.",
+     "confidence": "confirmed"
     },
     {
      "key": "bonus_rt_recovery_time",
@@ -252,14 +273,18 @@
      "label": "Base ATK : Attack",
      "offset": 66,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "ATK = this value + ATK Growth x (level - 1) / 10, kept between 0 and 999.",
+     "confidence": "confirmed"
     },
     {
      "key": "atk_growth_10",
-     "label": "ATK Growth ? * 10?",
+     "label": "ATK Growth (tenths per level)",
      "offset": 68,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "10 = +1 ATK per level.",
+     "confidence": "confirmed"
     },
     {
      "key": "base_def_defense",
@@ -270,10 +295,12 @@
     },
     {
      "key": "def_growth_10",
-     "label": "DEF Growth ? * 10?",
+     "label": "DEF Growth (tenths per level)",
      "offset": 72,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "10 = +1 DEF per level. Same formula as ATK.",
+     "confidence": "confirmed"
     },
     {
      "key": "innate_melee_weapon",
@@ -441,7 +468,7 @@
     },
     {
      "key": "class_role",
-     "label": "Class Role?",
+     "label": "AI Role in Mirror Battles",
      "offset": 80,
      "size": 1,
      "type": "enum",
@@ -466,7 +493,9 @@
        4,
        "Healer"
       ]
-     ]
+     ],
+     "notes": "Chooses the AI for Doppelganger copies of this class. Fighter uses profile 1, Defender 2, Ranger 3, Mage 5, and Healer 6. Ordinary enemy formations supply their own AI.",
+     "confidence": "confirmed"
     },
     {
      "key": "effect_spell_set",
@@ -1028,10 +1057,12 @@
     },
     {
      "key": "height_size",
-     "label": "Height/Size",
+     "label": "Body Size",
      "offset": 85,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "1 normal, 2 large, 3 huge. Affects step sounds, effect placement and class icons. 0 on classes that are not used.",
+     "confidence": "confirmed"
     },
     {
      "key": "move_distance_1",
@@ -1049,7 +1080,7 @@
     },
     {
      "key": "flag",
-     "label": "? Flag ?",
+     "label": "Special class (one face for everyone)",
      "offset": 88,
      "size": 1,
      "type": "enum",
@@ -1062,11 +1093,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Treats the class like Lord or Princess. Change Class checks the upper part (bits 16+) of the class's unlock entry instead of the lower 16 bits, and shows the class's first face (+0x98, the male human one) for every unit whatever its race or gender. Without the flag, a race picks its own face column and human women get +0x99. Bit 36 of the unlock entry has the same effect. In-game test: with it set on Cleric, Cleric stayed available and women were shown the male Cleric face. Stock: the 13 special playable classes (Lord to Buccaneer).",
+     "confidence": "confirmed"
     },
     {
      "key": "overwrite_female_sprite",
-     "label": "Overwrite (Female?) Sprite?",
+     "label": "Always use the class sprite-layer setting (Partially understood)",
      "offset": 89,
      "size": 1,
      "type": "enum",
@@ -1079,11 +1112,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "When set, units of this class take the extra-layer value from +0x5B / +0x5C even if their character sheet has its own sprite (normally the sheet's +0x12 is used). Stock: Dark Priest only.",
+     "confidence": "partial"
     },
     {
      "key": "flag_2",
-     "label": "? Flag ?",
+     "label": "Downed-unit event flag (Partially understood)",
      "offset": 90,
      "size": 1,
      "type": "enum",
@@ -1096,11 +1131,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Checked in the battle event routine for a downed unit: 1 lets event 0x35 (value 0x0E) fire. Exact in-game meaning still open.",
+     "confidence": "partial"
     },
     {
      "key": "flag_3",
-     "label": "? Flag ?",
+     "label": "Extra sprite layer (male, class sprite) (Partially understood)",
      "offset": 91,
      "size": 1,
      "type": "enum",
@@ -1113,11 +1150,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Turns on a second sprite part for male units wearing this class's sprite. The value is stored at unit +0x430, the flag (+0x70) of the unit's second 0x3C0-byte sprite part at +0x3C0, which 0x2e64b0 resets just before; 0x3bcd40 and 0x443570 walk these parts. Stock: Terror Knight, Dragoon, Necromancer, Lich and their advanced forms, Chandra, Indra. The sheet's +0x12 is the same setting for sheets with their own sprite (set on male Terror Knight, Dragoon and Lich sprites, Orcs and several Knight Commanders, where 2 also occurs). In-game test pending: 'Gilbald - Field Tests' clears it on Dragoon. In-game test 2026-12-02: with it cleared on Dragoon, the user saw no difference between male and female Dragoons, so what the extra part draws (if anything visible) is still unknown.",
+     "confidence": "partial"
     },
     {
      "key": "flag_4",
-     "label": "? Flag ?",
+     "label": "Extra sprite layer (female, class sprite) (Partially understood)",
      "offset": 92,
      "size": 1,
      "type": "enum",
@@ -1130,11 +1169,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Like the male value, for female units wearing this class's sprite. Stock: Dragoon and Crimson Uhlan only.",
+     "confidence": "partial"
     },
     {
      "key": "recruitable",
-     "label": "Recruitable?",
+     "label": "Can Be Recruited",
      "offset": 93,
      "size": 1,
      "type": "enum",
@@ -1147,11 +1188,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "No = recruiting a unit of this class always fails.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_5",
-     "label": "? Flag ?",
+     "label": "Event line set (Partially understood)",
      "offset": 94,
      "size": 1,
      "type": "enum",
@@ -1164,14 +1207,18 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Picks the lines for battle event 0x37: 0 = lines 0xB7-0xBE, 1 = lines 0xBF-0xC6 (male/female, one of four at random). Which event this is is still open.",
+     "confidence": "partial"
     },
     {
      "key": "unused_5f_flag",
-     "label": "<unused> 5F Flag",
+     "label": "Class Has No MP",
      "offset": 95,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Set to 1, units of this class have 0 MP. No stock class uses it. Not tested in game.",
+     "confidence": "confirmed"
     },
     {
      "key": "armament_equipment_set",
@@ -42152,24 +42199,28 @@
     },
     {
      "key": "field_0x95",
-     "label": "??",
+     "label": "Animation Set (class sprite)",
      "offset": 149,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "The animation set used when the character sheet has no sprite of its own (the sheet's Animation Override +0x3C is used otherwise). 0 = humanoid; monster families use their own sets (dragons 1-5, octopus 6, flyers 7, golems/Cyclops 8, Hydra 9).",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x96",
      "label": "??",
      "offset": 150,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader found in the Steam 1.0.8.0 code by direct row tracing. Copies the PSP class table's byte 0x5E (page of an index with +0x97)."
     },
     {
      "key": "field_0x97",
      "label": "??",
      "offset": 151,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader found in the Steam 1.0.8.0 code by direct row tracing. With +0x96 forms a page/index pair carried over from the PSP table."
     }
    ]
   },
@@ -48069,9 +48120,10 @@
     {
      "key": "unused_invalid_race",
      "label": "<unused> (invalid race)",
-     "offset": 164,
+     "offset": 165,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Was listed at 0xA4, which is the Golem icon column; the spare column is 0xA5. 0xFF on every real class."
     },
     {
      "key": "unused_invalid_race_2",
@@ -48108,7 +48160,7 @@
    "fields": [
     {
      "key": "air",
-     "label": "Air",
+     "label": "Air Element",
      "offset": 170,
      "size": 1,
      "type": "enum",
@@ -48133,11 +48185,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "earth",
-     "label": "Earth",
+     "label": "Earth Element",
      "offset": 171,
      "size": 1,
      "type": "enum",
@@ -48162,11 +48216,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "lightning",
-     "label": "Lightning",
+     "label": "Lightning Element",
      "offset": 172,
      "size": 1,
      "type": "enum",
@@ -48191,11 +48247,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "water",
-     "label": "Water",
+     "label": "Water Element",
      "offset": 173,
      "size": 1,
      "type": "enum",
@@ -48220,11 +48278,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "fire",
-     "label": "Fire",
+     "label": "Fire Element",
      "offset": 174,
      "size": 1,
      "type": "enum",
@@ -48249,11 +48309,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "ice",
-     "label": "Ice",
+     "label": "Ice Element",
      "offset": 175,
      "size": 1,
      "type": "enum",
@@ -48278,11 +48340,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "light",
-     "label": "Light",
+     "label": "Light Element",
      "offset": 176,
      "size": 1,
      "type": "enum",
@@ -48307,11 +48371,13 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "dark",
-     "label": "Dark",
+     "label": "Dark Element",
      "offset": 177,
      "size": 1,
      "type": "enum",
@@ -48336,7 +48402,9 @@
        255,
        "??"
       ]
-     ]
+     ],
+     "notes": "Required = units get this element when they take the class. Allowed = a charm can change the unit to this element.",
+     "confidence": "confirmed"
     },
     {
      "key": "name",
@@ -48356,10 +48424,22 @@
     },
     {
      "key": "flag_6",
-     "label": "? Flag ?",
+     "label": "Auto-equip by Magic Power",
      "offset": 182,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "1 = auto-equip picks weapons by estimated magic power instead of physical damage. Set on caster classes.",
+     "options": [
+      [
+       0,
+       "No"
+      ],
+      [
+       1,
+       "Yes"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "unused_b7",
@@ -48370,66 +48450,115 @@
     },
     {
      "key": "field_0xb8",
-     "label": "??",
+     "label": "Bonus objective class tag 1",
      "offset": 184,
-     "size": 1,
-     "type": "uint"
+     "size": 2,
+     "type": "uint",
+     "notes": "Class tags for battle bonus objectives. For a class-based objective (condition type 12 in battle data entry 69), the game takes the condition ID from the objective pairing in entry 68 (global 0xD68468), scans the 12 deployed unit slots and passes when a unit's class carries that tag. Example: Warrior carries 18, the ID of the 'deploy a Warrior' objective. 0 = no tag. Stock: one tag per class (Warrior 18 ... Buccaneer 54).",
+     "confidence": "confirmed"
     },
     {
-     "key": "unused_b9_bf",
-     "label": "<unused> B9 - BF",
-     "offset": 185,
-     "size": 7,
-     "type": "bytes"
+     "key": "class_condition_tag_2",
+     "label": "Bonus objective class tag 2",
+     "notes": "See Bonus objective class tag 1. 0 on every stock class.",
+     "offset": 186,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "class_condition_tag_3",
+     "label": "Bonus objective class tag 3",
+     "notes": "See Bonus objective class tag 1. 0 on every stock class.",
+     "offset": 188,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "class_condition_tag_4",
+     "label": "Bonus objective class tag 4",
+     "notes": "See Bonus objective class tag 1. 0 on every stock class.",
+     "offset": 190,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_7",
-     "label": "? Flag ?",
+     "label": "AI goes for Physical Attack cards",
      "offset": 192,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "When building the list of buff cards a unit wants, Physical Attack cards count only for classes with this set. Cards of every other kind (except Reset) count for all classes.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_8",
-     "label": "? Flag ?",
+     "label": "AI goes for Magic Attack cards",
      "offset": 193,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Like the Physical Attack flag, for Magic Attack cards.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_9",
-     "label": "? Flag ?",
+     "label": "Innate ranged weapon is an attack option (Likely)",
      "offset": 194,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "When a unit has no ranged weapon equipped, its innate ranged weapon is added to its attack options only if this is set. Stock: Aym only.",
+     "confidence": "likely"
     },
     {
      "key": "flag_10",
-     "label": "? Flag ?",
+     "label": "Speaks spell chants (Likely)",
      "offset": 195,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Units of this class can speak a spell's chant line when casting, as story characters do (their sheets have +0x52 set). Only for classes with Height/Size 1. The line comes from the spell, not the caster, and without the spell's random-chant flag it plays about 1 cast in 8, once per spell per battle. Stock: Divine Knight.",
+     "confidence": "likely"
     },
     {
      "key": "flag_11",
-     "label": "?? Flag ?",
+     "label": "Gendered name/art",
      "offset": 196,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "Which gendered version of the class's text and art the game shows: the unit's own, always the female version (class id + 0x100), or always the male version.",
+     "options": [
+      [
+       0,
+       "Follows the unit"
+      ],
+      [
+       1,
+       "Always female version"
+      ],
+      [
+       2,
+       "Always male version"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "flag_12",
-     "label": "? Flag ?",
+     "label": "Show plain class name",
      "offset": 197,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "When set, the class name is shown as is and never wrapped in name format 0xE56. Stock: Vasque Survivor, Aym, Allocer.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_13",
-     "label": "?? Flag ?",
+     "label": "? Base class index",
      "offset": 198,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Generic classes 1-22 carry their own id; Songstress 27, Vartan 28. No reader found by direct row tracing in the Steam 1.0.8.0 code."
     },
     {
      "key": "unused_c7_flag",
@@ -48440,17 +48569,21 @@
     },
     {
      "key": "flag_14",
-     "label": "? Flag ?",
+     "label": "Immune to Nether Gate",
      "offset": 200,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Nether Gate (effect 350) can't be used on a unit of this class (the same check also accepts the character sheet's own flag). Stock: Lich, Divine Knight.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_15",
-     "label": "? Flag ?",
+     "label": "Immune to Heaven's Gate",
      "offset": 201,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Heaven's Gate (effect 351) can't be used on a unit of this class. Stock: Divine Knight.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_ca_cf",

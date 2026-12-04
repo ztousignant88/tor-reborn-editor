@@ -14,6 +14,13 @@ export const AI_WEIGHTS=[
 export const POSITION_WEIGHTS=[42,48,60,64,76];
 // Read by the AI's tile scorer (0x3cbb20) against per-tile maps the think task builds.
 export const POSITION_LABELS={
+  34:{label:'Conserve MP',help:'Tie-break score for the MP cost of an action. Conserve MP removes that cost.'},
+  38:{label:'Item use cost',help:'Tie-break score multiplied by the item’s AI use cost.'},
+  60:{label:'Position by role',help:'Strong attackers approach enemies. More fragile units approach allies.'},
+  66:{label:'Stay near the marked ally',help:'Values being near the ally with the battle tile marker.'},
+  74:{label:'Hold the front line',help:'Values tiles threatened by enemies, especially strong enemies. Stock Knights use this weight.'},
+  92:{label:'AI script number',help:'Selects the profile’s script from battle table 31. Zero selects no script.'},
+  94:{label:'Patrol path number',help:'Selects the route from battle table 58.'},
  54:{label:'Enemy threat on a tile',help:'Multiplied by the threat count of a tile hostile units can attack next turn (capped by the next value). Usually negative: the AI keeps away from tiles many enemies can reach. Stock: wizard −750, cleric −500, default −400.'},
  56:{label:'Enemy threat cap',help:'Highest threat count the previous value is multiplied by. Stock profiles use 10–12.'},
  58:{label:'Exposed tile penalty',help:'Only negative values count. Applied as a percentage of a 50 or 100 rating the think task gives exposed tiles; zero ignores exposure.'},

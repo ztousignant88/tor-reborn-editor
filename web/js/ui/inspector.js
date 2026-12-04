@@ -7,7 +7,7 @@ import { abilityArt, itemOptionArt } from './iconart.js';
 import { ARMS_AUTO } from '../game/tables.js';
 import { cardOptions } from '../game/buffcards.js';
 import { settings } from '../app/settings.js';
-import { attachHelp, battleFieldHelp } from '../app/fieldhelp.js';
+import { attachHelp, battleFieldHelp, formatDropChance } from '../app/fieldhelp.js';
 
 const h = (tag, attrs = {}, ...children) => {
   const el = document.createElement(tag);
@@ -70,7 +70,6 @@ export class Inspector {
       group('identity', 'Identity',
         this.field('name'), this.templateField(tpl), this.field('class'), this.spriteField(),
         h('div', { class: 'pair' }, this.field('levelBase'), this.field('levelMod')),
-        h('p', { class: 'hint' }, 'Many later battles use base 0, so the game likely scales levels per battle. Exactly how base and modifier combine is not confirmed yet.'),
         h('div', { class: 'pair' }, this.field('randomName'), this.field('event'))),
       group('placement', 'Placement & role',
         h('div', { class: 'pair' }, this.field('x'), this.field('z')),
@@ -78,7 +77,11 @@ export class Inspector {
         h('div', { class: 'pair' }, this.field('facing'), this.field('team')),
         h('div', { class: 'pair' }, this.field('appears'), this.field('appearValue')),
         val('appears') === 0 ? h('p', { class: 'hint warn' }, 'Not on the field: this unit only appears if the story adds it.') : null,
-        h('div', { class: 'checks' }, this.field('leader'), this.field('target'), this.field('subtarget'), this.field('guest'))),
+        this.field('missingHp'),
+        h('div', { class: 'checks' }, this.field('leader'), this.field('target'), this.field('subtarget'), this.field('guest'),
+          this.field('useArmyUnit'), this.field('summoned'), this.field('plainIdle'), this.field('storyHidden')),
+        val('name') && val('name') !== 255 && (val('team') === 2 || val('guest') || (val('team') === 1 && val('ai'))) && this.ctx.canOpenRetreat?.(doc)
+          ? h('button', { type:'button', onclick:() => this.ctx.openRetreat(val('name'), val('template')) }, 'Low-HP retreat and dialogue…') : null),
       group('allegiance', 'Allegiance',
         h('div', { class: 'pair' }, this.field('alignment'), this.field('loyalty')),
         h('div', { class: 'pair' }, this.field('clan'), this.field('union')),
@@ -86,7 +89,9 @@ export class Inspector {
       group('equipment', 'Equipment', this.field('autoEquipment'), this.slots('arms', 7, ['id', 'drop'])),
       group('items', 'Items & drops',
         h('div', { class: 'sub' }, 'Carried items'), this.slots('item', 4, ['id', 'drop']),
-        h('div', { class: 'sub' }, 'Drops on defeat'), this.slots('drop', 4, ['id', 'qty', 'chance'])),
+        h('div', { class: 'sub' }, 'Drops on defeat'), this.slots('drop', 4, ['id', 'qty', 'chance']),
+        this.field('endBattleLoot'),
+        h('div', { class: 'sub' }, 'Drops when the story removes the unit (Likely)'), this.slots('storyDrop', 4, ['id', 'qty', 'chance'])),
       group('skills', 'Skills', this.slots('skill', loadoutSlots, ['id', 'rank']),
         wantsExpandedLoadout && loadoutSlots === STOCK_LOADOUT_SLOTS
           ? h('div', {},
@@ -101,7 +106,7 @@ export class Inspector {
         h('div', { class: 'sub' }, 'Finishers'), this.field('autoFinishers'), this.slots('finisher', 8, ['id'])),
       group('combat', 'Element & behaviour',
         h('div', { class: 'pair' }, this.field('element'), this.field('ai')),
-        this.field('scream'),
+        this.field('aiScript'), this.field('ignoredForMovement'), this.field('scream'),
         h('div', { class: 'sub' }, 'Buff cards'),
         h('div', { class: 'slots' }, [0, 1, 2, 3].map((i) => this.field(`card${i}_id`, `Card ${i + 1}`)))),
       settings.hideUnknown ? null : group('raw', 'Unknown bytes', this.rawBytes(row)),
@@ -127,6 +132,14 @@ export class Inspector {
     }
     if(key==='template'){
       control=createPicker({options:t.lists.template,value,onChange:v=>this.ctx.apply(fd,v)});
+    } else if (key === 'union') {
+      const options = [{ id: 0, name: 'None' }];
+      for (let id = 1; id < Math.min(256, t.tables.union.count); id++) {
+        const name = t.text('UNIONTEXT_LC_UNION_' + String(id).padStart(2, '0') + '_NAME');
+        if (name && (id < 16 || id > 18)) options.push({ id, name });
+      }
+      if (!options.some(o => o.id === value)) options.push({ id: value, name: 'Stored faction ' + value });
+      control = createPicker({ options, value, onChange: v => this.ctx.apply(fd, v) });
     } else if (fd.group === 'card') {
       const options = cardOptions(key => t.text(key), 'battle', value);
       control = createPicker({ options, value, allowRaw: true, onChange: v => this.ctx.apply(fd, v) });
@@ -183,7 +196,8 @@ export class Inspector {
         const key = `${prefix}${i}_${p}`;
         const fd = FIELD[key];
         if (p === 'id') return this.bareControl(fd);
-        return h('label', { class: 'mini', title: battleFieldHelp(fd) }, h('span', {}, fd.label.replace(/^.*?\d+\s*/, '')), this.bareControl(fd));
+        const percent = fd.probability ? h('small', {}, formatDropChance(readField(this.doc.row(this.slot), fd))) : null;
+        return h('label', { class: 'mini', title: battleFieldHelp(fd) }, h('span', {}, fd.label.replace(/^.*?\d+\s*/, '')), this.bareControl(fd), percent);
       });
       rows.push(h('div', { class: `slot-row cols-${parts.length}` }, h('span', { class: 'slot-n' }, String(i + 1)), cells));
     }

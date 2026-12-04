@@ -1,3 +1,4 @@
+import { knownFlag } from './storyflags.js';
 // Chapter INVK records. Read-only: layouts follow Asvel's ExtractScreenplay.
 // Keep expression and predicates separate: OR expressions must not become ANDs.
 import { view } from '../lib/pakd.js';
@@ -46,7 +47,7 @@ export function triggerSummary(triggers, name=(id)=>`Character ${id}`) {
 }
 export function triggerDetails(triggers) {
   return (triggers??[]).map(t=>[t.when,`Condition expression 0x${t.expression?.op.toString(16)} (${t.expression?.args.join(', ')})`,...t.conditions.map(({op,args:a})=>{
-    if(op===0x30||op===0x31)return `${op===0x30?'Global':'Local'} flag ${a[0]} ${OPS[a[1]]??`operator ${a[1]}`} ${a[2]}`;
+    if(op===0x30||op===0x31)return `${op===0x30 && knownFlag(a[0]) ? knownFlag(a[0])+' (flag '+a[0]+')' : (op===0x30?'Global':'Local')+' flag '+a[0]} ${OPS[a[1]]??`operator ${a[1]}`} ${a[2]}`;
     if(op===0x33)return `Current unit ${OPS[a[0]]??a[0]} character ${a[1]}`;
     return `0x${op.toString(16)} (${a.join(', ')})`;
   })].join('\n')).join('\n\n');

@@ -9,6 +9,8 @@ import {projectArtOptions}from '../game/customcharacters.js';
 // Rows are edited in place (same sizes), so other mods' changes elsewhere in
 // the files are kept. Field layouts: data/schemas/*.json (see tools/build_schemas.py).
 
+import { processField } from '../game/legacyfields.js';
+import { extendMappedSchemas, actionObjectiveOptions } from '../game/mappedfields.js';
 import { buildPakd, isXlce, parsePakd, parseXlce, view } from '../lib/pakd.js';
 import { rebuildPakd } from '../lib/artrebuild.js';
 import { encodeDat, loadDat } from '../game/datfile.js';
@@ -33,8 +35,10 @@ import { syncCopies } from '../game/unitcopies.js';
 import { battleData } from '../game/battledata.js';
 import { saveDataFiles } from './savefiles.js';
 import { isUnknownField, settings } from './settings.js';
-import { attachHelp, dataFieldHelp } from './fieldhelp.js';
+import { attachHelp, dataFieldHelp, formatDropChance } from './fieldhelp.js';
 import {EffectViewer} from '../ui/effectviewer.js';
+import {VisualBanks} from '../game/visualauthor.js';
+import {openVisualAuthor} from '../ui/visualauthor.js';
 
 const PATH = 'battle/battle_data_release.dat';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -108,6 +112,7 @@ export class DataEditor {
     this.namedOnly = true;
     this.fieldFilter = '';
     this.thumbs = new Map();
+    this.visualBanks = new VisualBanks();
   }
 
   async open() {
@@ -121,6 +126,7 @@ export class DataEditor {
     this.parseTables();
     this.schemas = {};
     for (const k of KINDS) this.schemas[k.key] = await (await fetch(`data/schemas/${k.schema}.json`)).json();
+    extendMappedSchemas(this.schemas);
     this.setNames = await (await fetch('data/schemas/sets.json')).json();
     this.localize = await LocalizeFile.load(this.ctx.lang?.() || 'en-us');
     try {
@@ -129,6 +135,8 @@ export class DataEditor {
       console.warn('class marks:', err);
     }
     const info = await source.info();
+    this.visualBanks.names=info.spellVisuals??{};
+    this.visualAuthorAvailable=!!info.spellVisualVersion;
     this.menuMods = await MenuMods.load(info);
     this.customIcons = info.customIcons ?? [];
     this.entryEdits = new Map(); // battle/entry files changed by integrated mods: path -> { dat, original }
@@ -308,6 +316,7 @@ export class DataEditor {
   }
 
   get dirty() {
+    if (this.visualBanks.dirty) return true;
     if (this.renames.size || this.entryEdits?.size || this.restrictionGroups?.dirty || this.warrenRules?.dirty || this.menuMods?.dirty || this.pspSpells?.dirty) return true;
     return this.battleChanged() || this.menuChanged() || (!this.ctx.readOnly?.() && this.classTextLinks().length > 0);
   }
@@ -552,6 +561,7 @@ export class DataEditor {
     const n = Math.trunc(Number(value));
     const bits = f.size * 8;
     const [lo, hi] = f.type === 'int' ? [-(2 ** (bits - 1)), 2 ** (bits - 1) - 1] : [0, 2 ** bits - 1];
+    if (f.max != null && (!Number.isInteger(Number(value)) || Number(value) > f.max || String(value).trim() === '')) { this.ctx.toast(f.label + ' must be a whole number from ' + lo + ' to ' + f.max, true); return false; }
     if (!Number.isFinite(n) || n < lo || n > hi) { this.ctx.toast(`${f.label}: must be ${lo} to ${hi}`, true); return false; }
     if (f.size === 1) (f.type === 'int' ? v.setInt8 : v.setUint8).call(v, f.offset, n);
     else if (f.size === 2) (f.type === 'int' ? v.setInt16 : v.setUint16).call(v, f.offset, n, true);
@@ -867,8 +877,15 @@ export class DataEditor {
     const row = this.row(i);
     const skills = kind === 'effect' ? this.skillRecords().linked.get(i) ?? [] : [];
     const name = this.name(kind, i) || skills.find((skill) => skill.name)?.name || '(unnamed)';
+    const hasViewer = ['effect','commodity','armament'].includes(kind);
+    const actions = `
+          <div class="data-actions">
+            <input id="field-filter" type="search" placeholder="Find a field…" value="${esc(this.fieldFilter)}">
+            <button id="data-revert" class="ghost" ${this.rowChanged(i) && (this.originalRowStart(kind, i) !== null || i === this.table().count - 1) ? '' : 'disabled'}>${this.originalRowStart(kind, i) === null ? 'Remove this new entry' : 'Revert this entry'}</button>
+            ${NEW_ENTRY[kind] ? `<button id="data-new" class="ghost" title="${kind === 'armament' ? 'Uses one of the equipment rows the game never uses' : kind === 'class' ? 'Uses one of the class rows the game never uses (no texts, no unit)' : 'Adds a row at the end of the table: not yet tested in game'}">New ${{ armament: 'equipment', class: 'class' }[kind] ?? 'entry'} from this one</button>` : ''}
+          </div>`;
     detail.innerHTML = `
-      <div class="data-head${['effect','commodity','armament'].includes(kind) ? ' data-head-effect' : ''}">
+      <div class="data-head ${hasViewer ? 'data-head-effect' : 'data-head-wrap'}">
         <div class="data-pics"></div>
         <div class="data-entry-info">
           <h1>${esc(name)}</h1>
@@ -878,16 +895,28 @@ export class DataEditor {
           ${kind === 'class' && i > 0 ? '<div data-class-list-art></div>' : ''}
           ${KIND_HINTS[kind] ? `<p class="hint">${KIND_HINTS[kind]}</p>` : ''}
           ${kind === 'class' && this.marks && this.marks.mark(i) !== null ? '<div class="data-mark"></div>' : ''}
-          <div class="data-actions">
-            <input id="field-filter" type="search" placeholder="Find a field…" value="${esc(this.fieldFilter)}">
-            <button id="data-revert" class="ghost" ${this.rowChanged(i) && (this.originalRowStart(kind, i) !== null || i === this.table().count - 1) ? '' : 'disabled'}>${this.originalRowStart(kind, i) === null ? 'Remove this new entry' : 'Revert this entry'}</button>
-            ${NEW_ENTRY[kind] ? `<button id="data-new" class="ghost" title="${kind === 'armament' ? 'Uses one of the equipment rows the game never uses' : kind === 'class' ? 'Uses one of the class rows the game never uses (no texts, no unit)' : 'Adds a row at the end of the table: not yet tested in game'}">New ${{ armament: 'equipment', class: 'class' }[kind] ?? 'entry'} from this one</button>` : ''}
-          </div>
+          ${hasViewer ? actions : ''}
         </div>
       </div>
+      ${hasViewer ? '' : `<div class="data-bar">${actions}</div>`}
+      ${kind === 'effect' ? '<div data-visual-author></div>' : ''}
       ${skills.length ? '<div class="data-linked-skills"></div>' : ''}
       <div class="data-groups"></div>`;
     this.refreshEffectPreview(i,row);
+    if(kind === 'effect'){
+      const host=detail.querySelector('[data-visual-author]'), edit=document.createElement('button');
+      edit.textContent='Customize visual'; edit.className='ghost';
+      detail.querySelector('.data-actions').append(edit);
+      edit.onclick=async()=>{
+        if(!this.menuMods?.info.project || this.ctx.readOnly?.()){this.ctx.toast('Open a writable project to customize spell animations.',true);return;}
+        if(!this.visualAuthorAvailable){this.ctx.toast('Restart the editor server to save custom spell animations.',true);return;}
+        if(host.childElementCount){this.renderDetail();return;}
+        edit.disabled=true;
+        try{await openVisualAuthor(this,host,i,row);edit.textContent='Close visual editor';}
+        catch(error){this.ctx.toast(error.message,true);}
+        finally{edit.disabled=false;}
+      };
+    }
     const pics = detail.querySelector('.data-pics');
     this.picture(kind, i, true).then((c) => c && pics.append(c));
     if (kind === 'class') this.femaleSprite(i).then((c) => c && pics.append(c));
@@ -1182,7 +1211,8 @@ export class DataEditor {
     box.innerHTML = '';
     const q = this.fieldFilter.trim().toLowerCase();
     for (const g of schema.groups) {
-      const matching = g.fields.filter((f) => !q || f.label.toLowerCase().includes(q) || f.key.includes(q));
+      const candidates = this.kind.key === 'effect' ? g.fields.map(f => processField(f, row)).filter(Boolean) : g.fields;
+      const matching = candidates.filter((f) => !q || g.label.toLowerCase().includes(q) || f.label.toLowerCase().includes(q) || f.key.includes(q));
       // Settings > Hide unknown values (on by default)
       const fields = settings.hideUnknown ? matching.filter((f) => !isUnknownField(f.label)) : matching;
       if (!fields.length) continue;
@@ -1191,6 +1221,7 @@ export class DataEditor {
       sec.className = 'group';
       sec.open = true;
       sec.innerHTML = `<summary>${esc(g.label)} <span class="muted">${fields.length}${hidden ? ` · ${hidden} unknown hidden` : ''}</span></summary><div class="group-body field-grid"></div>`;
+      if (g.help) { const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = g.help; sec.querySelector('summary').after(hint); }
       const body = sec.querySelector('.field-grid');
       for (const f of fields) body.append(this.fieldControl(row, i, f));
       box.append(sec);
@@ -1201,6 +1232,7 @@ export class DataEditor {
     const kind=this.kind.key;if(!['effect','commodity','armament'].includes(kind))return;
     const host=this.root.querySelector('#data-detail .data-head');if(!host)return;
     this.effectViewer??=new EffectViewer();this.effectViewer.attach(host);
+    this.effectViewer.bankOverride=this.visualBanks.files.size?this.visualBanks.bank():null;
     if(kind==='effect'){this.effectViewer.select(i,row);return;}
     const id=view(row).getUint16(kind==='commodity'?0x04:0x44,true),effects=this.tables.effect;
     if(kind==='armament'&&(row[2]>=1&&row[2]<=22||row[2]===30||row[2]===31)){this.effectViewer.selectEquipment(i,row,id,id>0&&id<effects.count?effects.row(id):null);return;}
@@ -1239,10 +1271,12 @@ export class DataEditor {
     wrap.title = dataFieldHelp(kind, f);
     const value = this.read(row, f);
     const changed = this.fieldChanged(i, f, kind) ? '<span class="changed">●</span>' : '';
+    const dropChance = kind === 'armament' && f.key === 'equip_drop_chance' ? document.createElement('small') : null;
     wrap.innerHTML = `<span class="field-label">${esc(f.label)}${changed}</span>`;
     let control;
     const commit = (val) => {
       if (this.write(row, f, val)) {
+        if (dropChance) dropChance.textContent = formatDropChance(this.read(row, f));
         this.ctx.onChange();
         if (kind === 'skill' && f.ref === 'effect') {
           this.openSkill(i);
@@ -1252,14 +1286,17 @@ export class DataEditor {
         if (this.fieldChanged(i, f, kind) && !label.querySelector('.changed')) label.insertAdjacentHTML('beforeend', '<span class="changed">●</span>');
         this.refreshListItem(i);
         if(['effect','commodity','armament'].includes(kind))this.refreshEffectPreview(i,row);
-        if (f.ref?.startsWith('name') || /icon|sprite|palette/.test(f.key)) this.renderDetail();
+        if ((kind === 'effect' && [0x2a, 0x44, 0x5e].includes(f.offset)) || f.ref?.startsWith('name') || /icon|sprite|palette/.test(f.key)) this.renderDetail();
       } else {
         control.value = this.read(row, f);
       }
     };
     const isRecipe = ['crafting_recipe', 'crafting_recipe_obtained'].includes(f.key);
     const isInventory = isRecipe || f.key.startsWith('craft_ingriedient_') || f.key === 'reagent' || kind === 'shop' && f.key === 'item';
-    if (f.type === 'enum' && isInventory) {
+    if (f.ref === 'actionObjective') {
+      control = createPicker({ options: actionObjectiveOptions(this, value), value, onChange: commit, allowRaw: false });
+      control.disabled = this.ctx.readOnly();
+    } else if (f.type === 'enum' && isInventory) {
       control = createPicker({ options: this.itemOptions({ books: isRecipe }), value, onChange: commit, allowRaw: false });
     } else if (f.ref === 'effect' || f.ref === 'skill') {
       const ref = f.ref;
@@ -1299,6 +1336,10 @@ export class DataEditor {
     }
     attachHelp(control, wrap.title);
     wrap.append(control);
+    if (dropChance) {
+      dropChance.textContent = formatDropChance(value);
+      wrap.append(dropChance);
+    }
     if (f.ref) {
       const hint = document.createElement('span');
       hint.className = 'hint';
@@ -1377,7 +1418,7 @@ export class DataEditor {
     this.lastSavedGroupSettings = false;
     this.lastSavedMenuSettings = false;
     this.refreshIntegratedContent = false;
-    const files = [];
+    const files = this.visualBanks.writes();
     let bytes = null;
     const links = this.classTextLinks();
     const battlePack = links.length ? rebuildPakd(this.dat.pack, new Map([
@@ -1410,6 +1451,7 @@ export class DataEditor {
     const pspArt = this.pspSpells?.saveFiles() ?? [];
     files.push(...pspArt);
     const saved = await saveDataFiles(files);
+    this.visualBanks.saved();
     if (links.length) {
       this.dat.pack = battlePack;
       this.dat.pakd = parsePakd(battlePack);

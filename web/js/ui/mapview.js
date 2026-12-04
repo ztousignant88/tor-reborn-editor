@@ -166,9 +166,10 @@ export class MapView {
       ctx.stroke();
 
       if (this.startTiles?.has(`${t.x},${t.y}`)) {
-        ctx.fillStyle = 'rgba(60,220,235,0.2)';
+        const area=this.startTiles.get(`${t.x},${t.y}`).deployment;
+        ctx.fillStyle = area ? 'rgba(120,225,110,0.2)' : 'rgba(60,220,235,0.2)';
         poly(ctx,diamond(p,hw,hh));ctx.fill();
-        ctx.strokeStyle = '#65e7f0';ctx.lineWidth = 2;ctx.stroke();
+        ctx.strokeStyle = area ? '#9be68a' : '#65e7f0';ctx.lineWidth = 2;ctx.stroke();
       }
       if (t.object !== null && t.object !== undefined) this.drawObject(ctx, p, hw, hh, hs);
       if (this.showHeights && this.zoom >= 0.7) {
@@ -271,6 +272,7 @@ export class MapView {
       const m = pos(e);
       const hit = this.pick(m.x, m.y);
       c.setPointerCapture(e.pointerId);
+      if (e.button===0 && this.handlers.placingCorner?.()) {this.drag={placingCorner:true, tile:this.tileAt(m.x,m.y)};return;}
       if (hit.unit) {
         this.drag = { unit: hit.unit, start: m, pos: m, moved: false };
         this.handlers.onSelectUnit?.(hit.unit.slot);
@@ -280,6 +282,7 @@ export class MapView {
     });
 
     c.addEventListener('pointermove', (e) => {
+      if (this.drag?.placingCorner) return;
       if (!this.grid) return;
       const m = pos(e);
       if (this.drag) {
@@ -302,6 +305,7 @@ export class MapView {
       const d = this.drag;
       this.drag = null;
       if (!d) return;
+      if (d.placingCorner) {const m=pos(e);this.handlers.placeCorner?.(this.tileAt(m.x,m.y),d.tile);return;}
       if (d.unit && d.moved) {
         const t = this.tileAt(pos(e).x, pos(e).y);
         if (t && (t.x !== d.unit.x || t.y !== d.unit.y)) this.handlers.onMoveUnit?.(d.unit.slot, t.x, t.y);

@@ -51,6 +51,12 @@ static const uint8_t hire_purchase_original[] = {0xe8,0xc1,0xfd,0xf0,0xff};
 static const unsigned hire_native_format = 0x5c7f0;
 static const unsigned hire_bind_picture = 0x2698b0;
 static const unsigned hire_size_picture = 0x25e760;
+static const unsigned hire_holder_set_data = 0x26f4b0;
+static const unsigned hire_renderer_attach = 0xe0700;
+static const unsigned hire_sync_picture = 0xcf060;
+static const unsigned hire_sync_call = 0xcf4cc;
+static const unsigned hire_status_rect_call = 0x3fe586;
+static const uint8_t hire_status_rect_original[] = {0xe8,0x05,0x23,0xe6,0xff};
 static const unsigned hire_party_sex = 0x333440;
 static const unsigned hire_name_table = 0xd68290;
 static const unsigned hire_lookup_name = 0x2d4750;
@@ -83,6 +89,12 @@ static const uint8_t hire_purchase_original[] = {0xe8,0x24,0x07,0xf1,0xff};
 static const unsigned hire_native_format = 0x5bfc0;
 static const unsigned hire_bind_picture = 0x267720;
 static const unsigned hire_size_picture = 0x25c580;
+static const unsigned hire_holder_set_data = 0x26d390;
+static const unsigned hire_renderer_attach = 0xdfa30;
+static const unsigned hire_sync_picture = 0xce3e0;
+static const unsigned hire_sync_call = 0xce84c;
+static const unsigned hire_status_rect_call = 0x3fb3ea;
+static const uint8_t hire_status_rect_original[] = {0xe8,0xc1,0x32,0xe6,0xff};
 static const unsigned hire_party_sex = 0x3305e0;
 static const unsigned hire_name_table = 0xd78dd0;
 static const unsigned hire_lookup_name = 0x2d26f0;
@@ -122,7 +134,7 @@ static const uint8_t *hire_table_row(unsigned global, unsigned id, size_t size) 
 static const uint8_t *hire_sheet(const uint8_t *unit) {
     uint16_t ident;
     memcpy(&ident, unit, sizeof(ident));
-    return hire_table_row(hire_template_pointer, ident, 0x3a);
+    return hire_table_row(hire_template_pointer, ident, 0x3e);
 }
 
 static uint8_t *hire_purchase(void *army, const uint8_t *offer, const void *name, uint8_t mode) {
@@ -217,7 +229,6 @@ static uint8_t hire_bind_and_size_picture(void *widget, const char *name) {
     return result;
 }
 
-#ifdef SHOP_HIRING_STEAM
 /* Live status picture. The stock status panel shows a class picture chosen by
    class and race, so special sprites and unique-class mismatches (a hawkman
    Vartan shows Canopus) never appear. The editor exports every sheet's standing
@@ -232,10 +243,6 @@ static unsigned hire_art_palettes, hire_art_poses;
 static const uint8_t *hire_status_unit;
 static struct { uint32_t key; uint8_t *btx; } hire_art_cache[HIRE_ART_CACHE];
 static unsigned hire_art_cached;
-static const unsigned hire_holder_set_data = 0x26f4b0;
-static const unsigned hire_renderer_attach = 0xe0700;
-static const unsigned hire_status_rect_call = 0x3fe586;
-static const uint8_t hire_status_rect_original[] = {0xe8,0x05,0x23,0xe6,0xff};
 
 static void hire_art_load(const wchar_t *config) {
     wchar_t path[32768];
@@ -486,10 +493,11 @@ static uint8_t hire_list_bind(uint8_t *widget, const char *name) {
     return hire_bind_sprite(widget, name, no_picture ? hire_offer_picture(unit, 0) : NULL);
 }
 
-/* Replaces the rectangle getter the status code calls right after its own
-   refresh, which restores the layout's 64-pixel box (squashing wider pictures).
-   Size the picture again and give the stock centring maths the picture's own
-   size, so it leaves the picture where the resize put it. */
+/* After the upper panel refreshes, resize its widget and source rectangle.
+   The resize also updates the picture's pending quad size. Binding a texture
+   commits the quad *before* this resize, so its four visible vertices can
+   still span the previous offer's width. Use the binder's own commit routine
+   when the material and the pending size differ. */
 static uint8_t *hire_status_rect(uint8_t *widget) {
     void (*size)(void *) = (void *)(mm_base + hire_size_picture);
     size(widget);
@@ -498,10 +506,18 @@ static uint8_t *hire_status_rect(uint8_t *widget) {
     if (rect[2] > 0 && rect[2] < 4096 && rect[3] > 0 && rect[3] < 4096) {
         const uint16_t uv[4] = {0, 0, (uint16_t)(rect[2] + 0.5f), (uint16_t)(rect[3] + 0.5f)};
         memcpy(widget + 0xd0, uv, sizeof(uv));
+        uint8_t *renderer = *(uint8_t **)(widget + 8);
+        if (renderer) {
+            uint8_t *picture = *(uint8_t **)(renderer + 0x390);
+            uint8_t *material = *(uint8_t **)(picture + 0x270);
+            if (material && memcmp(picture + 0x278, material + 0x54, 2 * sizeof(float))) {
+                void (*commit)(void *, void *) = (void *)(mm_base + hire_sync_picture);
+                commit(picture, material);
+            }
+        }
     }
     return widget + 0x28;
 }
-#endif
 
 /* Draw from the campaign's saved Battles counter without touching game RNG. */
 static uint32_t hire_random(uint32_t *seed) {
@@ -770,12 +786,13 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         mm_log("Shop hiring: purchase fingerprint differs.\r\n");
         return;
     }
-#ifdef SHOP_HIRING_STEAM
-    if (memcmp(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original))) {
+    uint8_t commit_call[5];
+    hire_make_call(commit_call, hire_sync_call, mm_base + hire_sync_picture);
+    if (memcmp(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original)) ||
+        memcmp(mm_base + hire_sync_call, commit_call, sizeof(commit_call))) {
         mm_log("Shop hiring: status picture fingerprint differs.\r\n");
         return;
     }
-#endif
     static const uint8_t size_signature[] = {0x48,0x89,0x5c,0x24,0x18,0x57,0x48,0x83,0xec,0x20};
     if (memcmp(mm_base + hire_size_picture, size_signature, sizeof(size_signature))) {
         mm_log("Shop hiring: picture resizing fingerprint differs.\r\n");
@@ -821,34 +838,18 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     };
     static const uint8_t status_unit[] = {0x4d,0x89,0xe9}; /* mov r9, r13 */
     memcpy(relay + 192, list_unit, sizeof(list_unit));
-#ifdef SHOP_HIRING_STEAM
     mm_abs_jump(relay + 192 + sizeof(list_unit), (void *)hire_list_picture_name);
-#else
-    mm_abs_jump(relay + 192 + sizeof(list_unit), (void *)hire_picture_name);
-#endif
     memcpy(relay + 224, status_unit, sizeof(status_unit));
-#ifdef SHOP_HIRING_STEAM
     mm_abs_jump(relay + 224 + sizeof(status_unit), (void *)hire_status_picture_name);
-#else
-    mm_abs_jump(relay + 224 + sizeof(status_unit), (void *)hire_picture_name);
-#endif
     mm_abs_jump(relay + 256, (void *)hire_status_sex);
     hire_make_call(art[0], hire_art_calls[0].at, relay + 192);
     hire_make_call(art[1], hire_art_calls[1].at, relay + 224);
     hire_make_call(art[2], hire_art_calls[2].at, relay + 224);
     hire_make_call(art[3], hire_art_calls[3].at, relay + 256);
-#ifdef SHOP_HIRING_STEAM
     mm_abs_jump(relay + 288, (void *)hire_list_bind);
-#else
-    mm_abs_jump(relay + 288, (void *)hire_bind_and_size_picture);
-#endif
     hire_make_call(art[4], hire_art_calls[4].at, relay + 288);
-#ifdef SHOP_HIRING_STEAM
     mm_abs_jump(relay + 384, (void *)hire_status_bind);
     hire_make_call(art[5], hire_art_calls[5].at, relay + 384);
-#else
-    hire_make_call(art[5], hire_art_calls[5].at, relay + 288);
-#endif
     static const uint8_t count_args[] = {0x48,0x89,0xfa,0x45,0x89,0xf8}; /* mov rdx,rdi; mov r8d,r15d */
     memcpy(relay + 320, count_args, sizeof(count_args));
     mm_abs_jump(relay + 320 + sizeof(count_args), (void *)hire_count_sex);
@@ -856,11 +857,9 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     uint8_t purchase[5];
     mm_abs_jump(relay + 352, (void *)hire_purchase);
     hire_make_call(purchase, hire_purchase_call, relay + 352);
-#ifdef SHOP_HIRING_STEAM
     uint8_t status_rect[5];
     mm_abs_jump(relay + 416, (void *)hire_status_rect);
     hire_make_call(status_rect, hire_status_rect_call, relay + 416);
-#endif
     FlushInstructionCache(GetCurrentProcess(), relay, 448);
     if (!mm_write(mm_base + hire_class_table, classes, sizeof(classes)) ||
         !mm_write(mm_base + hire_sites[0].at, patches[0], sizeof(patches[0])) ||
@@ -874,11 +873,8 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         !mm_write(mm_base + hire_art_calls[4].at, art[4], sizeof(art[4])) ||
         !mm_write(mm_base + hire_art_calls[5].at, art[5], sizeof(art[5])) ||
         !mm_write(mm_base + hire_art_calls[6].at, art[6], sizeof(art[6])) ||
-        !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase))
-#ifdef SHOP_HIRING_STEAM
-        || !mm_write(mm_base + hire_status_rect_call, status_rect, sizeof(status_rect))
-#endif
-        ) {
+        !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase)) ||
+        !mm_write(mm_base + hire_status_rect_call, status_rect, sizeof(status_rect))) {
         mm_write(mm_base + hire_class_table, original_classes, sizeof(original_classes));
         for (unsigned i = 0; i < 2; ++i)
             mm_write(mm_base + hire_sites[i].at, hire_sites[i].original, sizeof(hire_sites[i].original));
@@ -887,21 +883,17 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         for (unsigned i = 0; i < HIRE_ART_CALLS; ++i)
             mm_write(mm_base + hire_art_calls[i].at, hire_art_calls[i].original, sizeof(art[i]));
         mm_write(mm_base + hire_purchase_call, hire_purchase_original, sizeof(hire_purchase_original));
-#ifdef SHOP_HIRING_STEAM
         mm_write(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original));
-#endif
         mm_log("Shop hiring: could not install the roster.\r\n");
         return;
     }
     mm_log(hire_rotate_on_open ? "Shop hiring: visit rotation enabled.\r\n" :
            hire_rotate_after_battle ? "Shop hiring: battle-based rotation enabled.\r\n" :
            hire_rotation_enabled ? "Shop hiring: hiring pool enabled.\r\n" : "Shop hiring: custom roster enabled.\r\n");
-#ifdef SHOP_HIRING_STEAM
     hire_art_load(config);
     if (hire_art_file) {
         char line[96];
         snprintf(line, sizeof(line), "Shop hiring: status picture draws each offer's own sprite (%u poses).\r\n", hire_art_poses);
         mm_log(line);
     }
-#endif
 }

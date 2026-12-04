@@ -7,14 +7,7 @@ import{parseXlce,view,buildPakd}from'../lib/pakd.js';
 import{loadDat,encodeDat}from'./datfile.js';
 const BANKS={1:1,2:5,3:4,4:3,5:2,6:7,7:9,8:8};
 const equal=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
-export function flagLabel(id){
- if(id>=0x23b&&id<=0x2da)return`People group ${id-0x23a} state`;
- if(id>=0x2db&&id<=0x3ac)return`Current Affairs ${id-0x2da} available`;
- if(id>=0x3ad&&id<=0x46a)return`Talk ${id-0x3ac} available`;
- if(id>=0x49b&&id<=0x549)return`Battle ${id-0x49a} story flag`;
- const names={0x47e:'Chapter 1 progress',0x47f:'Chapter 2 Chaos progress',0x480:'Chapter 2 Law progress',0x481:'Chapter 3 Neutral progress',0x482:'Chapter 3 Chaos progress',0x483:'Chapter 3 Law progress',0x485:'Chapter 4 progress',0x6a3:'Current chapter',0x783:'Phorampa notice read',0x784:'Phorampa opened',0x71b:'Talk 178 read',0x71c:'Talk 179 read'};
- return names[id]??`Global flag ${id}`;
-}
+export {flagLabel} from './storyflags.js';
 export class WarrenRules{
  static async load(report){const event=await loadDat('event/event_data.dat');return new WarrenRules(report,event);}
  constructor(report,event){this.report=report;this.dat=report.files[0];this.flagTable=parseXlce(event.pakd.entries[3].data);this.banks=new Map();for(const bank of Object.values(BANKS))if(!this.banks.has(bank))this.banks.set(bank,{invk:new InvocationBank(this.dat.pakd.entries[10+bank].data),tasks:new SceneTasks(this.dat.pakd.entries[19+bank].data)});this.changedTasks=new Set();}

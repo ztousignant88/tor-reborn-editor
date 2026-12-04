@@ -1,0 +1,98 @@
+import { TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds } from '../game/rule-tables.js';
+import { touchBattleData } from '../game/battledata.js';
+
+const FIRST = 40000;
+const STRIDE = 1000;
+export const mappedCategories = TABLE_PAGES.map((page,i)=>[page.title,FIRST+i*STRIDE]);
+
+function pageFor(selection) {
+  if (selection < FIRST) return null;
+  const page = TABLE_PAGES[Math.floor((selection-FIRST)/STRIDE)];
+  if (!page) return null;
+  const local = (selection-FIRST)%STRIDE;
+  return { page, id:local-1, base:selection-local };
+}
+function node(tag,text,css) {
+  const el=document.createElement(tag);
+  if (text!==undefined) el.textContent=text;
+  if (css) el.className=css;
+  return el;
+}
+
+export function mappedList(ed,list,selection,filter,onSelect) {
+  const selected=pageFor(selection);
+  if (!selected) return false;
+  const {page,id,base}=selected;
+  try {
+    const table=mappedTable(ed,page);
+    const query=filter.trim().toLowerCase();
+    let matches=0;
+    const names=page.names?.(ed,table);
+    for (const index of recordIds(page,table)) {
+      const name=page.name(ed,index,page.ids ? undefined : table.row(index),names);
+      if (query && !name.toLowerCase().includes(query) && query!==String(index) && query!=='#'+index) continue;
+      const button=node('button',undefined,'data-item others-entry rule-entry'+(index===id?' active':''));
+      button.type='button'; button.dataset.index=String(base+index+1);
+      button.append(node('span',name,'data-name'),node('span','#'+index,'picker-id'));
+      button.onclick=()=>onSelect(base+index+1);
+      list.append(button); matches++;
+    }
+    if (!matches) list.append(node('p','No matching entries.','muted'));
+  } catch (error) { list.append(node('p',error.message,'error')); }
+  return true;
+}
+
+export function mappedDetail(ed,detail,selection) {
+  const selected=pageFor(selection);
+  if (!selected) return false;
+  const {page,id}=selected;
+  detail.replaceChildren();
+  try {
+    const table=mappedTable(ed,page);
+    if (id<0 || !recordIds(page,table).includes(id)) {
+      detail.append(node('h1',page.title),node('p',page.about),node('p','Select an entry from the list.','muted'));
+      return true;
+    }
+    const row=page.ids ? undefined : table.row(id);
+    detail.append(node('h1',page.name(ed,id,row,page.names?.(ed,table))),node('p',page.title+' · #'+id,'muted'),node('p',page.about));
+    if (page.entry === 49 && id >= 50 && ed.menuMods?.value?.levelCap99) {
+      detail.append(node('p','Raise player level cap to 99 generates this threshold when you apply the project. Earlier thresholds remain editable.'));
+      return true;
+    }
+    const fields=page.fields(id,row);
+    const initial=fields.map(f=>mappedValue(table,id,f));
+    const inputs=[];
+    const box=node('fieldset',undefined,'others-settings');
+    box.disabled=!!ed.ctx.readOnly?.();
+    const grid=node('div',undefined,'ai-editor-grid'); box.append(grid);
+    for (const [i,f] of fields.entries()) {
+      const label=node('label',undefined,'field'); label.append(node('span',f.label,'field-label'));
+      const input=node(f.choices ? 'select' : 'input');
+      if (f.choices) {
+        for (const [key,title] of f.choices) input.add(new Option(title,key));
+        if (!f.choices.some(([key])=>key===initial[i])) input.add(new Option('Stored value '+initial[i],initial[i]));
+      } else {
+        input.type='number'; input.step='1'; input.min=f.min ?? (f.signed ? f.size===2 ? -32768 : -128 : 0); input.max=f.max??(f.size===2?(f.signed?32767:65535):f.signed?127:255);
+      }
+      input.value=initial[i]; inputs.push(input); label.append(input); grid.append(label);
+    }
+    const apply=node('button','Apply row changes'); apply.type='button'; apply.disabled=true;
+    const error=node('p','','error'); error.setAttribute('role','alert');
+    box.oninput=box.onchange=()=>{apply.disabled=inputs.every((input,i)=>input.value===String(initial[i]));};
+    apply.onclick=()=>{
+      if(ed.ctx.readOnly?.()) return;
+      try {
+        const values=inputs.map(input=>input.value.trim()===''?NaN:Number(input.value));
+        if(changeMappedRow(ed,page,id,fields,values,initial)) {
+          if (page.file!=='menu') touchBattleData();
+          ed.ctx.onChange(); const list=ed.root.querySelector('#data-list'), top=list.scrollTop;
+          ed.renderList(); list.scrollTop=top;
+          mappedDetail(ed,detail,selection);
+        }
+      } catch(e) { error.textContent=e.message; }
+    };
+    box.append(apply,error); detail.append(box,node('p','Apply the row changes, then Save the project.','muted'));
+  } catch (e) { detail.append(node('p',e.message,'error')); }
+  return true;
+}
+

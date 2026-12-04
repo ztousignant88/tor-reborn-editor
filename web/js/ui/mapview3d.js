@@ -428,7 +428,7 @@ export class MapView3D {
       const t = this.grid.tileAt(p.x,p.y);if (!t) continue;
       const poly = this.tilePolygon(t,vp);ctx.beginPath();
       poly.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y));ctx.closePath();
-      ctx.fillStyle='rgba(60,220,235,0.2)';ctx.fill();ctx.strokeStyle='#65e7f0';ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle=p.deployment?'rgba(120,225,110,0.2)':'rgba(60,220,235,0.2)';ctx.fill();ctx.strokeStyle=p.deployment?'#9be68a':'#65e7f0';ctx.lineWidth=2;ctx.stroke();
     }
     for (const i of this.marks.selected) { const t = this.grid.tiles[i]; if (t) outline(t, '#f3c76b'); }
     for (const [i] of this.marks.changed) { const t = this.grid.tiles[i]; if (t && !this.marks.selected.has(i)) outline(t, 'rgba(120,200,255,0.8)'); }
@@ -546,6 +546,7 @@ export class MapView3D {
       if (!this.grid) return;
       const m = pos(e);
       c.setPointerCapture(e.pointerId);
+      if (e.button===0 && this.handlers.placingCorner?.()) {this.drag={placingCorner:true, tile:this.tileAt(m.x,m.y)};return;}
       if(e.button===0&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&this.handlers.paintActive?.()){
         this.drag={painting:true};this.handlers.onPaintStart?.(this.tileAt(m.x,m.y));return;
       }
@@ -561,6 +562,7 @@ export class MapView3D {
     });
 
     c.addEventListener('pointermove', (e) => {
+      if (this.drag?.placingCorner) return;
       if (!this.grid) return;
       const m = pos(e);
       const d = this.drag;
@@ -587,6 +589,7 @@ export class MapView3D {
       const d = this.drag;
       this.drag = null;
       if (!d) return;
+      if (d.placingCorner) {const m=pos(e);this.handlers.placeCorner?.(this.tileAt(m.x,m.y),d.tile);return;}
       if(d.painting){this.handlers.onPaintEnd?.();this.view.render();return;}
       if (d.unit && d.moved) {
         const t = this.tileAt(pos(e).x, pos(e).y);

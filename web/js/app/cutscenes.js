@@ -1,4 +1,7 @@
+import {removeAddedActor} from '../game/cutscene.js';
+import {populateBattleRoles} from '../game/battleroles.js';
 import {FIELD,readField} from '../game/entryunit.js';
+import { sceneCommandLabel } from '../game/scene-command-labels.js';
 // Cutscenes mode: pick a scene, watch it on its map step by step (helper
 // scripts included), edit its dialogue, switch spoken voice off for lines
 // whose text no longer matches, change and add cast members, move where
@@ -14,6 +17,8 @@ import {
 } from '../game/cutscene.js';
 import { MENU } from '../game/chapter.js';
 import { triggerSummary, triggerDetails } from '../game/scenetriggers.js';
+import { activeTiles, previewDeployment, deploymentTables } from '../game/deployment.js';
+import { battleData } from '../game/battledata.js';
 import { playerStartTiles } from '../game/battlepreview.js';
 import { loadMapTable } from '../game/maptable.js';
 import { LANGUAGES } from '../game/texts.js';
@@ -36,6 +41,10 @@ import { SceneView } from '../ui/scene3d.js';
 import { saveDataFiles } from './savefiles.js';
 import { attachHelp } from './fieldhelp.js';
 import {AfterEventsPanel} from './afterevents.js';
+import {parseXlce} from '../lib/pakd.js';
+import {createRetreat, existingRetreat, setRetreatHP, storyRetreats, DEFAULT_LINE, STYLE_LINE} from '../game/battleretreats.js';
+import {createGuestDeath,guestDeath,DEATH_LINE} from '../game/guestdeaths.js';
+import {recruitmentLines,JOIN_LINE} from '../game/recruitlines.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,7 +70,7 @@ export class CutsceneEditor {
     this.panel = 'lines';
     this.undoStack = []; // script and dialogue-page edits of the open part (see pushUndo)
     this.afterEvents=new AfterEventsPanel(this);
-    this.addForm = { type: 'place', actor: null, x: 0, y: 0, dir: 0, anim: 0, action:54,weapon:-1,effect:121,frames: 30, text: '', box: 27, closeAfterLine: true };
+    this.addForm = { type: 'place', actor: null, x: 0, y: 0, dir: 0, anim: 0, action:54,weapon:-1,effect:121,frames: 30, text: '', box: 27 };
     const handlers = {
       directionalSprites: true,
       onSelectUnit: () => {},
@@ -92,6 +101,10 @@ export class CutsceneEditor {
       this.localize = await LocalizeFile.load(lang);
     }
     for (const l of VOICE_LANGS) if (!this.voices.has(l)) this.voices.set(l, await VoiceIndex.load(l));
+    if (!this.storyRetreatLookup) {
+      try { this.storyRetreatLookup = storyRetreats(await loadDat('event/event_data.dat')); }
+      catch (error) { this.storyRetreatError = error.message; }
+    }
   }
 
   async openScene(file) {
@@ -128,7 +141,13 @@ export class CutsceneEditor {
     this.view3d?.setUnits([], null);
     this.view3d?.clearActionTextures();
     this.scriptIndex = this.scene.parts[i]?i:(i===-1&&battleDraftRecords(this.scene).length?-1:this.scene.parts.length?0:-1);
-    this.battlePreview = this.ctx.sync?.scenePreview(this.scene, this.storyRecord()) ?? null;
+    const preview = this.battlePreview = this.ctx.sync?.scenePreview(this.scene, this.storyRecord()) ?? null;
+    if (preview?.doc) {
+      const use = preview.uses.find(u=>u.doc===preview.doc && u.context.slot==='normal');
+      try { preview.area=activeTiles(previewDeployment(deploymentTables((await battleData()).dat),use?.context)); }
+      catch { preview.area=[]; }
+      if (preview!==this.battlePreview) return;
+    }
     this.rebuildSteps();
     this.pos = -1;
     await this.loadMap();
@@ -429,7 +448,7 @@ export class CutsceneEditor {
       });
     }
     const active = this.has3d ? this.view3d : this.view2d;
-    const tiles = $('#cs-start-tiles').checked && (!this.loadedMap || this.battlePreview?.uses.some(u => u.context.map === this.loadedMap)) ? playerStartTiles(this.battlePreview?.doc) : [];
+    const tiles = $('#cs-start-tiles').checked && (!this.loadedMap || this.battlePreview?.uses.some(u => u.context.map === this.loadedMap)) ? [...(this.battlePreview?.area??[]),...playerStartTiles(this.battlePreview?.doc)] : [];
     active.setStartTiles(tiles);
     active.showUnitMarkers=!$('#cs-hide-icons').checked;
     active.setUnits(units, line?.actor ?? null);
@@ -446,7 +465,7 @@ export class CutsceneEditor {
     const keys = this.keysFor(line.msg);
     const text = keys.map((k) => displayText(this.lineText(k).text)).join('\n') || `(message ${line.msg} not found)`;
     box.hidden = false;
-    box.dataset.box = line.kind === 'talk' ? line.box : 'narration';
+    box.dataset.box = line.kind === 'talk' ? line.box.toLowerCase() : 'narration';
     $('#cs-speaker').textContent = this.lineSpeaker(line);
     $('#cs-speech-text').textContent = text;
     $('#cs-speech-voice').textContent = keys.some((k) => this.isVoiced(k)) ? '🔊 voiced' : keys.some((k) => this.hadVoice(k)) ? '🔇 voice off' : '';
@@ -480,7 +499,7 @@ export class CutsceneEditor {
       case 'wait': return `Wait ${s.frames} frames`;
       case 'anim': return `${who} · ${s.animationResource?.label ?? `Animation ${s.anim}`} (scene index ${s.anim}, resource ${s.animationResource?.id ?? '?'})`;
       case 'animWait': return `${who} waits for the current animation`;
-      default: return `${s.name}(${s.args.join(', ')})`;
+      default: return `${sceneCommandLabel(s)}(${s.args.join(', ')})`;
     }
   }
 
@@ -534,10 +553,10 @@ export class CutsceneEditor {
     const note = $('#cs-context-note');
     const when = triggerSummary(this.triggersFor(), id => this.characterName(id) || `Character ${id}`);
     const starts = playerStartTiles(battle).length;
-    note.textContent = battle ? `${when || 'Story part'} · Battle-start preview from ${battle.fileName}. Later positions, defeated units and your deployed army depend on the live battle.${conditional ? ` ${conditional} conditional unit candidates ${$('#cs-conditional-units').checked ? 'included' : 'hidden'}; their appearance rules are not evaluated.` : ''} Cyan outlines: ${starts} recorded friendly starting tiles; the full deployment boundary is not yet mapped.`
+    note.textContent = battle ? `${when || 'Story part'} · Battle-start preview from ${battle.fileName}. Later positions, defeated units and your deployed army depend on the live battle.${conditional ? ` ${conditional} conditional unit candidates ${$('#cs-conditional-units').checked ? 'included' : 'hidden'}; their appearance rules are not evaluated.` : ''} Cyan outlines: ${starts} recorded friendly starting tiles. Green outlines: ${this.battlePreview?.area?.length ?? 0} player deployment tiles.`
       : when ? `${when}. This part has no confirmed battle formation; party positions require runtime battle data.` : '';
     note.hidden = !note.textContent;
-    note.title = triggerDetails(this.triggersFor());
+    note.title = [triggerDetails(this.triggersFor()), record && 'Story record · attack team '+record.attackTeam+' · event entry ID '+record.eventEntry+' (target unresolved)'].filter(Boolean).join('\n');
     $('#cs-script').title = this.part?this.partLabel(this.part):record?.battleStage?this.draftLabel(record):'No cutscene parts';
 
   }
@@ -545,11 +564,11 @@ export class CutsceneEditor {
   renderLines() {
     const list = $('#cs-lines');
     list.innerHTML = '';
-    if(!this.part){list.innerHTML='<p class="muted pad">This battle has no cutscene part yet.</p>';this.renderRetreatLines(list);return;}
+    if(!this.part){list.innerHTML='<p class="muted pad">This battle has no cutscene part yet.</p>';this.renderBattleDialogue(list);return;}
     const parts = $('#cs-all-parts').checked ? this.scene.parts.map((p,pi) => ({p,pi})) : [{p:this.part,pi:this.scriptIndex}];
     const talks = parts.flatMap(({p,pi}) => (pi === this.scriptIndex ? this.steps : buildTimeline(p)).map((s,i) => ({s,i,pi})).filter(({s}) => s.kind === 'talk' || s.kind === 'narration'));
     let lastPart = -1;
-    if (!talks.length) { list.innerHTML = '<p class="muted pad">This script has no dialogue.</p>'; this.renderRetreatLines(list); return; }
+    if (!talks.length) { list.innerHTML = '<p class="muted pad">This script has no dialogue.</p>'; this.renderBattleDialogue(list); return; }
     for (const { s, i, pi } of talks) {
       if (lastPart !== pi) {
         lastPart = pi;
@@ -586,7 +605,7 @@ export class CutsceneEditor {
         list.append(card);
       }
     }
-    this.renderRetreatLines(list);
+    this.renderBattleDialogue(list);
   }
 
   // ---- a new in-battle event ----------------------------------------------------
@@ -651,12 +670,12 @@ export class CutsceneEditor {
   // ---- lines said when a unit falls (shift stone retreat, or death) -------------
   // Not part of any scene script: the game picks them itself when a unit drops to
   // 0 HP. Texts SPEECH_LC_SPEECH_<row>_FLIGHT (leaves by shift stone) and _DEATH
-  // (dies), rows 0-67; a unit's row is byte +0x2F of its character sheet (unit
-  // template, battle data entry 23). Rows 1-40 belong to story characters, 41-58
-  // to generic soldiers' sheets and 59-67 to monsters'.
+  // Rows 1–40 correspond to individual story IDs. Rows 41–67 are shared
+  // generic lines selected at runtime, even for sheets with story IDs above 40.
   speechRow(template) {
     const t = this.ctx.tables()?.tables?.unitTemplate;
-    return t && template > 0 && template < t.count ? t.row(template)[0x2F] : 0;
+    const id = t && template > 0 && template < t.count ? t.row(template)[0x2F] : 0;
+    return id <= 40 ? id : 0;
   }
 
   speechKey(row, kind) { return `SPEECH_LC_SPEECH_${String(row).padStart(3, '0')}_${kind}`; }
@@ -666,7 +685,7 @@ export class CutsceneEditor {
     if (this.speechOwnerMap) return this.speechOwnerMap;
     const tables = this.ctx.tables(), t = tables?.tables?.unitTemplate, out = new Map();
     for (let id = 1; t && id < t.count; id++) {
-      const row = t.row(id)[0x2F];
+      const row = this.speechRow(id);
       if (!row) continue;
       if (!out.has(row)) out.set(row, []);
       out.get(row).push(this.characterName(id) || tables.templateName(id) || `Character sheet ${id}`);
@@ -679,7 +698,8 @@ export class CutsceneEditor {
     card.className = 'line speech-line';
     card.dataset.speech = String(row);
     const owners = this.speechOwners().get(row) ?? [];
-    card.title = `Fallen-unit lines, row ${row}. Used by: ${owners.join(', ') || 'no character sheet'}.\nThese texts belong to the character, not to this scene: an edit shows in every battle.`;
+    const group = this.genericSpeechGroup(row);
+    card.title = `Fallen-unit lines, row ${row}. ${group || owners.join(', ') || 'No matching story character'}. Edits apply in every battle that uses this line.`;
     card.innerHTML = `<div class="line-head"><b>${esc(title)}</b><span class="muted">${esc(sub)}</span></div>`;
     for (const [kind, label, help] of [['FLIGHT', 'Leaves by shift stone', 'Said when this unit drops to 0 HP and leaves the battle alive (guests and story characters).'], ['DEATH', 'Dies', 'Said when this unit dies for good. Empty for most story characters, who have their own scenes.']]) {
       const key = this.speechKey(row, kind);
@@ -705,7 +725,14 @@ export class CutsceneEditor {
     return card;
   }
 
+  genericSpeechGroup(row) {
+    if (row < 41 || row > 67) return '';
+    return 'Shared death lines · ' + (row < 50 ? 'male soldiers' : row < 59 ? 'female soldiers' : 'monsters');
+  }
+
   renderRetreatLines(list) {
+    this.renderLowHpRetreats(list);
+    this.speechOwnerMap = null;
     this.renderEventForm(list);
     const tables = this.ctx.tables();
     if (!tables?.tables?.unitTemplate || !this.localize?.has(this.speechKey(1, 'FLIGHT'))) return;
@@ -733,7 +760,7 @@ export class CutsceneEditor {
         const names = [...r.names].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(', ');
         list.append(this.speechCard(row, names, `${[...r.sides].join(', ')} · row ${row}`));
       }
-      if (!sorted.length) list.insertAdjacentHTML('beforeend', '<p class="muted pad">No unit in this battle file has a fallen-unit line.</p>');
+      if (!sorted.length) list.insertAdjacentHTML('beforeend', '<p class="muted pad">No unit here has a dedicated story-character line. Shared lines are listed below.</p>');
     }
     const all = document.createElement('details');
     all.className = 'speech-all';
@@ -743,11 +770,183 @@ export class CutsceneEditor {
       all.dataset.filled = '1';
       for (let row = 1; this.localize.has(this.speechKey(row, 'FLIGHT')); row++) {
         const owners = this.speechOwners().get(row) ?? [];
-        const title = owners.length ? owners.slice(0, 3).join(', ') + (owners.length > 3 ? ` +${owners.length - 3} more` : '') : 'Not used by any character sheet';
+        const title = this.genericSpeechGroup(row) || (owners.length ? owners.slice(0, 3).join(', ') + (owners.length > 3 ? ` +${owners.length - 3} more` : '') : 'No matching story character');
         all.append(this.speechCard(row, title, `row ${row}`));
       }
     });
     list.append(all);
+  }
+
+  retreatContext() {
+    const scene = this.scene, current = this.storyRecord();
+    if (current?.battleStage && this.battlePreview?.doc) return {record:current, doc:this.battlePreview.doc};
+    // Opening a battle scene often selects a story-only part first.
+    const stage = Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
+    const candidates = new Map();
+    for (const r of scene.chapterFile.allRecords()) {
+      if (r.stage === stage && r.battleStage) candidates.set(r.battleStage, r);
+    }
+    if (candidates.size !== 1) return {};
+    const record = [...candidates.values()][0];
+    return {record, doc:this.ctx.sync?.scenePreview(scene, record)?.doc};
+  }
+
+  async addUnitRetreat(scene, record, unit, hp=10) {
+    const r = await createRetreat(scene, record, {...unit, hp}, this.localize);
+    this.newKeys.add(r.key);
+    this.chapterFiles.add(r.chapter);
+    this.edited.set(scene.fileName, scene);
+    this.ctx.onChange();
+    if (this.scene === scene) { this.renderLines(); this.renderList(); }
+    return r;
+  }
+
+  async addGuestDeath(scene,opening,unit) {
+    const event=await createGuestDeath(scene,opening,unit,this.localize);
+    if(event.newText)this.newKeys.add(event.key);
+    this.chapterFiles.add(event.chapter);
+    this.edited.set(scene.fileName,scene);
+    this.ctx.onChange();
+    if(this.scene===scene){this.renderLines();this.renderList();}
+    return event;
+  }
+
+  renderBattleDialogue(list) {
+    this.renderRetreatLines(list);
+    this.renderGuestDeaths(list);
+    if(!this.localize)return;
+    const lines=recruitmentLines(this.scene);
+    if(!lines.length)return;
+    const section=document.createElement('section');section.className='pad';
+    section.innerHTML='<div class="cs-part-heading">Recruitment dialogue</div>';
+    for(const {key,name} of lines){
+      const who=this.ctx.tables()?.unitName(name)||`Character ${name}`;
+      const card=document.createElement('label');card.className='line speech-line';
+      card.textContent=who+' · Offers to join';
+      const ta=document.createElement('textarea');ta.rows=2;ta.setAttribute('aria-label',who+' recruitment dialogue');
+      const {text,info}=this.lineText(key);ta.value=text;
+      ta.onchange=()=>{if(this.guardEdit())this.editLine(key,ta.value,info,card);else this.renderLines();};
+      card.append(ta);section.append(card);
+    }
+    list.prepend(section);
+  }
+
+  renderGuestDeaths(list) {
+    const scene=this.scene,chapter=scene?.chapterFile;
+    if(!chapter||!this.localize)return;
+    const stage=Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
+    const prefix=`SCENARIO_${scene.chapter.prefix}_GUEST_DEATH_${stage}_`;
+    const section=document.createElement('section');section.className='pad';
+    section.innerHTML='<div class="cs-part-heading">Guest death dialogue</div>';
+    for(const message of chapter.rows){
+      const key=new TextDecoder().decode(message.key);
+      if(!key.startsWith(prefix))continue;
+      const [part,name,actor]=key.slice(prefix.length).split('_').map(Number);
+      const open=chapter.allRecords().find(r=>r.stage===stage&&r.scene===part);
+      if(!open||!guestDeath(scene,open,name,actor)?.enabled)continue;
+      const card=document.createElement('label');card.className='line speech-line';
+      const who=this.ctx.tables()?.unitName(name)||this.characterName(actor)||`Character ${name}`;
+      card.textContent=who+' · 0 HP';
+      const ta=document.createElement('textarea');ta.rows=2;ta.setAttribute('aria-label',who+' death dialogue');
+      const {text,info}=this.lineText(key);ta.value=text;
+      ta.onchange=()=>{if(this.guardEdit())this.editLine(key,ta.value,info,card);else this.renderLines();};
+      card.append(ta);section.append(card);
+    }
+    if(section.children.length>1)list.prepend(section);
+  }
+
+  renderLowHpRetreats(list) {
+    const scene = this.scene, chapter = scene?.chapterFile, loc = this.localize;
+    if (!chapter || !loc) return;
+    const {record, doc} = this.retreatContext();
+    const stage = Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
+    const units = new Map(), joins = chapter.allRecords().filter(r => [MENU.addGuest,MENU.addGuestWithMessage].includes(r.menuType));
+    const track = (name, template, side) => {
+      if (!name || name === 255 || !template) return;
+      const id = `${name}:${template}`;
+      const u = units.get(id) ?? {name, template, side, count:0};
+      if (side === 'story guest') u.join = true;
+      else { u.side = side; u.count++; }
+      units.set(id, u);
+    };
+    const names = new Map(), templates = new Map();
+    for (const slot of doc?.unitSlots() ?? []) {
+      const row = doc.row(slot), side = readField(row, FIELD.team), guest = readField(row, FIELD.guest);
+      const name = readField(row, FIELD.name), template = readField(row, FIELD.template);
+      names.set(name, (names.get(name) ?? 0) + 1);
+      templates.set(template, (templates.get(template) ?? 0) + 1);
+      if (side === 2 || (side === 1 && (guest || readField(row,FIELD.ai)))) track(name, template, side === 2 ? 'enemy' : 'guest');
+    }
+    for (const r of joins.filter(r => r.stage === stage)) {
+      const data = unitCopy(scene, r.menuP1);
+      if (!data) continue;
+      const donors = parseXlce(data);
+      for (let i=0; i<donors.count; i++) {
+        const row = donors.row(i);
+        if (readField(row, FIELD.template) !== r.menuP2) continue;
+        track(readField(row, FIELD.name), r.menuP2, 'story guest');
+        break;
+      }
+    }
+    if (!units.size) return;
+    const box = document.createElement('section');
+    box.className = 'pad';
+    box.innerHTML = '<div class="cs-part-heading">Low-HP retreats</div>';
+    if (!this.storyRetreatLookup && this.storyRetreatError) {
+      const error = document.createElement('p'); error.textContent = 'Could not read story guest dialogue: ' + this.storyRetreatError; box.append(error);
+    }
+    const tables = this.ctx.tables();
+    const label = u => tables?.unitName(u.name) || this.characterName(u.template) || `Character ${u.name}`;
+    const textField = (card, key, pending = false) => {
+      const ta = document.createElement('textarea');
+      ta.rows = 2; ta.setAttribute('aria-label', 'Retreat dialogue');
+      ta.value = loc.has(key) ? this.lineText(key).text : DEFAULT_LINE[loc.lang] ?? DEFAULT_LINE['en-us'];
+      ta.onchange = () => {
+        if (!this.guardEdit()) { this.renderLines(); return; }
+        const info = decodeForEdit(loc.get(key) ?? loc.get(STYLE_LINE)).info;
+        if (pending && !loc.has(key)) loc.add(key, encodeFromEdit(ta.value, info), STYLE_LINE);
+        else loc.set(key, encodeFromEdit(ta.value, info));
+        this.ctx.onChange();
+      };
+      card.append(ta);
+    };
+    for (const u of [...units.values()].sort((a,b) => Number(a.side==='enemy') - Number(b.side==='enemy') || label(a).localeCompare(label(b)))) {
+      const {name,template,side} = u;
+      const card = document.createElement('div'); card.className = 'line speech-line';
+      card.dataset.retreatUnit = `${name}-${template}`;
+      card.innerHTML = `<div class="line-head"><b>${esc(label(u))}</b><span class="muted">${esc(side)}</span></div>`;
+      const note = s => { const p=document.createElement('div'); p.className='muted'; p.textContent=s; card.append(p); };
+      const sheetTable = tables?.tables?.unitTemplate, sheet = template < (sheetTable?.count ?? 0) ? sheetTable.row(template) : null;
+      const party = side === 'enemy' ? 0 : sheet?.[0x2f] ?? 0;
+      const chapterId = CHAPTERS.findIndex(c => c.file === scene.chapter.file) + 1;
+      const story = party > 0 && party <= 50 ? this.storyRetreatLookup?.(sheet,name,chapterId) : null;
+      const joinsStory = u.join || joins.some(r => r.menuP2 === template);
+      if (this.storyRetreatLookup && party && party <= 50 && (joinsStory || (story && (!story.chapter || story.chapter === chapterId)))) {
+        note(`Story guest · ${story?.hp ?? 10}% HP · applies while this character is in the army as a guest.`);
+        textField(card, story?.key ?? `D_DIALOGUE_EDITOR_GUEST_${template}_${name}_ESCAPE_DIALOGUE`, true);
+      }
+      if (u.count && record) {
+        if (names.get(name) !== 1 || templates.get(template) !== 1) {
+          note('This battle has multiple units with the same name or character sheet. A scripted withdrawal needs a unique unit.');
+        } else {
+          const local = existingRetreat(scene, record, name, template);
+          if (local) {
+            const control=document.createElement('label');
+            control.innerHTML='This battle · Retreat at <input type="number" min="0" max="100" style="width:5em"> % HP (0 disables)';
+            const input=control.querySelector('input'); input.value=local.hp;
+            input.onchange=()=>{ if(!this.guardEdit()) return; try { setRetreatHP(local,input.valueAsNumber); this.chapterFiles.add(chapter); this.ctx.onChange(); } catch(e){input.value=local.hp; this.ctx.toast(e.message,true);} };
+            card.append(control); textField(card, local.key);
+          } else {
+            const button=document.createElement('button'); button.textContent='Add retreat to this battle';
+            button.onclick=async()=>{ if(!this.guardEdit()) return; button.disabled=true; try { await this.addUnitRetreat(scene,record,{name,template,guestParty:party}); } catch(e){button.disabled=false;this.ctx.toast(e.message,true);} };
+            card.append(button);
+          }
+          if (side === 'guest' && party > 0 && party <= 50) note('The battle-specific retreat is used when this unit is placed on the map without story guest membership.');
+        }
+      }
+      box.append(card);
+    }
+    list.prepend(box);
   }
 
   editLine(key, text, info, card) {
@@ -1016,7 +1215,7 @@ export class CutsceneEditor {
     }
     if (f.actor === null || !actors.some((a) => a.actor === f.actor)) f.actor = actors[0]?.actor ?? 1;
     const types = { place: 'Place', walk: 'Walk to', fly:'Fly to',via: 'Walk via (before a walk)', face: 'Turn', anim: 'Scene animation',body:'Body action / attack',weapon:'Equipped weapon action',cast:'Cast spell / effect', line: 'Line of dialogue', closeDialogue: 'Close dialogue', notice: 'Notice box ("You received…")', wait: 'Wait', show: 'Fade in', hide: 'Fade out', hidenow: 'Hide at once' };
-    const uses = { place: 'xy dir', walk: 'xy',fly:'xy', via: 'xy', face: 'dir', anim: 'anim',body:'action',weapon:'weapon',cast:'effect xy', line: 'text box closeAfterLine', closeDialogue: '', notice: 'text', wait: 'frames', show: 'frames', hide: 'frames', hidenow: '' }[f.type];
+    const uses = { place: 'xy dir', walk: 'xy',fly:'xy', via: 'xy', face: 'dir', anim: 'anim',body:'action',weapon:'weapon',cast:'effect xy', line: 'text box', closeDialogue: '', notice: 'text', wait: 'frames', show: 'frames', hide: 'frames', hidenow: '' }[f.type];
     const on = (k) => (uses.split(' ').includes(k) ? '' : ' hidden');
     return `<details class="se-insert"${this.stops.length ? '' : ' open'}><summary>Add a new step</summary><div class="se-add" data-uses="${uses}">
       <span class="se-title">Add</span>
@@ -1031,7 +1230,6 @@ export class CutsceneEditor {
       <label${on('effect')}>Spell / effect <span data-add-effect></span></label>
       <label${on('frames')}>Frames <input data-add="frames" type="number" value="${f.frames}"></label>
       <label${on('box')}>Box <select data-add="box">${Object.entries(TALK_BOXES).map(([n, l]) => `<option value="${n}" ${Number(n) === f.box ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label${on('closeAfterLine')}><input data-add="closeAfterLine" type="checkbox" ${f.closeAfterLine ? 'checked' : ''}> Close box after this line</label>
       <textarea data-add="text" rows="2" class="se-text${on('text')}" placeholder="Text. A blank line starts a new page; {Leader} is the player's name.">${esc(f.text)}</textarea>
       <button data-add="before">Insert ${step ? 'before' : 'at start'}</button>
       ${step ? '<button data-add="after">Insert after</button>' : ''}
@@ -1053,7 +1251,6 @@ export class CutsceneEditor {
         weapon:'−1 uses the actor’s equipped weapon in game. A positive number previews that equipment’s artwork and motion. This does not change equipment or apply damage.',
       effect:'Runs the game’s battle spell/effect at X,Y and waits for completion. Effects can change units or terrain in game; the preview shows only a casting pose.',
       box: 'Chooses where/how this new line’s dialogue box is presented. This does not change who speaks the line.',
-      closeAfterLine: 'Closes the dialogue box in game after the last page. Clear this to leave it open for a later Close dialogue step.',
       text: 'Writes the inserted dialogue. A blank line starts a new page; {Leader} inserts the player character’s name. New text does not create a matching recorded voice line.',
       before: 'Inserts the configured command before the selected step, or at the start when no step is selected.',
       after: 'Inserts the configured command after the selected step. Commands that run several times can affect each execution of that script command.',
@@ -1253,7 +1450,7 @@ export class CutsceneEditor {
           if (!f.text.trim()) { this.undoStack.pop(); this.ctx.toast('Type the line first.', true); return; }
           const msg = await this.addMessage(a, f.text);
           cmds = [COMMANDS.talk(a, msg, f.box)];
-          if (f.closeAfterLine) cmds.push(COMMANDS.closeDialogue());
+          if (Number(f.box) === 27 || Number(f.box) === 28) cmds.push(COMMANDS.closeDialogue());
           f.text = '';
           break;
         }
@@ -1285,7 +1482,6 @@ export class CutsceneEditor {
       const scene=this.scene,part=this.part;this.edited.set(scene.fileName,scene);this.ctx.onChange();
       await refreshEffectDurations(scene);if(this.scene!==scene||this.part!==part)return;
     }
-    if (f.type === 'line') f.closeAfterLine = true;
     const at = where === 'after' ? this.steps.indexOf(insertionStep) + 1 : Math.max(0, this.pos);
     this.afterScriptChange(at);
     this.ctx.setStatus(`Added: ${this.describe(this.steps[this.pos])}`);
@@ -1459,8 +1655,9 @@ export class CutsceneEditor {
       box.innerHTML = `${inherited}<div class="cast-add"><b>Add a character to the battle</b>
         <p class="muted">This part starts ${esc(this.ctx.catalog.label(choice.doc) || choice.doc.fileName)} (${esc(choice.doc.fileName)}). Its characters are that battle's units, so a character added here goes into the battle (on the side you choose, on the field, that side's unit count +1) and stands on their tile from the start of this part. Move them in either mode and the other follows.</p>
         <label>Character <select data-who>${choice.characters.map((o) => `<option value="${o.c}">${esc(o.name)}</option>`).join('')}</select></label>
-        <label>Side <select data-side><option value="guest">Your side, AI guest</option><option value="player">Your side, you control</option><option value="enemy">Enemy</option></select></label>
+        <label>Battle role <select data-side></select></label>
         <button>Add</button></div>`;
+      populateBattleRoles(box.querySelector('[data-side]'));
       box.querySelector('button').onclick = async () => {
         if (!this.guardEdit()) return;
         try {
@@ -1518,24 +1715,29 @@ export class CutsceneEditor {
     add.className = 'cast-add';
     add.innerHTML = `<b>Add to the scene cast</b>
       <select>${named.map((l) => `<option value="${l.i}">${esc(l.label)}${named.filter((x) => x.character === l.character).length > 1 ? ` (look ${l.sprite})` : ''}</option>`).join('')}</select>
+      ${this.ctx.sync?.battleForPart(scene,this.part)?'<label>New unit’s battle role <select data-side></select></label>':''}
       <button>Add</button>
       <p class="muted">They start hidden. Use <b>Add</b> under the playback controls to place them and fade them in. Once placed, they stay in the scene's later parts where you left them. Use <b>After events</b> to have a character join your army after the scene or battle.</p>`;
-    add.querySelector('button').onclick = () => this.addCharacter(looks[Number(add.querySelector('select').value)]);
+    const side = add.querySelector('[data-side]');
+    if(side) populateBattleRoles(side);
+    add.querySelector('button').onclick = () => this.addCharacter(looks[Number(add.querySelector('select').value)],side?.value);
     box.append(add);
   }
 
-  async addCharacter(look) {
+  async addCharacter(look, side='guest') {
     if (!look || !this.guardEdit()) return;
+    let actor;
     try {
-      const actor = await addCastRow(this.scene, look);
+      actor = await addCastRow(this.scene, look);
       for (const part of this.scene.parts) insertBefore(this.scene, part, null, COMMANDS.hideNow(actor));
       this.addForm.actor = actor;
       this.edited.set(this.scene.fileName, this.scene);
       // on the part that starts a battle, they go into the battle too (app/battlesync.js)
-      const note = await this.ctx.sync?.sceneCharacterAdded(this.scene, this.part, actor, look.character);
+      const note = await this.ctx.sync?.sceneCharacterAdded(this.scene, this.part, actor, look.character, side);
       if (note) this.ctx.toast(note);
       this.ctx.setStatus(note ?? `${this.characterName(look.character)} added to the cast (hidden until placed)`);
     } catch (err) {
+      if(actor != null) removeAddedActor(this.scene,actor);
       this.ctx.toast(err.message, true);
     }
     this.afterScriptChange(this.pos);
@@ -1592,6 +1794,7 @@ export class CutsceneEditor {
       ${joins.length ? `<ul>${joins.map((r) => `<li>${esc(nameOf(r.menuP2))} ${kind[r.menuType] ?? `task ${r.menuType}`} <span class="muted">(unit file ${pad(r.menuP1)})</span>${chapter.addedScenes.has(r.scene) ? ` <button class="ghost" data-remove="${r.scene}">Remove</button>` : ''} ${unitOf(r)}</li>`).join('')}</ul>` : '<p class="muted">Nobody joins after this scene.</p>'}
       <label>Character <select data-who>${options.map((o) => `<option value="${o.character}">${esc(o.name)}</option>`).join('')}</select></label>
       <label>How <select data-how><option value="${MENU.addUnit}">Joins the army</option><option value="${MENU.addGuest}">Joins as a guest</option></select></label>
+      <p class="muted">For a guest retreat, place the join before the battle. When a named guest with a story-party slot needs a retreat, Apply Project gives them the line “I cannot die here!” at 10% HP.</p>
       <label>Unit file (battle/entry/entry_unit_<i>NNN</i>) <input data-file type="number" min="1"></label>
       <label>Level <input data-lv type="number" min="1" max="${levelLimit}" placeholder="as in the unit file"></label>
       ${returning ? `<label>When <select data-where>
@@ -1744,7 +1947,14 @@ export class CutsceneEditor {
     for (const lang of LANGUAGES) {
       if (lang === this.localize.lang || !have.has(`LocalizeText_${lang}.dat`)) continue;
       const file = await LocalizeFile.load(lang);
-      for (const key of this.newKeys) file.add(key, this.localize.get(key), key.replace(/\d{3}_\d+_\d{2}_TEXT$/, ''));
+      for (const key of this.newKeys) {
+        const retreat = /^(SCENARIO_[^_]+_)(RETREAT|GUEST_DEATH|RECRUIT)_/.exec(key);
+        const defaults = {RETREAT:DEFAULT_LINE,GUEST_DEATH:DEATH_LINE,RECRUIT:JOIN_LINE}[retreat?.[2]];
+        let bytes = this.localize.get(key);
+        if (retreat && decodeForEdit(bytes).text === defaults[this.localize.lang])
+          bytes = encodeFromEdit(defaults[lang] ?? defaults['en-us'], decodeForEdit(file.get(STYLE_LINE)).info);
+        file.add(key, bytes, retreat?.[1] ?? key.replace(/\d{3}_\d+_\d{2}_TEXT$/, ''));
+      }
       out.push(file);
     }
     return out;

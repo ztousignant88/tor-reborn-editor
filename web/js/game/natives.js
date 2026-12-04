@@ -213,7 +213,7 @@ export const NATIVES = new Map([
   [220, ['unknown', 1, false]],
   [221, ['unknown', 0, false]],
   [222, ['unknown', 1, false]],
-  [224, ['unknown', 0, false]],
+  [224, ['actor_withdraw_from_battle', 1, false]],
   [225, ['unknown', 2, false]],
   [227, ['unknown', 0, false]],
   [228, ['unknown', 0, false]],

@@ -94,7 +94,7 @@ export class EffectViewer{
     this.$('.effect-texture-list').replaceChildren();this.$('.effect-issues').replaceChildren();this.$('.effect-parts').replaceChildren();this.$('.effect-source').replaceChildren();this.schedule();this.draw();
     if(!this.view){this.fail(this.setupError??new Error('WebGL2 is unavailable'));return;}
     try{
-      const [bank,motion]=await Promise.all([loadSpellEffects(),this.motion.spell(row)]);if(token!==this.token)return;
+      const [bank,motion]=await Promise.all([this.bankOverride??loadSpellEffects(),this.motion.spell(row)]);if(token!==this.token)return;
       if(changed&&motion.body)this.$('.effect-charge').value=String(motion.release);
       const release=this.$('.effect-release').value,results=this.$('.effect-results').value;
       const alternate=this.$('.effect-alt').checked,hasVersions=defaultEffectCaster(row,alternate)===139;

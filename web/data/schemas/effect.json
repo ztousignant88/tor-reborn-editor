@@ -6281,7 +6281,7 @@
       ],
       [
        7,
-       "All Enemies"
+       "Doppelganger (12 tiles around the user)"
       ],
       [
        8,
@@ -6309,7 +6309,7 @@
       ],
       [
        14,
-       "Ignore Range, All Targets"
+       "All enemies on the field"
       ],
       [
        15,
@@ -6319,7 +6319,9 @@
        16,
        "? Radius, Empty Tile, ?"
       ]
-     ]
+     ],
+     "notes": "Doppelganger checks 12 positions around the caster. All enemies on the field selects enemy units regardless of range.",
+     "confidence": "confirmed"
     },
     {
      "key": "range_maximum_1",
@@ -6347,11 +6349,12 @@
     },
     {
      "key": "strikes_0_1_1",
-     "label": "Strikes (0,1 = 1)",
+     "label": "Strikes",
      "offset": 17,
      "size": 1,
-     "notes": "Default only has > 0 values for Summon Effects, so I assume this is similar to Area.",
-     "type": "uint"
+     "notes": "Number of hits. 0 and 1 both mean one hit.",
+     "type": "uint",
+     "confidence": "confirmed"
     },
     {
      "key": "target_restrict",
@@ -6595,10 +6598,12 @@
     },
     {
      "key": "field_0x1a",
-     "label": "?? 1A Group/ID/Type ?",
+     "label": "Spell Family",
      "offset": 26,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Ranks of one spell share this number (Heal I-IV = 140). The game collects every effect with the same family and finds this one's place among them.",
+     "confidence": "confirmed"
     }
    ]
   },
@@ -6607,7 +6612,7 @@
    "fields": [
     {
      "key": "female_caster",
-     "label": "? Female Caster?",
+     "label": "Random chant line (one of 16)",
      "offset": 28,
      "size": 1,
      "type": "enum",
@@ -6620,7 +6625,9 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "When set, the caster always speaks one of 16 chant lines, Spell Chant (+0x14) plus a random 0-15. When clear, the Spell Chant line is spoken with a 1-in-8 chance, at most once per spell per battle (a per-spell bit at battle +0x1C40). Stock: Magic Time!, Princess's Whim I-IV (spells with random outcomes).",
+     "confidence": "confirmed"
     },
     {
      "key": "can_target_units",
@@ -6692,7 +6699,7 @@
     },
     {
      "key": "projectile",
-     "label": "Projectile?",
+     "label": "Projectile",
      "offset": 33,
      "size": 1,
      "type": "enum",
@@ -6705,7 +6712,9 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "The shot follows a flight path, so it can be blocked on the way.",
+     "confidence": "confirmed"
     },
     {
      "key": "weapon",
@@ -6744,7 +6753,6 @@
     {
      "key": "field_0x24",
      "label": "Exclude from AI manual actions",
-     "notes": "In Reborn 1.0.2, the AI action builder calls a strict usability check which rejects manual actions with this flag set before simulating their effects (RVA 0x3BE7F3, error 9). Automatic skills bypass this particular check. This flag does not repair native status scoring; AI Plus handles that separately. Other callers of the strict usability check may also honor it.",
      "offset": 36,
      "size": 1,
      "type": "enum",
@@ -6757,11 +6765,12 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "In Reborn 1.0.2, the AI action builder calls a strict usability check which rejects manual actions with this flag set before simulating their effects (RVA 0x3BE7F3, error 9). Automatic skills bypass this particular check. This flag does not repair native status scoring; AI Plus handles that separately. Other callers of the strict usability check may also honor it."
     },
     {
      "key": "magic",
-     "label": "? Magic ?",
+     "label": "Blocked by Silence",
      "offset": 37,
      "size": 1,
      "type": "enum",
@@ -6774,11 +6783,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "A Silenced unit (status 10) can't use this action.",
+     "confidence": "confirmed"
     },
     {
      "key": "use_facing",
-     "label": "? Use Facing ?",
+     "label": "Fade out screen overlay on use (Likely)",
      "offset": 38,
      "size": 1,
      "type": "enum",
@@ -6791,11 +6802,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "When the action starts, the game sets battle flag 0x20, starts fading out an overlay that is already on screen (step -1/60 per update, so about 60 updates from full) and clears several battle display states. With no visible overlay nothing shows, which fits the in-game test on Heal I and Sparksphere I (no change). Stock: area and summon spells.",
+     "confidence": "likely"
     },
     {
      "key": "redact_on_recruit",
-     "label": "Redact on Recruit",
+     "label": "Removed When Recruited (Likely)",
      "offset": 39,
      "size": 1,
      "type": "enum",
@@ -6808,7 +6821,9 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "A unit loses this ability, or items that use it, when it joins your army.",
+     "confidence": "likely"
     },
     {
      "key": "weapon_2",
@@ -6825,7 +6840,8 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Read at 0x3c0f0b (0x3c0ec0) for weapon-granted actions (ids 0x30B-0x30E and 0x36E-0x371): the weapon's effect is looked up and this flag returned. Exact use still open."
     },
     {
      "key": "unused_29",
@@ -8418,24 +8434,30 @@
     },
     {
      "key": "text_delay_not_used",
-     "label": "Text Delay? <not used>",
+     "label": "Result Text Delay (effect 1) (Likely)",
      "offset": 64,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Delay before the result text. Delays add up from one effect to the next.",
+     "confidence": "likely"
     },
     {
      "key": "unused_41",
-     "label": "<unused> 41",
+     "label": "Physical Affinity Bonus % (effect 1)",
      "offset": 65,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment. Zero on every stock ability.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x42",
-     "label": "?? 42 Bonus/Rate ?",
+     "label": "Element Affinity Bonus % (effect 1)",
      "offset": 66,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_43",
@@ -10046,24 +10068,30 @@
     },
     {
      "key": "text_delay",
-     "label": "Text Delay?",
+     "label": "Result Text Delay (effect 2) (Likely)",
      "offset": 90,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Delay before the result text. Delays add up from one effect to the next.",
+     "confidence": "likely"
     },
     {
      "key": "unused_5b",
-     "label": "<unused> 5B",
+     "label": "Physical Affinity Bonus % (effect 2)",
      "offset": 91,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment. Zero on every stock ability.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x5c",
-     "label": "?? 5C Bonus/Rate ? <not used>",
+     "label": "Element Affinity Bonus % (effect 2)",
      "offset": 92,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_5d",
@@ -11674,24 +11702,30 @@
     },
     {
      "key": "text_delay_2",
-     "label": "Text Delay?",
+     "label": "Result Text Delay (effect 3) (Likely)",
      "offset": 116,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Delay before the result text. Delays add up from one effect to the next.",
+     "confidence": "likely"
     },
     {
      "key": "unused_75",
-     "label": "<unused> 75",
+     "label": "Physical Affinity Bonus % (effect 3)",
      "offset": 117,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment. Zero on every stock ability.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x76",
-     "label": "?? 76 Bonus/Rate ? <not used>",
+     "label": "Element Affinity Bonus % (effect 3)",
      "offset": 118,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Same bonus as the matching field on equipment.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_77",
@@ -11707,38 +11741,105 @@
    "fields": [
     {
      "key": "damage_to_obstacle",
-     "label": "Damage To Obstacle?",
+     "label": "Damage to Map Objects",
      "offset": 120,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Compared with the durability of crates, walls and other objects.",
+     "confidence": "confirmed"
     },
     {
      "key": "damage_to_shadow",
-     "label": "Damage to Shadow??",
+     "label": "Damage Type Against Map Objects",
      "offset": 121,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "1 crushing, 2 slashing, 3 piercing, 0 can't damage objects. Some objects only break to certain types.",
+     "options": [
+      [
+       0,
+       "None"
+      ],
+      [
+       1,
+       "Crushing"
+      ],
+      [
+       2,
+       "Slashing"
+      ],
+      [
+       3,
+       "Piercing"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "battlefield_element",
-     "label": "Battlefield Element?",
+     "label": "Battlefield Element",
      "offset": 122,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "Using the ability sets the battlefield to this element.",
+     "options": [
+      [
+       0,
+       "None"
+      ],
+      [
+       1,
+       "Air"
+      ],
+      [
+       2,
+       "Earth"
+      ],
+      [
+       3,
+       "Lightning"
+      ],
+      [
+       4,
+       "Water"
+      ],
+      [
+       5,
+       "Fire"
+      ],
+      [
+       6,
+       "Ice"
+      ],
+      [
+       7,
+       "Light"
+      ],
+      [
+       8,
+       "Dark"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "battlefield_element_power",
-     "label": "Battlefield Element Power?",
+     "label": "Battlefield Element Power",
      "offset": 123,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "The battlefield value this element is set to, up to 100. The opposite element is set to minus half of it.",
+     "confidence": "confirmed"
     },
     {
      "key": "restrict_to_class",
-     "label": "Restrict to Class?",
+     "label": "Restrict to Class",
      "offset": 124,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Class ID; 0 = any class. The Dark Knight finishers use classes 65-71.",
+     "ref": "class",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_7d",
@@ -11762,7 +11863,8 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Read at 0x44cb9a (0x44ca90) while building an action result: when set and the target tile has no blocking object, the result gets bit 0x02 at +0x1D. Exact in-game effect still open."
     },
     {
      "key": "field_0x7f",
@@ -11815,10 +11917,12 @@
     },
     {
      "key": "field_0x87",
-     "label": "??",
+     "label": "Animation Modifier",
      "offset": 135,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Goes with Animation, Ability and Density/Palette Modifier. 255 = none; otherwise it replaces the palette value in one case (0x8B) of the animation lookup.",
+     "confidence": "confirmed"
     },
     {
      "key": "sort_order",
@@ -11829,7 +11933,7 @@
     },
     {
      "key": "flag",
-     "label": "? Flag",
+     "label": "Stagger visuals across targets (Likely)",
      "offset": 138,
      "size": 1,
      "type": "enum",
@@ -11842,55 +11946,45 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "When 1, the game waits five animation ticks between the hit visuals on successive targets (both callers set that interval to 5 when this byte is 1). Stock: the multi-target area spells (Tornado, Cragfall, Thunderflare, Acid Rain, Firestorm, Avalanche I-IV) and effect 241. Not yet checked by eye in game.",
+     "confidence": "likely"
     },
     {
      "key": "flag_2",
-     "label": "? Flag",
+     "label": "Area Growth Table 1 (Partially understood)",
      "offset": 139,
      "size": 1,
-     "type": "enum",
-     "options": [
-      [
-       0,
-       "No"
-      ],
-      [
-       1,
-       "Yes"
-      ]
-     ]
+     "type": "uint",
+     "notes": "Picks a row that makes the target area grow with one of the caster's values. Only ability 708 uses it.",
+     "confidence": "partial"
     },
     {
      "key": "flag_3",
-     "label": "? Flag",
+     "label": "Area Growth Table 2 (Partially understood)",
      "offset": 140,
      "size": 1,
-     "type": "enum",
-     "options": [
-      [
-       0,
-       "No"
-      ],
-      [
-       1,
-       "Yes"
-      ]
-     ]
+     "type": "uint",
+     "notes": "Same as Area Growth Table 1, from a second table.",
+     "confidence": "partial"
     },
     {
      "key": "unused_8f",
-     "label": "<unused> 8F",
+     "label": "Strike pattern row (Likely)",
      "offset": 141,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "For actions with Strikes set, a nonzero value picks a row of the table at 0xD68438 that supplies the strike values. 0 on every stock effect. (The editor used to call this byte '8F'.)",
+     "confidence": "likely"
     },
     {
      "key": "activation_chance",
-     "label": "Activation Chance %",
+     "label": "Trigger Chance %",
      "offset": 142,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "For abilities that go off by themselves: the base chance, raised by a status. Anything above 0 takes the ability out of the normal command list.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_8f_2",
@@ -11972,17 +12066,12 @@
     },
     {
      "key": "field_0x9e",
-     "label": "??",
+     "label": "School group (Likely)",
      "offset": 158,
-     "size": 1,
-     "type": "uint"
-    },
-    {
-     "key": "field_0x9f",
-     "label": "??",
-     "offset": 159,
-     "size": 1,
-     "type": "uint"
+     "size": 2,
+     "type": "int",
+     "notes": "16-bit, -1 = none. Air 9 ... Dark 16 for elemental spells, 22 for many abilities, 23 for finishers. The game reads it as a signed number and keeps the highest value over a list.",
+     "confidence": "likely"
     },
     {
      "key": "flag_4",
@@ -12003,10 +12092,12 @@
     },
     {
      "key": "field_0xa1",
-     "label": "??",
+     "label": "School Element (Likely)",
      "offset": 161,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Elemental school (1-8, 0 = none); compared against an element while the game walks the effect list. Can differ from the damage element.",
+     "confidence": "likely"
     },
     {
      "key": "field_0xa2",
@@ -12038,7 +12129,7 @@
     },
     {
      "key": "flag_5",
-     "label": "? Flag",
+     "label": "Effects Ignore Target Restriction",
      "offset": 166,
      "size": 1,
      "type": "enum",
@@ -12051,11 +12142,13 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Yes = the ability's effects can land on targets outside its target restriction. Used by Sacrifice and Lingering Kiss.",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_6",
-     "label": "? Flag",
+     "label": "Add weapon range",
      "offset": 167,
      "size": 1,
      "type": "enum",
@@ -12068,14 +12161,376 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "When set, the equipped weapon's range is added to Range Maximum.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0xa8",
-     "label": "??",
+     "label": "Can't Target Units With Status",
      "offset": 168,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "The ability can't be used on a unit that already has this status.",
+     "options": [
+      [
+       0,
+       "None"
+      ],
+      [
+       1,
+       "Deceased"
+      ],
+      [
+       2,
+       "Stilled"
+      ],
+      [
+       3,
+       "Near Death"
+      ],
+      [
+       4,
+       "Asleep"
+      ],
+      [
+       5,
+       "Charmed"
+      ],
+      [
+       6,
+       "Bewitched"
+      ],
+      [
+       7,
+       "Spendthrift"
+      ],
+      [
+       8,
+       "Paranoia"
+      ],
+      [
+       9,
+       "Stunned"
+      ],
+      [
+       10,
+       "Silenced"
+      ],
+      [
+       11,
+       "Petrified"
+      ],
+      [
+       12,
+       "Bound"
+      ],
+      [
+       13,
+       "Shackled"
+      ],
+      [
+       14,
+       "Stopped"
+      ],
+      [
+       15,
+       "Poisoned"
+      ],
+      [
+       16,
+       "Envenomed"
+      ],
+      [
+       17,
+       "Hobbled"
+      ],
+      [
+       18,
+       "Leadened"
+      ],
+      [
+       19,
+       "Withered"
+      ],
+      [
+       20,
+       "Addled"
+      ],
+      [
+       21,
+       "Cursed"
+      ],
+      [
+       22,
+       "Frightened"
+      ],
+      [
+       23,
+       "Quickened"
+      ],
+      [
+       24,
+       "Slowed"
+      ],
+      [
+       25,
+       "<not used> {Invisible?}"
+      ],
+      [
+       26,
+       "Nimble"
+      ],
+      [
+       27,
+       "Waterwalk"
+      ],
+      [
+       28,
+       "<not used> {Swim?}"
+      ],
+      [
+       29,
+       "Lavawalk"
+      ],
+      [
+       30,
+       "Blinkwalk"
+      ],
+      [
+       31,
+       "Cloudwalk"
+      ],
+      [
+       32,
+       "Windwalk"
+      ],
+      [
+       33,
+       "Renewal"
+      ],
+      [
+       34,
+       "Pain Aura"
+      ],
+      [
+       35,
+       "Nullify"
+      ],
+      [
+       36,
+       "Negate"
+      ],
+      [
+       37,
+       "Sanctified"
+      ],
+      [
+       38,
+       "Battering Ram"
+      ],
+      [
+       39,
+       "Strengthened"
+      ],
+      [
+       40,
+       "Weakened"
+      ],
+      [
+       41,
+       "Spellcraft"
+      ],
+      [
+       42,
+       "Spoilspell"
+      ],
+      [
+       43,
+       "Healcraft"
+      ],
+      [
+       44,
+       "Spoilheal"
+      ],
+      [
+       45,
+       "Fortified"
+      ],
+      [
+       46,
+       "Breached"
+      ],
+      [
+       47,
+       "Resilient"
+      ],
+      [
+       48,
+       "Enfeebled"
+      ],
+      [
+       49,
+       "Truestrike"
+      ],
+      [
+       50,
+       "Falsestrike"
+      ],
+      [
+       51,
+       "Trueflight"
+      ],
+      [
+       52,
+       "Falseflight"
+      ],
+      [
+       53,
+       "Spellstrike"
+      ],
+      [
+       54,
+       "Spellslip"
+      ],
+      [
+       55,
+       "Dodge"
+      ],
+      [
+       56,
+       "Stagger"
+      ],
+      [
+       57,
+       "Sidestep"
+      ],
+      [
+       58,
+       "Misstep"
+      ],
+      [
+       59,
+       "Air-touched"
+      ],
+      [
+       60,
+       "Earth-touched"
+      ],
+      [
+       61,
+       "Lightning-touched"
+      ],
+      [
+       62,
+       "Water-touched"
+      ],
+      [
+       63,
+       "Fire-touched"
+      ],
+      [
+       64,
+       "Ice-touched"
+      ],
+      [
+       65,
+       "Light-touched"
+      ],
+      [
+       66,
+       "Dark-touched"
+      ],
+      [
+       67,
+       "Silence-bringer"
+      ],
+      [
+       68,
+       "Stun-bringer"
+      ],
+      [
+       69,
+       "Poison-bringer"
+      ],
+      [
+       70,
+       "Air Attuned"
+      ],
+      [
+       71,
+       "Earth Attuned"
+      ],
+      [
+       72,
+       "Lightning Attuned"
+      ],
+      [
+       73,
+       "Water Attuned"
+      ],
+      [
+       74,
+       "Fire Attuned"
+      ],
+      [
+       75,
+       "Ice Attuned"
+      ],
+      [
+       76,
+       "Light Attuned"
+      ],
+      [
+       77,
+       "Dark Attuned"
+      ],
+      [
+       78,
+       "Air Averse"
+      ],
+      [
+       79,
+       "Earth Averse"
+      ],
+      [
+       80,
+       "Lightning Averse"
+      ],
+      [
+       81,
+       "Water Averse"
+      ],
+      [
+       82,
+       "Fire Averse"
+      ],
+      [
+       83,
+       "Ice Averse"
+      ],
+      [
+       84,
+       "Light Averse"
+      ],
+      [
+       85,
+       "Dark Averse"
+      ],
+      [
+       86,
+       "]Mold["
+      ],
+      [
+       87,
+       "]Lava["
+      ],
+      [
+       88,
+       "Devolve"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "unused_a9",
@@ -12086,24 +12541,39 @@
     },
     {
      "key": "field_0xaa",
-     "label": "??",
+     "label": "Command ID",
      "offset": 170,
-     "size": 1,
-     "type": "uint"
-    },
-    {
-     "key": "field_0xab",
-     "label": "??",
-     "offset": 171,
-     "size": 1,
-     "type": "uint"
+     "size": 2,
+     "type": "uint",
+     "notes": "The spell, skill or finisher this effect is listed under, picked by Command Category.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0xac",
-     "label": "??",
+     "label": "Command Category",
      "offset": 172,
      "size": 1,
-     "type": "uint"
+     "type": "enum",
+     "notes": "Tells the game which list Command ID points into.",
+     "options": [
+      [
+       0,
+       "None"
+      ],
+      [
+       1,
+       "Spell"
+      ],
+      [
+       2,
+       "Skill"
+      ],
+      [
+       3,
+       "Finisher"
+      ]
+     ],
+     "confidence": "confirmed"
     },
     {
      "key": "unused_ad",
@@ -12114,31 +12584,30 @@
     },
     {
      "key": "field_0xae",
-     "label": "??",
+     "label": "Animation, Ability (second set)",
      "offset": 174,
-     "size": 1,
-     "type": "uint"
-    },
-    {
-     "key": "field_0xaf",
-     "label": "??",
-     "offset": 175,
-     "size": 1,
-     "type": "uint"
+     "size": 2,
+     "type": "uint",
+     "notes": "A second animation configuration. The game uses this set (0xAE/0xB0/0xB1) when a global setting byte (+0x34) is 0 and the first set (0x84/0x86/0x87) otherwise.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0xb0",
-     "label": "??",
+     "label": "Density/Palette Modifier (second set)",
      "offset": 176,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "See Animation, Ability (second set).",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0xb1",
-     "label": "??",
+     "label": "Animation Modifier (second set)",
      "offset": 177,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "See Animation, Ability (second set).",
+     "confidence": "confirmed"
     },
     {
      "key": "flag_7",
@@ -12155,7 +12624,8 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Read at 0x3c10c3 (0x3c1090), called from 0x4154c0: an action check returns true when this is set. Stock: 36 finishers plus four joke items. Exact use still open."
     },
     {
      "key": "unused_b3",

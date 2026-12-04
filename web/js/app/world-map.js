@@ -3,6 +3,14 @@ import { CHAPTERS } from '../game/cutscene.js';
 
 const headers = { 'X-TOR-Editor': '1', 'Content-Type': 'application/json' };
 const bounds = { left: -8, right: 8, top: -4.5, bottom: 4.5 };
+import { battleData } from '../game/battledata.js';
+import { deployment, deploymentTables, directions } from '../game/deployment.js';
+function readStartingArea(dat,arena) {
+  const src=deployment(deploymentTables(dat),{stage:arena.stage,mapNumber:arena.id});
+  if (!src || !directions[src.facing]) throw new Error('The battlefield template has no mapped starting direction.');
+  const at=2*src.facing;
+  return {facing:src.facing,x:src.corners[at]===255?null:src.corners[at],y:src.corners[at+1]===255?null:src.corners[at+1]};
+}
 const projectEndpoint = '/api/world-map';
 
 async function request(body) {
@@ -341,6 +349,7 @@ export function installWorldMap(openers, refreshBattles) {
           arenas.value = event.arena;
           return;
         }
+        delete draft.events[row.key].startingArea;
         field(row, 'arena', Number(arenas.value));
         render();
       };
@@ -387,6 +396,35 @@ export function installWorldMap(openers, refreshBattles) {
       hint.className = 'hint';
       hint.textContent = 'Copies enemies from the selected battlefield. Win by defeating all enemies.';
       box.append(label, deployment, marker, completion, hint);
+      const areaBox=document.createElement('fieldset');
+      areaBox.className='others-settings';areaBox.disabled=!editable();
+      areaBox.innerHTML='<legend>Player starting area</legend><label><input type="checkbox"> Set a starting area for this event</label>';
+      const toggle=areaBox.querySelector('input');
+      toggle.checked=!!event.startingArea;
+      const arena=data.arenas.find(a=>a.id===event.arena);
+      toggle.onchange=async()=>{
+        if (!toggle.checked) {delete draft.events[row.key].startingArea;render();return;}
+        toggle.disabled=true;
+        try {
+          const source=readStartingArea((await battleData()).dat,arena);
+          if (!areaBox.isConnected || !editable()) return;
+          field(row,'startingArea',source);render();
+        } catch(e) {toggle.checked=false;toggle.disabled=false;status.textContent=e.message;}
+      };
+      if (event.startingArea) {
+        const facing=document.createElement('select');
+        const facingLabel=document.createElement('label');facingLabel.append('Army faces ',facing);areaBox.append(facingLabel);
+        directions.forEach((s,i)=>facing.add(new Option(s,i)));facing.value=event.startingArea.facing;
+        const set=(key,value)=>{draft.events[row.key].startingArea[key]=value;renderListAndMap();};
+        facing.onchange=()=>set('facing',Number(facing.value));
+        for (const key of ['x','y']) {
+          const input=document.createElement('input');input.type='number';input.min=0;input.max=254;input.step=1;
+          input.value=event.startingArea[key]??'';
+          const coord=document.createElement('label');coord.append('Corner '+key.toUpperCase()+' ',input);areaBox.append(coord);
+          input.oninput=()=>set(key,Number.isInteger(input.valueAsNumber)?input.valueAsNumber:null);
+        }
+      }
+      box.append(areaBox);
       const linked = document.createElement('div');
       linked.className = 'world-map-assets';
       const version = document.createElement('label');

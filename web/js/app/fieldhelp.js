@@ -115,7 +115,7 @@ const DETAILS = {
     cost_amount: 'Sets the amount of the selected resource paid to use this effect. With MP as Cost Type, zero removes its MP cost; reagents and other action rules are separate.',
     reagent: 'Chooses the inventory item consumed as a casting reagent. Nothing removes the reagent selection. Set its required quantity separately.',
     reagent_amount: 'Sets how many copies of the selected reagent are required. This is separate from MP cost; check both settings when making a free test spell.',
-    targeting_type: 'Chooses how targets are selected, such as a single target, line or area. Target flags, range and each subeffect’s target restrictions still apply.',
+    targeting_type: 'Doppelganger checks 12 tiles around the user. All enemies on the field reaches enemies regardless of range. Individual effects can still restrict their targets.',
     target_area_0_1_1: 'Sets the target area. Both 0 and 1 mean a one-tile area in the stock format; the targeting pattern determines how larger areas are used.',
     target_restrict: 'Filters the targets that may be selected for the action, such as enemies, allies or self. The individual effect operations can have additional target filters.',
     spell_chant: 'Selects the chant/text reference associated with casting this effect. This does not change its damage, status or animation resource.',
@@ -206,7 +206,14 @@ function familyHelp(kind, f) {
   return null;
 }
 
+const TRACED = { confirmed: '', likely: 'Likely: ', partial: 'Partly understood: ' };
+
 export function describeDataField(kind, f) {
+  if (f.confidence === 'historical' || f.researchHelp) return {status:'described', text:f.notes};
+  // Meanings traced in the game code (tools/schema_findings.json) come with a confidence.
+  if (f.notes && f.confidence in TRACED && !DETAILS[kind]?.[f.key]) {
+    return { status: f.confidence === 'confirmed' ? 'described' : 'uncertain', text: TRACED[f.confidence] + f.notes };
+  }
   if (/<unused>|<not used>/i.test(f.label) || /^\s*\?/.test(f.label)) return { status: 'unknown', text: 'Purpose not confirmed in Reborn, or marked unused in the inherited definitions. This raw setting is retained for research; changing it does not establish that the game uses it.' };
   if (DEFERRED[kind]?.has(f.key)) return { status: 'uncertain', text: uncertain(kind, f) };
   const text = DETAILS[kind]?.[f.key] || COMMON[f.key] || familyHelp(kind, f);
@@ -215,24 +222,28 @@ export function describeDataField(kind, f) {
 
 export function dataFieldHelp(kind, f) { return describeDataField(kind, f).text; }
 
+export function formatDropChance(value) {
+  return Number((100 * value / 255).toFixed(1)) + '%';
+}
+
 const BATTLE = {
   name: 'Chooses the unit’s name text. Zero uses a generic/generated name where the battle supports it. This does not select the unit’s character template.',
   template: 'Chooses the shared character template supplying base statistics, growth, gender, race, personal sprite and portraits. Editing the template affects all units that use it; choosing it here changes this battle unit’s reference.',
-  randomName: 'Chooses the pool used to generate a generic unit’s name. A fixed Unit name can take priority; this does not change class or allegiance.',
+  randomName: 'When Unit name is zero, the game picks one of 256 names from this set.',
   class: 'Chooses this battle unit’s class, which supplies class stats and equipment/skill/spell permissions. A personal sprite override can keep the character’s appearance. Class-specific finishers also depend on weapon proficiency.',
   x: 'Places this unit on the selected map’s X tile coordinate. Moving outside the map can leave it at an invalid position; elevation comes from the tile it stands on.',
   z: 'Places this unit on the selected map’s Y tile coordinate. This is a position on the map, not its elevation; the tile supplies standing height.',
   facing: 'Chooses the direction the unit faces when placed. Facing can affect combat positioning; it does not move the unit to another tile.',
-  appears: 'Controls whether this row is placed at battle start or left for a story/reinforcement command. No means the story must add it; simply giving an absent unit coordinates does not make it appear.',
+  appears: 'Fixed units enter in order at battle start. The game draws from the random pool to fill remaining places and to reinforce the same team.',
   team: 'Changes which battle side the unit belongs to. Player control and guest behavior also depend on Guest, AI and the story; this does not permanently recruit the unit by itself.',
-  guest: 'Marks the unit as a guest participant. Guest units can act under AI control even on the allied side; a permanent story join is configured separately.',
+  guest: 'Enables the game’s guest withdrawal behavior. The battle role picker sets up an editable low-HP retreat for fleeing guests. For a guest who can fall in battle, choose Guest or Guest who joins if alive.',
   leader: 'Marks this unit as a battle leader. This is separate from the Defeat target flag and does not make it the player’s army leader.',
   target: 'Marks this unit as a defeat target for the battle. The encounter’s victory/story rules still determine what happens when a target is defeated.',
   zombie: 'Selects the unit’s undead state for this battle record. Undead defeat/revival behavior is different from ordinary incapacitation; the character template also has undead-related settings.',
   alignment: 'Sets this unit’s Lawful, Neutral or Chaotic alignment. This is separate from its current team and elemental affinity.',
   loyalty: 'Changes the unit’s starting loyalty setting. This can matter to recruitment and army loyalty; it does not guarantee a persuasion attempt succeeds.',
   clan: 'Selects the unit’s clan/national background. This is separate from the allied/enemy team and the template’s race.',
-  element: 'Sets the unit’s elemental affinity for this battle. This is separate from the elements of its weapon or individual spell effects.',
+  element: 'From template (9) uses the character sheet’s own element.',
   ai: 'Chooses the AI behavior profile used to evaluate actions such as damage, healing, buffs and positioning. It does not by itself make an enemy player-controlled; team, guest and story rules still apply.',
   scream: 'Chooses the hurt/scream voice used by this unit. Zero uses the character template’s voice setting. Recorded cutscene dialogue is separate.',
   noPersuade: 'Blocks ordinary persuasion/recruitment of this battle unit. Removing it does not bypass all template, race or story recruitment rules.',
@@ -243,26 +254,35 @@ const BATTLE = {
   item_id: 'Assigns a carried battle item to this unit. This is separate from the explicit rewards listed under Drops on defeat.',
   drop_id: 'Chooses an explicit reward this unit can drop on defeat. Quantity and chance are set separately; this is not a carried item or equipment slot.',
   drop_qty: 'Sets the quantity for this explicit defeat-drop entry when it is awarded. The item ID and chance are separate controls.',
-  drop_chance: 'Sets the chance for this explicit defeat-drop entry. Other reward and story rules can also apply; this does not set every equipment item’s drop chance.',
+  drop_chance: 'The game rolls 0–254. Zero never drops, 128 is about 50%, and 255 always drops.',
   skill_id: 'Assigns a skill in this battle unit’s skill preset. This does not add player equipped-skill slots; automatic skill selection, class permissions and the game’s active-skill rules can still affect the loaded unit.',
   skill_rank: 'Sets the rank paired with this preset skill where that skill uses ranks. Reborn’s weapon proficiencies use ranks; this is not character level or an MP cost.',
   spell_id: 'Assigns a spell/ability to this unit’s battle spell preset. Availability and use still depend on the game’s class, resource and targeting rules.',
   finisher_id: 'Assigns an explicit finisher to this unit’s battle preset. This is separate from class-aware automatic generation. For Ozma’s class-linked Demon Rose use effect #496; #460 is a different duplicate record.',
   card_id: 'Chooses a buff-card entry preloaded for this unit in the battle record. This does not place a collectible card on a map tile.',
-};
-const BATTLE_PENDING = {
-  event: 'Unconfirmed details: this number connects the unit to battle/story event logic. The exact references depend on the encounter; changing it can disconnect scripted actions.',
-  levelBase: 'Partially understood: sets the battle record’s base level. Later encounters often use zero for scaling. The exact combination with Level modifier and encounter scaling is not confirmed.',
-  levelMod: 'Partially understood: sets the battle record’s level modifier. Its exact interaction with base level and encounter scaling is not confirmed; this is not a direct edit of a saved character’s level.',
-  appearValue: 'Unconfirmed details: parameter used with On the field mode 2. Stock values vary, and the exact spawn/reinforcement meaning has not been established.',
-  subtarget: 'Unconfirmed details: this is a secondary battle-target flag. Which victory or story rules use it depends on the encounter; it is not established as a general recruitment switch.',
-  union: 'Partially understood: selects an allegiance/union classification that can affect default appearance. Its full interaction with team and story logic is not established; use Team for the battle side.',
-  arms_drop: 'Unconfirmed details: drop parameter attached to this equipped item, separate from explicit Drops on defeat. Its probability and interaction with the equipment definition need verification.',
-  item_drop: 'Unconfirmed details: drop parameter attached to this carried item, separate from explicit Drops on defeat. Its full probability/reward behavior needs verification.',
+  arms_drop: 'Chance out of 255 for the equipped item to drop on defeat. An automatically filled empty slot uses the equipment definition’s drop chance.',
+  item_drop: 'The defeat-drop roll skips this carried-item flag. Its purpose is partially understood.',
+  storyDrop_id: 'Item or equipment in a separate loot list likely used when a scripted event removes the unit.',
+  storyDrop_qty: 'Number of copies awarded from this story-removal loot entry.',
+  storyDrop_chance: 'Chance out of 255 for this story-removal loot entry. Zero never drops and 255 always drops.',
+  event: 'Battle scripts and cutscenes can find the unit by this ID. Zero means no script ID.',
+  levelBase: 'Zero uses the battle stage’s level. The level bonus is added afterward.',
+  levelMod: 'Signed bonus added to the starting level. Negative values lower it.',
+  appearValue: 'Relative weight when the game draws units from this team’s random pool. Larger values make this unit more likely to appear.',
+  subtarget: 'Draws a colored tile marker under the unit. The conditions that show it are partially understood.',
+  union: 'Selects the unit’s faction, which can supply its default palette. Team controls which side it fights for.',
+  missingHp: 'Percentage of HP missing on entry. Zero starts at full HP and 100 starts defeated.',
+  useArmyUnit: 'If this character belongs to your army, the battle uses that unit with its level and equipment. Otherwise it uses this battle record.',
+  summoned: 'Reserves the unit for Summon Darkness. It is excluded from opening deployment and ordinary reinforcements.',
+  plainIdle: 'Likely selects the plain idle animation for the opening scene.',
+  aiScript: 'Row of battle data table 31. A script can change behavior when its conditions are met. Zero means no script.',
+  storyHidden: 'Likely hides the unit and prevents selection during part of the battle. The stock example is Canopus in battle 006.',
+  ignoredForMovement: 'Likely excludes this unit from the AI’s map of friends and enemies when it plans movement.',
+  endBattleLoot: 'Likely allows a downed unit to drop loot when battle ends. Set on Aym and Allocer.',
 };
 export function battleFieldHelp(f) {
   const key = f.key.replace(/\d+_/, '_');
-  return BATTLE[key] || BATTLE_PENDING[key] || 'This battle setting still needs a verified gameplay description.';
+  return BATTLE[key] || 'This battle setting still needs a verified gameplay description.';
 }
 
 // Pickers refresh their own title when a value is selected. Keep help alongside

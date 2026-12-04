@@ -147,13 +147,20 @@ def edits(value):
         if row:
             clean['locations'][key] = row
     for key, settings in events.items():
-        if not isinstance(settings, dict) or settings.keys() - {'position', 'title', 'art', 'arena', 'players', 'markerSource', 'unlock', 'oneTime'}:
+        if not isinstance(settings, dict) or settings.keys() - {'position', 'title', 'art', 'arena', 'players', 'markerSource', 'unlock', 'oneTime', 'startingArea'}:
             raise ValueError('Invalid world map battle.')
         arena, players = settings.get('arena'), settings.get('players')
         if type(arena) is not int or arena not in ARENAS or type(players) is not int or not 1 <= players <= 12:
             raise ValueError('Choose a battlefield and 1–12 deployment slots.')
         clean['events'][key] = dict(title=title(settings.get('title')), art=art(settings.get('art')),
                                     position=position(settings.get('position')), arena=arena, players=players)
+        if 'startingArea' in settings:
+            area = settings['startingArea']
+            if (not isinstance(area, dict) or set(area) != {'facing', 'x', 'y'}
+                    or any(type(v) is not int for v in area.values()) or not 0 <= area['facing'] <= 3
+                    or not all(0 <= area[k] < 255 for k in ('x', 'y'))):
+                raise ValueError('Choose a starting direction and a whole-number corner on the battlefield.')
+            clean['events'][key]['startingArea'] = dict(area)
         one_time = settings.get('oneTime', False)
         if type(one_time) is not bool:
             raise ValueError('Choose whether the battle can be won once.')
@@ -210,6 +217,8 @@ def custom(value, editor):
             'players': item['players'], 'source': donor, 'art': item['art'],
             'markerSource': item.get('markerSource', recipe['markerSource']),
         }
+        if 'startingArea' in item:
+            result['world-' + slot]['startingArea'] = item['startingArea']
         if item.get('oneTime'):
             result['world-' + slot].update(
                 completionFlag=encounters.FIRST_COMPLETION_FLAG + len(encounters.FIGHTS) + scene_slot,
@@ -338,7 +347,7 @@ def view(read, value, editor, edited_routes=None):
             'unlockLocations': [location['id'] for location in locations if stock_flags[location['id']]],
             'unlockMilestones': [{'id': key, 'flag': flag, 'label': label, 'report': key in WARREN_REPORT_TOPICS}
                                  for key, (flag, label) in MILESTONES.items()],
-            'arenas': [{'id': ident, 'name': data[0]} for ident, data in ARENAS.items()],
+            'arenas': [{'id': ident, 'name': data[0], 'stage': ARENA_STAGES[ident]} for ident, data in ARENAS.items()],
             'saved': saved, 'eventCapacity': WORLD_EVENT_CAPACITY,
             'baseEventCapacity': sum(slot.get('legacy', False) and not slot['builtIn'] for slot in slots),
             'eventExpansionEnabled': bool(value.get(EXPANSION)),

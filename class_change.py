@@ -171,7 +171,7 @@ def mark_drops(data,marks,recruitment=()):
                         continue
                     slots=[struct.unpack_from('<H',unit,at)[0] for at in range(0x76,0x86,4)]
                     if mark not in slots and 0 in slots:
-                        struct.pack_into('<HBB',unit,0x76+4*slots.index(0),mark,1,100)
+                        struct.pack_into('<HBB',unit,0x76+4*slots.index(0),mark,1,255)
                         edits[i]=bytes(unit)
                 return rebuild_pakd(pack,{0:units.replace(edits)}) if edits else raw
         edits={}

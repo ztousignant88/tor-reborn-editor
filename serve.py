@@ -27,8 +27,10 @@ from tools.menu_mods.compiler import loadout_controls
 import class_change
 import class_list_art
 import dorgalua_xl
+import generic_class_bodies
 import integrated_content
 import battle_encounters
+import guest_retreats
 import map_backdrops
 import world_map
 import weapon_mods
@@ -240,11 +242,12 @@ class EditorConfig:
                 base = self.applied_base(rel, applied)
                 if base is not None and base.is_file():
                     sizes[rel] = base.stat().st_size
-            sizes.update({rel: entry["size"] for rel, entry in meta.get("files", {}).items()})
-            sizes.update({rel: len(data) for rel, data in (content or {}).items()})
+            project_sizes = {rel: entry["size"] for rel, entry in meta.get("files", {}).items()}
+            project_sizes.update({rel: len(data) for rel, data in (content or {}).items()})
+            sizes.update(project_sizes)
             options = menu_runtime.project_settings(meta)
             encounters = [entry for entry in battle_encounters.registrations(options, world_map.custom(options, meta.get('editor', {})))
-                          if entry['path'] in (content or {})]
+                          if entry['path'] in project_sizes]
             registrations = art_registry.registrations(meta.get("editor", {}).get("artEntries")) + encounters
             table = art_registry.reconcile(table, registrations, sizes, applied.get("artEntries", []))
         return table
@@ -313,7 +316,10 @@ class Handler(SimpleHTTPRequestHandler):
                     "dataRoot": str(self.config.data_root),
                     "readOnly": self.config.read_only,
                     "artImportVersion": 2,
+                    "spellVisualVersion": 1,
+                    "spellVisuals": project_editor.get("spellVisuals", {}),
                     "customCharacterVersion": 1,
+                    "classImportVersion": 1,
                     "customCharacters": self.config.custom_characters(),
                     "customIconVersion": 1,
                     "customIcons": self.config.custom_icons(),
@@ -845,17 +851,39 @@ class Handler(SimpleHTTPRequestHandler):
     def _write_file(self):
         rel = self._query().get("path", "")
         path = self.config.resolve(rel)
-        if path.suffix.lower() not in WRITABLE_SUFFIXES:
-            raise PermissionError("only .dat and .bin files can be written")
+        visual_bank = re.fullmatch(r"effect/global/(?:common/c_all|magic/m[0-9]{4})\.efz", self.config.rel(path))
+        if path.suffix.lower() not in WRITABLE_SUFFIXES and not visual_bank:
+            raise PermissionError("Choose a game table or an existing spell animation bank.")
         length = int(self.headers.get("Content-Length", "0"))
         data = self.rfile.read(length)
         if len(data) != length or length == 0:
             return self._error(HTTPStatus.BAD_REQUEST, "incomplete upload")
+        visual_names = {}
+        prefix = int(self.headers.get("X-TOR-Visual-Info-Bytes", 0))
+        if prefix:
+            if not visual_bank or not self.headers.get("X-TOR-File-Scope") or not 0 < prefix < min(len(data), 1048576):
+                raise ValueError("Invalid spell animation metadata")
+            visual_names = json.loads(data[:prefix])
+            data = data[prefix:]
+            if not isinstance(visual_names, dict):
+                raise ValueError("Invalid spell animation names")
+            for ident, record in visual_names.items():
+                if (not ident.isascii() or not ident.isdigit() or not 1 <= int(ident) <= 65535 or
+                    not isinstance(record, dict) or set(record) != {"name", "animation", "variant", "source"} or
+                    not isinstance(record["name"], str) or not 1 <= len(record["name"].strip()) <= 80 or
+                    type(record["animation"]) is not int or not 0 <= record["animation"] < 788 or
+                    type(record["variant"]) is not int or not 0 <= record["variant"] <= 255 or
+                    not isinstance(record["source"], str) or not re.fullmatch(r"[0-9]{1,3}/[0-9]{1,3}", record["source"])):
+                    raise ValueError("Invalid spell animation description")
         with self.config.write_lock:
             name = self.config.open_project()
             original = self.config.editable_path(path)
+            if visual_bank and (not name or original is None or not original.is_file() or
+                                len(data) < 9 or data[:4] != b"MLZ0" or
+                                not 16 <= int.from_bytes(data[4:8], "little") <= 64 * 1024 * 1024):
+                raise ValueError("Spell animations require an existing project bank and an MLZ0 effect file.")
             if self.headers.get("X-TOR-File-Scope"):
-                return self._write_tracked_file(name, path, data)
+                return self._write_tracked_file(name, path, data, visual_names)
             if name:
                 view = self.headers.get("X-TOR-Content-View")
                 content, defaults, read = self._integrated_view() if integrated_content.preview_path(rel) else ({}, {}, None)
@@ -936,7 +964,7 @@ class Handler(SimpleHTTPRequestHandler):
                     conflicts.append({"path": rel, "overwrite": token})
         self._json({"conflicts": conflicts})
 
-    def _write_tracked_file(self, name, path, data):
+    def _write_tracked_file(self, name, path, data, visual_names=None):
         """Compare and replace under the same lock, updating the current file index."""
         self._check_file_scope(name, self.headers["X-TOR-File-Scope"])
         rel = self.config.rel(path)
@@ -964,7 +992,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"ok": True, "project": name, **result,
                                "revision": revision.split(":", 1)[0] + ":" + result["view"], "scope": self._file_scope(name)})
         if name:
-            result = self._write_to_project(name, path, data)
+            meta = None
+            if visual_names:
+                meta = self.config.project(name)
+                meta.setdefault("editor", {}).setdefault("spellVisuals", {}).setdefault(rel, {}).update(visual_names)
+            result = self._write_to_project(name, path, data, meta)
         else:
             result = self._write_game_data(path, data, current, old_table, table)
         self._json({"ok": True, "project": name, "size": len(data),
@@ -1265,7 +1297,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._set_open(name, save_as=True)
         self._json({"ok": True, "project": name, "files": sorted(meta["files"])})
 
-    def _project_payload(self, name, meta, state, revert_others=False, progress=None, editor_view=False, touched=None, reader_only=False):
+    def _project_payload(self, name, meta, state, revert_others=False, progress=None, editor_view=False, touched=None, reader_only=False, guest_files=None):
         if progress is None:
             progress = lambda percent, message: None
         files = meta.get("files", {})
@@ -1280,12 +1312,16 @@ class Handler(SimpleHTTPRequestHandler):
         former_sets = set(applied.get("spellSetFiles", [])) | set(applied.get("permissionSetFiles", []))
         former_cap = set(applied.get("levelCapFiles", []))
         former_xl = set(applied.get("dorgaluaXLFiles", []))
+        former_bodies = set(applied.get("genericClassBodyFiles", []))
         former_loadout = set(applied.get("expandedLoadoutFiles", []))
+        former_addons = set(applied.get("playableGilbaldFiles", []))  # Earlier integrated test receipt.
         former_encounters = set(applied.get('encounterFiles', []))
         if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, applied):
             former_encounters.update(applied.get('files', {}))
         former = (set(applied.get("classChangeFiles", [])) | former_weapons | former_sets | former_cap
-                  | former_xl | former_loadout | set(applied.get("aiChoiceFiles", [])) | former_encounters)
+                  | former_xl | former_loadout | set(applied.get("aiChoiceFiles", [])) | former_encounters
+                  | former_addons | former_bodies)
+        former.update(applied.get("guestRetreatFiles", []))
         removed = set(applied.get("files", {})) - set(files) if editor_view or revert_others else set()
         def read(rel):
             game = self.config.resolve(rel)
@@ -1301,6 +1337,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("Installed level cap data changed outside the editor: " + rel)
             if rel in former_xl and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
                 raise ValueError("Installed XL Dorgalua data changed outside the editor: " + rel)
+            if rel in former_bodies and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
+                raise ValueError("Installed generic class fix data changed outside the editor: " + rel)
             if rel in former_encounters and (not game.is_file() or _sha1(game.read_bytes()) != applied['files'][rel]):
                 raise ValueError('Installed Hard Mode encounter data changed outside the editor: ' + rel)
             if rel in files:
@@ -1393,6 +1431,8 @@ class Handler(SimpleHTTPRequestHandler):
         set_files = {}
         if value["dorgaluaXLFix"]:
             generated[class_change.BATTLE] = dorgalua_xl.build(effective(class_change.BATTLE))
+        if value[generic_class_bodies.KEY]:
+            generated[class_change.BATTLE] = generic_class_bodies.build(effective(class_change.BATTLE))
         editor = meta.get('editor', {})
         custom = world_map.custom(value, editor)
         if any(value[key] for key in battle_encounters.FIGHTS) or world_map.active(meta):
@@ -1468,6 +1508,24 @@ class Handler(SimpleHTTPRequestHandler):
             runtime_payload = class_change.runtime(value, generated[class_change.BATTLE], effective(class_change.MENU), groups, overrides)
             if value["rougesReborn"]:
                 runtime_payload = weapon_mods.rebase_rogue_permissions(generated[class_change.BATTLE], runtime_payload, overrides)
+        if not editor_view:
+            def chapter_base(rel):
+                digest = files[rel].get("base")
+                base = project_merge.find_base(self.config, rel, digest) if digest else None
+                if base is None and digest:
+                    original = self.config.applied_base(rel, applied)
+                    if original is None or not original.is_file():
+                        raise ValueError("Cannot identify the original guest story steps in " + rel)
+                    base = original.read_bytes()
+                return base
+
+            guests = guest_retreats.added_guests(files, effective, chapter_base)
+            retreats = guest_retreats.build(effective, guests)
+            generated.update(retreats)
+            if retreats and guest_files is not None:
+                guest_files.update(retreats)
+                guest_files.update(f"event/chapter/chapter_{battle_encounters.CHAPTERS[c-1]}.dat"
+                                   for chapters in guests.values() for c in chapters)
         return value, generated, class_files, weapon_files, set_files, ai_files, runtime_payload, read
 
     def _export_class_change(self):
@@ -1549,8 +1607,9 @@ class Handler(SimpleHTTPRequestHandler):
             project_files = meta.get("files", {})
             state = self.config.state()
             before = state.get("applied") or {}
+            guest_files = set()
             value, generated, class_files, weapon_files, set_files, ai_files, class_payload, read = self._project_payload(
-                name, meta, state, bool(body.get("revertOthers")), progress)
+                name, meta, state, bool(body.get("revertOthers")), progress, guest_files=guest_files)
             progress(53, "Comparing project and game files")
             files = dict(project_files)
             for rel, data in generated.items():
@@ -1575,11 +1634,17 @@ class Handler(SimpleHTTPRequestHandler):
             cap_restore = set(others) & set(before.get("levelCapFiles", []))
             ai_restore = set(others) & set(before.get("aiChoiceFiles", []))
             xl_restore = set(others) & set(before.get("dorgaluaXLFiles", []))
+            bodies_restore = set(others) & set(before.get("genericClassBodyFiles", []))
             encounter_restore = set(others) & set(before.get('encounterFiles', []))
             loadout_restore = set(others) & set(before.get("expandedLoadoutFiles", []))
+            addon_restore = set(others) & set(before.get("playableGilbaldFiles", []))
             if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, before):
                 encounter_restore.update(others)
-            forced_restore = class_restore | weapon_restore | spell_restore | cap_restore | ai_restore | xl_restore | encounter_restore | loadout_restore
+            forced_restore = class_restore | weapon_restore | spell_restore | cap_restore | ai_restore | xl_restore | bodies_restore | encounter_restore | loadout_restore | addon_restore
+            guest_restore = set(others) & set(before.get("guestRetreatFiles", []))
+            if before.get("name") == name:
+                guest_restore.update(set(others) & set(before.get("guestRetreatChapters", [])))
+            forced_restore.update(guest_restore)
             if before.get("classChangeFiles") and not value["specialClassChange"]:
                 class_change.assert_can_remove()
             weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), value)
@@ -1605,11 +1670,11 @@ class Handler(SimpleHTTPRequestHandler):
             runtime = menu_runtime.prepare(self.config, value, name, class_payload, custom_action_icons,
                                            read=lambda rel: generated[rel] if rel in generated else read(rel))
             if body.get("dryRun"):
-                return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "encounterRestore": sorted(encounter_restore), "expandedLoadoutRestore": sorted(loadout_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"]}
+                return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"]}
             progress(74, "Checking files to write and restore")
             if not body.get("revertOthers") and "battle/battle_data_release.dat" in files and any(
                 entry["path"].startswith("object/") and entry["path"] not in files
-                for entry in before.get("artEntries", [])
+                for entry in before.get("artEntries", []) if entry["path"] not in removed
             ):
                 raise ValueError("This project replaces character tables but omits installed project characters. Take the previous project's other files out, or build from that project first.")
             table_path = self.config.data_root / TABLE_NAME
@@ -1689,10 +1754,16 @@ class Handler(SimpleHTTPRequestHandler):
                     next_state["applied"]["classChangeFiles"] = sorted(class_files)
                 if weapon_files:
                     next_state["applied"]["weaponModFiles"] = sorted(weapon_files)
+                if guest_files:
+                    source_chapters = {rel for rel in guest_files if rel.startswith("event/chapter/")}
+                    next_state["applied"]["guestRetreatFiles"] = sorted(guest_files - source_chapters)
+                    next_state["applied"]["guestRetreatChapters"] = sorted(source_chapters)
                 if value["levelCap99"]:
                     next_state["applied"]["levelCapFiles"] = [class_change.BATTLE]
                 if value["dorgaluaXLFix"]:
                     next_state["applied"]["dorgaluaXLFiles"] = [class_change.BATTLE]
+                if value[generic_class_bodies.KEY]:
+                    next_state["applied"]["genericClassBodyFiles"] = [class_change.BATTLE]
                 if set_files:
                     next_state["applied"]["permissionSetFiles"] = sorted(set_files)
                 if ai_files:
@@ -1840,6 +1911,7 @@ def _stage_art_project(config, body, project_view=None):
         raise ValueError("Game folder changed; reload before importing")
     entries = body.get("files")
     new_icon = body.get("icon")
+    class_picture = body.get("classPicture")
     class_sprite = body.get('classListSprite')
     if class_sprite is not None:
         if not into_open or entries != [] or new_icon is not None:
@@ -1857,7 +1929,7 @@ def _stage_art_project(config, body, project_view=None):
             raise FileExistsError("Choose a new project name; existing projects are preserved")
         content, defaults, read = {}, {}, None
         if project_view:
-            content, defaults, read = project_view(strict=True) if new_icon is not None or class_sprite is not None else project_view()
+            content, defaults, read = project_view(strict=True) if class_picture is not None or new_icon is not None or class_sprite is not None else project_view()
         table = bytearray(config.virtual_table(content))
         class_icon = None
         if class_sprite is not None:
@@ -1918,6 +1990,9 @@ def _stage_art_project(config, body, project_view=None):
             if not data or total > 64 * 1024 * 1024:
                 raise ValueError("art import batch is too large")
             changes.append((rel, path, data))
+        if class_picture is not None:
+            from class_import_art import add_picture
+            changes = add_picture(config, class_picture, changes, added_characters, content, read)
         if registered_new - seen:
             raise ValueError("A new art registration is missing its rebuilt file")
         art_registry.reconcile(table, added_registrations, {rel: len(data) for rel, _, data in changes})
@@ -1943,7 +2018,7 @@ def _stage_art_project(config, body, project_view=None):
             for rel, path, data in changes:
                 copy = stage / "files" / rel
                 base_data = None
-                if rel in content and (icon is not None or class_icon is not None and rel == class_list_art.ARCHIVE):
+                if rel in content and (icon is not None or class_icon is not None and rel == class_list_art.ARCHIVE) or (class_picture is not None and rel in content and rel == 'menu/texture_x4/com_class.dat'):
                     base_data = read(rel)
                 elif rel in content:
                     base_data = read(rel)

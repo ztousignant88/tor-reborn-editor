@@ -32,6 +32,7 @@ const options=[
  ['aiDefaultHealingWeights','Default HP healing weights','Uses 25 for zero HP healing weights across all AI profiles. The game still checks how much healing the target needs.'],
  ["offhandDamageFix", "Two-handed weapon and empty offhand fix", "Uses the main-hand weapon for affected spells and special attacks when the game selects an empty offhand."],
  ["armorResistanceFix", "Armor physical resistance fix", "Uses the incoming attack’s crushing, slashing or piercing type to choose the defender’s physical resistance."],
+ ["genericClassBodies", "Generic units in special-character classes", "Stops the crash when a generic unit uses a class made for named characters, such as Death Knight, Dark Bishop or a Knight Commander. Each class borrows the sprite (and, if it has none, the portrait) of the story character it was made for: a generic Death Knight looks like Leonar. Named characters keep their own look, each class keeps its palette, and classes no story character uses stay unavailable to generics."],
  ["floatHoverFix", "Floating races keep their hover with Fly or Teleport", "Ghosts, faeries and gremlins (and Wraiths, Duinshees and Incubi) keep floating one step above the ground when equipment gives them Fly or Teleport. They still move with Fly or Teleport. Statuses that ground them, such as Leaden, still do."],
  ["gremlinFly", "Gremlins fly", "Gremlins and Incubi move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every gremlin, enemies included."],
  ["faerieFly", "Faeries fly", "Faeries and Duinshees move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every faerie, enemies included."],
@@ -43,7 +44,7 @@ const options=[
  ["dorgaluaXLFix", "XL Dorgalua fix", "Prevents recruited XL Dorgalua from crashing the game on load and gives him access to Umbra, Exhalatio and Deathproof. Axe counterattacks use his native punch animation."],
 ];
 const aiKeys=new Set(['aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights']);
-const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix']);
+const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix','genericClassBodies']);
 const miscKeys=new Set(['floatHoverFix','gremlinFly','faerieFly','ghostTeleport','lizardmanAgile','lamiaAgile','orcAgile','skeletonAgile']);
 const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':'menu')===scope);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -83,7 +84,7 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
+const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
 export class MenuMods{
  constructor(info,saved){
   this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
@@ -119,7 +120,7 @@ export class MenuMods{
  get dirty(){return JSON.stringify(this.value)!==this.original||this.groupsDirty||this.builtinGroupsDirty||this.setsDirty||this.spellSetsDirty||this.skillSetsDirty||this.equipmentPermissionsDirty||this.shopHiringDirty;}
  get contentChanged(){
   const saved=JSON.parse(this.original);
-  return this.value.aiPlusProfiles!==saved.aiPlusProfiles || ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','dorgaluaXLFix',...expandedBattleOptions.map(([key])=>key)]
+  return this.value.aiPlusProfiles!==saved.aiPlusProfiles || ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
    .some(key=>!!this.value[key]!==!!saved[key]);
  }
  get enabled(){return !!this.value.formationLimit||options.some(([k])=>this.value[k]);}

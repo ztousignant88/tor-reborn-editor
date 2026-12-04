@@ -2,6 +2,7 @@
 // Briefing text is separate from chapter INVK/TASK victory/defeat logic.
 import {parseXlce,view} from '../lib/pakd.js';
 import {battleData,replaceBattleTables} from './battledata.js';
+import {writeStageFields} from './stagefields.js';
 export const CONDITION_TABLES={stage:17,pool:67,pair:68,condition:69,reward:70};
 const sizes={17:230,67:22,68:2,69:8,70:12};
 const equal=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
@@ -15,8 +16,9 @@ export class ConditionsData{
   conditionText(id,texts){const r=this.tables[69].row(id),n=view(r).getUint16(6,true);let text=texts.get(`BATTLETASK_LC_BTL_TSK${String(n*10).padStart(4,'0')}_NAME`)||`Unmapped condition ${id}`;if(n===59)text=`Deal ${view(r).getUint16(2,true).toLocaleString()} or more damage with a single action.`;if(id>=62&&id<=69)text+=` (door ${view(r).getUint16(2,true)})`;return text;}
   rewardText(id,tables){const r=this.tables[70].row(id),v=view(r),one=(at,item,qty)=>r[at]===1?`${tables.itemName(v.getUint16(item,true))||`Item ${v.getUint16(item,true)}`} × ${v.getUint16(qty,true)}`:r[at]===2?`${v.getUint16(item,true).toLocaleString()} Goth`:'No reward';return one(1,2,4)+(r[0]&&r[6]?` (alternate: ${one(6,8,10)})`:'');}
   // Copy shared definitions on change. Never overwrite another battle's pool.
-  async apply(stage,briefing,edits){
+  async apply(stage,briefing,edits,stageChanges=new Map(),battleLimit){
     const oldStage=this.stage(stage),r=oldStage.slice(),v=view(r),replacements=new Map();
+    writeStageFields(r,stageChanges,battleLimit);
     r[4]=int(briefing.victory,0,255,'Objective');r[5]=int(briefing.target,0,255,'Objective target');
     [0x4e,0x50,0x52].forEach((at,i)=>{r[at]=int(briefing.defeat[i],0,255,'Defeat message');});
     const work=new Map();

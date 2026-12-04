@@ -1,3 +1,7 @@
+import { referenceCategories,referenceList,referenceDetail } from './reference-tables.js';
+import { mappedCategories, mappedList, mappedDetail } from './rule-tables.js';
+import { GameRulesEditor, GAME_RULE_CATEGORY } from './gamerules.js';
+import { LootSetEditor, LOOT_SET_CATEGORY } from './lootsets.js';
 import{AIEditor,AI_CATEGORY}from'./aieditor.js';
 import{WarrenReportEditor}from'./warrenreport.js';
 
@@ -16,7 +20,7 @@ import{createPicker}from'../ui/picker.js';
 import{touchBattleData}from'../game/battledata.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export class OthersEditor{
- constructor(ed){this.ed=ed;this.equipmentSets=new EquipmentSetsEditor(ed);this.hiring=new ShopHiringEditor(ed);this.permissions=new EquipmentPermissionsEditor(ed);this.restrictions=new SkillRestrictionsEditor(ed);this.warren=new WarrenReportEditor(ed);this.ai=new AIEditor(ed);this.formulas=new FormulaEditor(ed);this.buffCards=new BuffCardEditor(ed);this.statCards=new StatCardEditor(ed);}
+ constructor(ed){this.ed=ed;this.lootSets=new LootSetEditor(ed);this.equipmentSets=new EquipmentSetsEditor(ed);this.hiring=new ShopHiringEditor(ed);this.permissions=new EquipmentPermissionsEditor(ed);this.restrictions=new SkillRestrictionsEditor(ed);this.warren=new WarrenReportEditor(ed);this.ai=new AIEditor(ed);this.formulas=new FormulaEditor(ed);this.buffCards=new BuffCardEditor(ed);this.statCards=new StatCardEditor(ed);this.gameRules=new GameRulesEditor(ed);}
  first(){return 0;}
  model(){return new ConditionsData(this.ed.dat);}
  renderList(list,selected,filter,onSelect){
@@ -26,18 +30,21 @@ export class OthersEditor{
     const heading=document.createElement('p');heading.className='muted';heading.textContent='Other categories';list.append(heading);
     const categories = [
       ['Bonus award presets', 1, data.tables[70].count - 1],
+      ['Loot Sets', LOOT_SET_CATEGORY],
       ['Equipment sets', 1001, this.equipmentSets.count],
       ['Shop hiring', 2000, 10],
       ['Equipment permissions', 3001],
       ['Skill restrictions', 4001],
       ['Warren Report', 8000],
       ['AI editor', AI_CATEGORY],
+      ['Game Rules', GAME_RULE_CATEGORY],
       ['Formulas', FORMULA_CATEGORY],
       ['Buff Cards', BUFF_CARD_CATEGORY],
       ['Stat Cards', STAT_CARD_CATEGORY],
+      ...mappedCategories,
       ['World Map', this.ed.ctx.openWorldMap],
     ];
-    for (const [name, id, count] of categories) {
+    function categoryButton([name, id, count]) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'data-item others-category';
@@ -49,11 +56,19 @@ export class OthersEditor{
       } else {
         button.onclick = () => navigate(id);
       }
-      list.append(button);
+      return button;
     }
+    const referenceHeading = document.createElement('h3');
+    referenceHeading.className = 'rule-topic';
+    referenceHeading.textContent = 'Reference only';
+    list.append(...categories.map(categoryButton), referenceHeading, ...referenceCategories.map(categoryButton));
     return;
   }
   const back=document.createElement('button');back.className='others-back ghost';back.textContent='← Back to categories';back.onclick=()=>navigate(0);list.append(back);
+  if(referenceList(list,selected,filter,onSelect))return;
+  if(mappedList(this.ed,list,selected,filter,onSelect))return;
+  if(selected>=LOOT_SET_CATEGORY && selected<LOOT_SET_CATEGORY+256){this.lootSets.renderList(list,selected-LOOT_SET_CATEGORY,filter,id=>onSelect(LOOT_SET_CATEGORY+id));return;}
+  if(selected>=GAME_RULE_CATEGORY){this.gameRules.renderList(list,selected-GAME_RULE_CATEGORY,filter,id=>onSelect(GAME_RULE_CATEGORY+id));return;}
   if(selected>=STAT_CARD_CATEGORY){this.statCards.renderList(list,selected-STAT_CARD_CATEGORY,filter,id=>onSelect(STAT_CARD_CATEGORY+id));return;}
   if(selected>=BUFF_CARD_CATEGORY){this.buffCards.renderList(list,selected-BUFF_CARD_CATEGORY,filter,id=>onSelect(BUFF_CARD_CATEGORY+id));return;}
   if(selected>=FORMULA_CATEGORY){this.formulas.renderList(list,selected-FORMULA_CATEGORY,filter,id=>onSelect(FORMULA_CATEGORY+id));return;}
@@ -61,6 +76,10 @@ export class OthersEditor{
   for(let id=1;id<data.tables[70].count;id++){const name=data.rewardText(id,this.ed.ctx.tables());if(q&&!name.toLowerCase().includes(q)&&q!==`#${id}`&&q!==String(id))continue;const b=document.createElement('button');b.className=`data-item others-entry${id===selected?' active':''}`;b.innerHTML=`<span class="thumb"></span><span class="data-name">${esc(name)}</span><span class="picker-id">#${id}</span>`;b.dataset.index=String(id);b.onclick=()=>onSelect(id);list.append(b);const r=data.tables[70].row(id);if(r[1]===1){const item=view(r).getUint16(2,true);this.ed.picture(item>=1000?'commodity':'armament',item>=1000?item-1000:item,false).then(c=>{if(c&&b.isConnected)b.querySelector('.thumb').append(c);}).catch(()=>{});}}
  }
  renderDetail(detail,id,onChange){
+  if(referenceDetail(detail,id))return;
+  if(mappedDetail(this.ed,detail,id))return;
+  if(id>=LOOT_SET_CATEGORY && id<LOOT_SET_CATEGORY+256){this.lootSets.renderDetail(detail,id-LOOT_SET_CATEGORY);return;}
+  if(id>=GAME_RULE_CATEGORY){this.gameRules.renderDetail(detail,id-GAME_RULE_CATEGORY);return;}
   if(id>=STAT_CARD_CATEGORY){this.statCards.renderDetail(detail,id-STAT_CARD_CATEGORY);return;}
   if(id>=BUFF_CARD_CATEGORY){this.buffCards.renderDetail(detail,id-BUFF_CARD_CATEGORY);return;}
   if(id>=FORMULA_CATEGORY){this.formulas.renderDetail(detail,id-FORMULA_CATEGORY);return;}

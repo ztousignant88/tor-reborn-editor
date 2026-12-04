@@ -245,7 +245,7 @@
     },
     {
      "key": "use_type_range",
-     "label": "Use Type Range",
+     "label": "Use the Item Type's Range",
      "offset": 18,
      "size": 1,
      "type": "enum",
@@ -258,7 +258,9 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Yes = the range comes from the item type instead of the effect. Set on leaves, seeds and salves.",
+     "confidence": "confirmed"
     }
    ]
   },
@@ -282,7 +284,7 @@
     },
     {
      "key": "delay_to_target_s_turn",
-     "label": "Delay to Target's Turn",
+     "label": "Kept in Special Item List (Partially understood)",
      "offset": 54,
      "size": 1,
      "type": "enum",
@@ -295,7 +297,9 @@
        1,
        "Yes"
       ]
-     ]
+     ],
+     "notes": "Only Blessing Stone and Hallowing Stone set it. One kind of carried-item list keeps only items with this set; which list is still open.",
+     "confidence": "partial"
     },
     {
      "key": "charm_type",
@@ -444,17 +448,21 @@
    "fields": [
     {
      "key": "ai_cost",
-     "label": "AI Cost",
+     "label": "AI Use Cost (Likely)",
      "offset": 27,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Goes into the score the AI gives to using this item.",
+     "confidence": "likely"
     },
     {
      "key": "restrict_use_to_battle_id",
-     "label": "Restrict Use to Battle ID",
+     "label": "Drops Only After Clearing Battle ID (Likely)",
      "offset": 50,
      "size": 2,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Enemies only drop the item once that battle is in the record of completed battles. Used by the four necromancy story items.",
+     "confidence": "likely"
     },
     {
      "key": "ai_unusable",

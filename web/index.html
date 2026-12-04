@@ -188,11 +188,12 @@
           <label class="toggle only-2d"><input id="toggle-heights" type="checkbox"> Heights</label>
           <label class="toggle only-2d"><input id="toggle-ontop" type="checkbox" checked> Units on top</label>
           <label class="toggle only-3d" title="Draw units with their in-game sprites (off: plain tokens)"><input id="toggle-sprites" type="checkbox" checked> Sprites</label>
-          <label class="toggle" title="Outline friendly starting tiles recorded in this formation. This does not show the complete area allowed for free deployment."><input id="toggle-start-tiles" type="checkbox" checked> Friendly starts</label>
+          <label class="toggle" title="Outline the player deployment area in green and fixed friendly starts in cyan."><input id="toggle-start-tiles" type="checkbox" checked> Starting tiles</label>
           <label class="toggle only-3d" title="Animate units walking in place using their original sprite frames"><input id="toggle-unit-walking" type="checkbox" checked> Walking</label>
           <label class="toggle only-3d" title="Hide overhead unit markers and the coloured circles at their feet"><input id="toggle-unit-icons" type="checkbox"> Hide icons</label>
         </div>
         <p id="battle-mapping-note" class="mapping-note" hidden></p>
+        <div id="deployment-panel"></div>
         <div id="warnings" class="warnings"></div>
       </div>
       <div class="map-wrap">
@@ -207,11 +208,7 @@
         <div class="roster-head">
           <h2>Units</h2><span id="roster-count" class="count"></span>
           <div class="roster-actions">
-            <select id="add-side" title="Which side a character added with “Add a character” fights on" disabled>
-              <option value="guest">Your side, AI guest</option>
-              <option value="player">Your side, you control</option>
-              <option value="enemy">Enemy</option>
-            </select>
+            <select id="add-side" aria-label="Battle role" disabled></select>
             <select id="add-character" title="Add a story character, on the field, on the side chosen to the left (and in the cutscene that starts this battle)" disabled><option value="">+ Add special character…</option></select>
             <select id="add-generic" aria-label="Add generic" title="Quick-add a generic class and race, with a random sheet, random name, random element and class battle AI" disabled><option value="">+ Add generic…</option></select>
             <button id="add-unit" title="Add a copy of the selected unit on the nearest free tile" disabled>+ Duplicate unit</button>

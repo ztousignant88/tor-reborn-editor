@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,subprocess,datetime,uuid
 import ai_choices_data
+import art_registry
 import class_change
 import dorgalua_xl
 import weapon_mods
@@ -29,8 +30,8 @@ MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
-FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
-LATER_FIELDS+=(*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
+FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
+LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
 FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
@@ -46,6 +47,7 @@ LABELS['floatHoverFix']='Floating races keep their hover with Fly or Teleport'
 LABELS.update(gremlinFly='Gremlins fly',faerieFly='Faeries fly',ghostTeleport='Ghosts teleport')
 LABELS.update(lizardmanAgile='Lizardmen are Agile 3/4',lamiaAgile='Lamias are Agile 3/4',
               orcAgile='Orcs are Agile 3/4',skeletonAgile='Skeletons are Agile 3/4')
+LABELS['genericClassBodies']='Generic units in special-character classes'
 LABELS.update(modPreparation='Mod Preparation',specialClassChange='Special Characters Can Change Class',advancedBeastFamilies='Advanced beast families')
 LABELS.update(equipmentSetBonuses='Equipment Set Bonuses',equipmentSetFreeSkills='Slot-free equipment set skills')
 LABELS['genericSpecialRecruitment']='Recruit generic special units'
@@ -98,6 +100,7 @@ def settings(value=None):
   # Retired settings in older projects and installed runtime receipts.
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
+  value.pop('playableGilbald',None)
  if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','enemyLevelOffset','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
@@ -312,6 +315,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  validate_expanded_loadout(config,project,v)
  if v[battle_encounters.KEY] and not project:raise ValueError('Open a project to use the expanded battle limit')
  if v['dorgaluaXLFix'] and not project:raise ValueError('Open a project to use the XL Dorgalua fix')
+ if v['genericClassBodies'] and not project:raise ValueError('Open a project to use the generic class fix')
  if v['pspSpellRuntime'] and not project:raise ValueError('Open a project to use the PSP spell status fixes')
  if not project and any(v[k] for k in ENEMY_LOADOUT_FIELDS):raise ValueError('Open a project to use the enemy loadout options')
  if v['aiChoices'] and not project:raise ValueError('Open a project to add Buff / Debuff Auto Battle buttons')
@@ -343,7 +347,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  sections+=hiring_section
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
- active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION)) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
+ active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
  manifest=bundle();current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one
@@ -387,9 +391,10 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v['dorgaluaXLFix']:
   sprite = read(dorgalua_xl.SPRITE) if read else config.resolve(dorgalua_xl.SPRITE).read_bytes()
   desired[dorgalua_xl.SIDECAR] = dorgalua_xl.roster_sidecar(sprite)
- if hiring_section and read is not None and executable_hash==battle_encounters.STEAM_HASH:
-  # The Steam loader draws each Hire offer's own standing sprite from this file.
-  characters=[(c['actor'],'object/'+c['stem']+'.dat') for c in config.custom_characters()]
+ if hiring_section and read is not None:
+  # Both supported game builds draw Hire previews from the project's standing poses.
+  registrations=art_registry.characters(meta.get('editor',{}).get('customCharacters',meta.get('customCharacters')))
+  characters=[(c['actor'],'object/'+c['stem']+'.dat') for c in registrations]
   desired[hire_sprites.SIDECAR]=hire_sprites.build(read,characters)
  for name,data in desired.items():
   if data is not None and current[name] is not None and name not in recorded:
@@ -494,6 +499,7 @@ def save(config,body,atomic):
   if not name:raise ValueError('Open a project to use the expanded battle limit')
   if not battle_capacity_supported(config):raise ValueError('The expanded battle limit and its encounters require Steam 1.0.8.0')
  if value['dorgaluaXLFix'] and not name:raise ValueError('Open a project to use the XL Dorgalua fix')
+ if value['genericClassBodies'] and not name:raise ValueError('Open a project to use the generic class fix')
  if value['pspSpellRuntime'] and not name:raise ValueError('Open a project to use the PSP spell status fixes')
  if not name and any(value[k] for k in ENEMY_LOADOUT_FIELDS):raise ValueError('Open a project to use the enemy loadout options')
  if value['aiChoices']and not name:raise ValueError('Open a project to add Buff / Debuff Auto Battle buttons')
@@ -529,6 +535,8 @@ def save(config,body,atomic):
   config.save_project(name,meta);return {'saved':True,'project':name,'gameChanged':False,'expandedBattleLimit':value[battle_encounters.KEY]}
  if any(k in body for k in (modprep_groups.OVERRIDES,'communityClassGroups','communityEquipmentSets','communitySpellSets','communitySkillSets','communityEquipmentPermissions')):raise ValueError('Open a project to save class groups and sets')
  installed=settings((config.state().get('menuRuntime')or{}).get('settings'))
+ if (config.state().get('applied') or {}).get('playableGilbaldFiles') or any(installed[key] for key in shop_hiring.OPTIONS):
+  raise ValueError('Open a project and use Apply Project to change shop hiring.')
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
  if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed['pspSpellRuntime'] or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')

@@ -70,7 +70,13 @@ export const source = {
     } else if (options?.view) {
       headers['X-TOR-Content-View'] = options.view;
     }
-    const res = await fetch(`/api/file?${q({ path })}`, { method: 'POST', headers, body: bytes });
+    let body=bytes;
+    if(options?.visualNames){
+      const info=new TextEncoder().encode(JSON.stringify(options.visualNames));
+      headers['X-TOR-Visual-Info-Bytes']=String(info.length);
+      body=new Blob([info,bytes]);
+    }
+    const res = await fetch(`/api/file?${q({ path })}`, { method: 'POST', headers, body });
     if (options && res.status === 409) {
       const conflict = await res.json();
       if (conflict.overwrite) return conflict;

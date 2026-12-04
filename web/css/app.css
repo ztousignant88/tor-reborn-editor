@@ -458,9 +458,16 @@ td.num { font-variant-numeric: tabular-nums; color: #cfcac0; }
 .data-item .thumb canvas { max-width: 32px; max-height: 32px; width: auto !important; height: auto !important; }
 .data-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-detail { overflow-y: auto; min-height: 0; }
-.data-head { display: flex; gap: 18px; align-items: flex-end; padding: 16px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.data-head { display: flex; gap: 18px; align-items: flex-start; padding: 16px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
 .data-head h1 { font-size: 20px; }
 .data-head > .data-entry-info, .data-head > div:last-child { flex: 1; min-width: 0; }
+/* Pictures at the top left, name and description beside them, the rest underneath. */
+.data-head-wrap { display: flow-root; position: static; border-bottom: 0; padding-bottom: 4px; }
+.data-head-wrap .data-pics { float: left; margin: 0 18px 12px 0; }
+.data-head-wrap .data-names { min-width: min(100%, 260px); }
+.data-head-wrap .data-names ~ * { clear: left; }
+.data-bar { position: sticky; top: 0; z-index: 2; padding: 8px 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.data-bar .data-actions { margin: 0; flex-wrap: wrap; }
 .data-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 14px; margin: 10px 0 8px; max-width: 760px; }
 .data-names .field.wide { grid-column: 1 / -1; }
 .data-names textarea { width: 100%; resize: vertical; font: inherit; }
@@ -481,6 +488,11 @@ td.num { font-variant-numeric: tabular-nums; color: #cfcac0; }
 .mod-names { max-width: 900px; line-height: 1.6; color: var(--muted); }
 .data-pics { display: flex; gap: 10px; align-items: flex-end; min-height: 64px; padding: 6px; border-radius: 8px; background: radial-gradient(ellipse at 50% 70%, #2a3140, #161a20 75%); }
 .data-actions { display: flex; gap: 8px; margin-top: 8px; }
+[data-visual-author]:not(:empty) { margin: 12px 4px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+[data-visual-author] .data-actions { flex-wrap: wrap; align-items: center; }
+[data-visual-author] select { max-width: min(32em, 100%); }
+[data-visual-author] h3 { margin: 12px 0 4px; }
+[data-visual-author] p { margin: 8px 0; }
 .data-linked-skills { padding: 4px 4px 0; }
 .data-groups { padding: 4px 4px 30px; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; }
@@ -630,7 +642,6 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 
 /* Original effect preview in the spare right side of the ability header. */
 .data-head-effect { align-items: flex-start; container-type:inline-size; }
-.data-head-effect .data-entry-info { align-self:center; }
 .effect-viewer { flex:0 0 390px; min-width:0; max-width:100%; border:1px solid var(--line-2); border-radius:8px; padding:10px; background:var(--panel); font-size:12px; }
 .effect-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:7px; }
 .effect-badge { font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:#b8cedb; background:#2d3c48; padding:2px 6px; border-radius:4px; }
@@ -705,6 +716,9 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .battle-conditions-dialog select{max-width:100%}.battle-conditions-dialog h3{margin-top:22px}
 .conditions-note{padding:10px 12px;border-left:3px solid #d5ae5a;background:#9b78221a;font-size:13px;line-height:1.5}
 .conditions-defeats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.stage-point-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid #ffffff19}
+.stage-point-row>span{min-width:4em}.stage-point-row>label{flex:1 1 5em}
+.stage-point-row input{width:100%;box-sizing:border-box}
 .condition-bonus-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:12px;align-items:end;border-bottom:1px solid #ffffff19;padding:4px 0 12px}.condition-bonus-row>button{margin-bottom:10px}
 .battle-conditions-dialog .picker{max-width:100%;width:100%;text-align:left}.battle-conditions-dialog .picker-name{white-space:normal}
 @media(max-width:650px){.conditions-defeats,.condition-bonus-row{grid-template-columns:1fr}}
@@ -720,6 +734,8 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 
 /* Others categories have no thumbnail: reserve the name column for the name. */
 .others-category{grid-template-columns:minmax(0,1fr) auto;min-width:0}
+.data-item.rule-entry{grid-template-columns:minmax(0,1fr) auto;min-width:0}
+.rule-topic{font-size:1em;margin:12px 8px 2px}
 .others-category .data-name,.others-entry .data-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.4}
 .data-item.formula-entry { grid-template-columns: minmax(0, 1fr) auto; min-width: 0; }
 .data-item.formula-entry .data-name { min-width: 0; overflow-wrap: break-word; }
@@ -889,3 +905,15 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 @keyframes startup-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .startup-spin { animation-duration: 3s; } }
 .face-panel{border-top:1px solid #465269;margin-top:14px;padding-top:10px}.face-panel h3{margin:0 0 4px}.face-panel-row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.face-panel canvas{image-rendering:pixelated;background:repeating-conic-gradient(#2b3443 0% 25%,#222a37 0% 50%) 0/16px 16px}.face-panel [data-face-pose]{cursor:move;max-width:100%;touch-action:none}.face-made{display:flex;gap:6px;flex-wrap:wrap}.face-panel label{max-width:320px}
+
+/* Buried treasure editor and loot set previews */
+.picker-pop.has-option-preview { grid-template-rows: auto minmax(0,1fr) auto; }
+.picker-option-preview { white-space: pre-line; overflow-wrap: anywhere; overflow-y: auto; max-height: 17vh; border-top: 1px solid var(--line-2); padding: 8px 12px; line-height: 1.5; }
+.loot-tier { margin: 16px 0; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--radius); min-width: 0; }
+.loot-tier legend { padding: 0 5px; }
+.loot-rewards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,185px),1fr)); gap: 12px; }
+.loot-rewards .field { display: grid; gap: 4px; min-width: 0; }
+.loot-rewards .picker { width: 100%; }
+/* End buried treasure */
+
+.others-entry > .data-name:only-child { grid-column: 1 / -1; }

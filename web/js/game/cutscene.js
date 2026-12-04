@@ -563,7 +563,11 @@ export const COMMANDS = {
   showNow: (actor) => [{ native: 163, args: [actor, 255, 0] }, { native: 159, args: [actor, 255, 0] }],
 };
 
-export const TALK_BOXES = { 27: 'left lower', 28: 'left upper', 29: 'right lower', 30: 'right upper', 31: 'right middle', 32: 'left middle' };
+export const TALK_BOXES = {
+  27: 'Lower box · close after speech', 28: 'Upper box · close after speech',
+  29: 'Lower box · leave open', 30: 'Upper box · leave open',
+  31: 'Lower box · continue immediately', 32: 'Upper box · continue immediately',
+};
 
 // ---- characters added to a scene stay in its later parts ---------------------
 // An added character starts every part hidden (addCharacter puts hideNow at the
@@ -706,7 +710,7 @@ export function setStepField(part,step,field,value){
 // 140-143 meanings were inferred from argument patterns (tile coordinates).
 // 102 (actor, x, y, duration parameter) and 96 (Canopus flying) are how the
 // Golyat pre-battle scene brings Lans's team to their battle start tiles.
-const TALK = { 27: 'left lower', 28: 'left upper', 29: 'right lower', 30: 'right upper', 31: 'right middle', 32: 'left middle' };
+const TALK = TALK_BOXES;
 const NARRATION = new Set([33, 34, 35, 36, 37, 38]);
 const BIND = new Set([124, 125, 126, 127, 129]); // a helper takes control of an actor
 const WAIT_MOVE = 105; // (actor): wait until the actor stops walking

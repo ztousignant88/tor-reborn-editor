@@ -1,6 +1,8 @@
+import {toggleVictoryLine} from '../game/victorylines.js';
 import {afterScope,endingEvents,addEndingEvent,removeEndingEvent,noticeRecords,updateEndingRecruitment} from '../game/afterevents.js';
 import {needsRecruitmentRepair,recruitmentCopy,recruitmentRow,recruitmentTarget,recruitNameId} from '../game/recruitment.js';
 import {loadChapter,unitCopy,setUnitCopy} from '../game/cutscene.js';
+import {hasJoinLine} from '../game/recruitlines.js';
 import {noteCopy} from '../game/unitcopies.js';
 import {createPicker} from '../ui/picker.js';
 import {itemOptionArt} from '../ui/iconart.js';
@@ -29,7 +31,7 @@ export class AfterEventsPanel{
       const levelLimit=tables?.levelLimit??50;
       if(token!==this.token||o.scene!==scene)return;
       const groups=new Map();
-      for(const e of events){const key=e.kind==='join'?`join:${e.type}:${e.file}:${e.character}`:`${e.kind}:${e.record[e.field]}:${e.field}:${e.kind==='item'?e.item:e.indices[0]}`;(groups.get(key)??groups.set(key,[]).get(key)).push(e);}
+      for(const e of events){const key=e.kind==='join'?`join:${e.type}:${e.file}:${e.character}:${e.survivor??0}`:`${e.kind}:${e.record[e.field]}:${e.field}:${e.kind==='item'?e.item:e.indices[0]}`;(groups.get(key)??groups.set(key,[]).get(key)).push(e);}
       const eventGroups=[...groups.values()];
       const targets=new Map(eventGroups.map(([event])=>[event,event.kind==='join'
         ?recruitmentTarget(unitCopy(scene,event.file),event.type,event.character):null]));
@@ -38,7 +40,7 @@ export class AfterEventsPanel{
         if(row){const name=recruitNameId(row);return names(tables?.unitName(name),o.characterName(name))||tables?.className(row[6])||`Unit row ${event.character}`;}
         return (event.type!==3&&o.characterName(event.character))||`Unit ${event.character}`;
       };
-      const summary=e=>e.kind==='join'?`${whoName(e)} — ${e.type===4?'leaves (guest removed from the party)':e.type===1||e.type===13?'joins as a guest':'joins the army'}`:e.kind==='gold'?`${e.amount.toLocaleString()} Goth`:`${tables?.itemName(e.item)||`Item ${e.item}`} × ${e.quantity}`;
+      const summary=e=>e.kind==='join'?`${whoName(e)} — ${e.type===4?'leaves (guest removed from the party)':e.type===1||e.type===13?'joins as a guest':e.survivor?'joins the army if still alive at victory':'joins the army'}`:e.kind==='gold'?`${e.amount.toLocaleString()} Goth`:`${tables?.itemName(e.item)||`Item ${e.item}`} × ${e.quantity}`;
       const repairHint=e=>{
         const target=targets.get(e);
         if(!target)return '';
@@ -54,7 +56,8 @@ export class AfterEventsPanel{
         <div data-fields="join"><label>Find character <input type="search" data-search-character placeholder="Name or class"></label><label>Character <select data-character aria-label="Joining character">${roster.map(d=>`<option value="${esc(d.key)}">${esc(d.label)}</option>`).join('')}</select></label>
         <label>How <select data-how aria-label="Recruitment type"><option value="army">Joins the army</option><option value="guest">Joins as a guest</option></select></label>
         <label>Level <input data-level aria-label="Joining level" type="number" min="1" max="${levelLimit}" value="1"></label>
-        <p class="muted">The recruit joins your side at level 1 by default, with the selected class and equipment. To make someone appear during the scene, use the Cast tab.</p></div>
+        <p class="muted">The recruit joins your side at level 1 by default, with the selected class and equipment. To make someone appear during the scene, use the Cast tab.</p>
+        <p class="muted" data-guest-retreat hidden>Place this join before the guest’s first battle. When you apply the project, a named guest with a story-party slot keeps their existing retreat. A new retreat triggers at 10% HP and uses “I cannot die here!”</p></div>
         <div data-fields="leave" hidden><label>Guest <select data-leaver aria-label="Leaving guest">${[...new Map(roster.filter(d=>/^\d+$/.test(d.key)).map(d=>[d.key,d])).values()].map(d=>`<option value="${esc(d.key)}">${esc(d.label)}</option>`).join('')}</select></label>
         <p class="muted">Takes this guest out of the party, the way the game's own guests leave (Lanselot's company after Almorica). It does nothing if they are not a guest at that point.</p></div>
         <div data-fields="gold" hidden><label>Goth <input data-gold aria-label="Goth reward" type="number" min="1" max="2147483647" step="1" value="1000"></label></div>
@@ -64,6 +67,7 @@ export class AfterEventsPanel{
         <p class="muted">${noticeRecords(scope).some(r=>scene.parts.some(p=>p.entryId===r.scene))?'The box is added as the last step of the closing scene part; you can move, edit or delete it there like any step.':'This ending has no scene part to show the box in, so the reward will be silent.'}</p></div>
         <button data-add-event ${scope.ends.length?'':'disabled'}>Add after event</button><p class="muted">Use Save to write these changes with your cutscene edits.</p></div>`;
       const $=q=>host.querySelector(q);
+      $('[data-how]').addEventListener('change',()=>{$('[data-guest-retreat]').hidden=$('[data-how]').value!=='guest';});
       const nativeItem=$('[data-item]');nativeItem.classList.add('character-native-select');
       const rewardPicker=createPicker({options:itemOptions,value:Number(nativeItem.value),allowRaw:false,onChange:id=>{nativeItem.value=String(id);}});
       rewardPicker.setAttribute('aria-label','Reward item');nativeItem.after(rewardPicker);
@@ -96,9 +100,15 @@ export class AfterEventsPanel{
       };
       for(const b of host.querySelectorAll('[data-remove-event]'))b.onclick=()=>{
         if(!o.guardEdit())return;try{
+          const group=eventGroups[Number(b.dataset.removeEvent)];
+          if(group[0]?.kind==='join')toggleVictoryLine(scene,group.map(e=>e.record.scene),false);
           // stock steps first (found by position), then steps added in this session (their removal shifts positions)
           for(const e of [...eventGroups[Number(b.dataset.removeEvent)]].sort((x,y)=>chapter.addedScenes.has(x.record.scene)-chapter.addedScenes.has(y.record.scene))){
             const task=e.kind==='join'?0:e.record[e.field];
+            if(e.kind==='join'&&hasJoinLine(scene,e.record.scene)){
+              const current=chapter.allRecords().find(r=>r.scene===e.record.scene&&r.stage===e.record.stage);
+              if(current)chapter.records[current.i][0x1e]&=~128;
+            }
             removeEndingEvent(chapter,e);
             // the notice boxes added with this reward in this session go with it
             for(const n of this.notices.filter(n=>task&&n.task===task&&n.chapter===chapter)){o.removeRewardNotice(n.part,n.msg);this.notices.splice(this.notices.indexOf(n),1);}

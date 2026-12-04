@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**November 30, 2026**
+**November 25, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -19,6 +19,16 @@ The editor runs locally and needs your own Windows game installation. Runtime mo
 **Upgrading an existing editor:** Close the old editor and keep a copy of its entire folder. Extract the new editor and carry over `projects`, `backups`, and `maps` for the same game installation. Preserve the hidden state files in `projects` so the editor can recognize the files and loader it previously installed.
 
 ## Save, apply, and restore
+
+### Custom spell animations
+
+Open a project and choose **Stats & Values → Spells & abilities**. Select a spell, then **Customize visual**. The source list includes project animations, existing abilities and stock sequences with no known ability binding. Select a source to preview it. The editor shows which abilities in your project use it.
+
+To make a new animation, give it a name. On a track with visual cues you can select a different component, change its tick, add another cue or remove one. **Compare with original** switches back to the selected spell’s current animation. **Create from same and assign** adds an independent sequence to the donor’s bank and equips the selected spell with it. **Assign source animation** reuses an existing visual. Choose **All versions, including XL** when you want to replace a distinct alternate or XL caster visual too.
+
+Use **Save** to keep the animation and its name in the project. It then appears under **Project animations** for other abilities. Use **Files → Apply project to the game** to test it in battle. The preview approximates some screen effects and lighting. Damage, targeting, status and MP cost belong to the ability record and can be edited separately.
+
+### Project files
 
 1. Choose **Files → New project…** or **Load project…** before editing. Save your changes into that project. With no project open, saving writes directly to the selected game folder.
 2. Close the game. Choose **Files → Apply project to the game…**, review the destination and proposed changes, then confirm. Wait until Apply finishes before launching the game. Runtime features take effect on the next launch.
@@ -44,11 +54,13 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Cutscenes** | Cast, dialogue, movement, commands, linked battle scenes, and after-events |
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
 | **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, shops, spell and skill sets, crafting, and auto loadouts |
-| **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, buff and stat cards, the Warren Report, and other tables |
-| **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, Miscellaneous race movement options, and Hard Mode and Cheat options |
+| **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, the Warren Report, and other tables |
+| **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 
 **Formulas:** Open **Stats & Values → Others → Formulas** to edit HP Damage, Accuracy, HP Healing, and MP Damage weights. Each profile lists its stock values and the equipment and effect records that currently reference it. Select a record from **Used by** to open it. Save and apply the project to use your changes in game.
+
+**Create a class.** Open **Files → Art importer/exporter → Create new class**. Choose the class whose rules you want to copy, enter the in-game name and description, then choose its artwork. You can keep the base class art, reuse a saved project character, or import body sheets and a portrait. The preview shows the new class number and whether it can share the base class mark. Save the preview to your project, then use **Files → Apply project** to test it. You can edit the class later in **Stats & Values → Classes**.
 
 **Import character helpers:** In **Files → Art importer/exporter**, choose **Import character** or **Create an independent character**. Beneath the body sheets, enable **Use my own aura and mask sheets** to supply PNGs at the displayed native sizes. Supplied sheets use their full RGBA channels and appear in the rebuild preview. Export with helper artwork enabled to obtain matching templates.
 
@@ -62,13 +74,11 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 
 ## Shop Hiring
 
-Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** for stock hiring. The Random pool table shows sprites for preset and custom choices. **Human classes** adds 15 generic jobs for both male and female recruits. You can reroll after a battle, when reopening Hire, or at both points. Custom Hire Songstresses start with Ardent Conga and Weakening Joropo equipped. On Steam 1.0.8, the Hire status picture shows each offer's own standing sprite and palette, so special characters, a hawkman Vartan or a Templar look like themselves instead of a class picture, and wide pictures are no longer squashed.
+Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** to turn off custom hiring. The random pool can include custom choices, recruitable large monsters, or both. You can reroll after a battle, when reopening Hire, or at both points.
 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
 
 ## Expand Skill & Spell Slots
-
-On Steam **1.0.8.0**, **Integrated Mods → Miscellaneous** has race movement options: floating races (ghosts, faeries, gremlins and their upgraded forms) keep their hover when they fly or teleport, gremlins and faeries can fly and ghosts teleport by default, and lizardmen, lamias, orcs and skeletons can move with Agile 3/4. Movement items still follow the game's Teleport > Fly > Float order.
 
 On Steam **1.0.8.0**, open a project and enable **Integrated Mods → Expand Skill & Spell Slots**. It adds a second row of four slots to Spells and Skills in Unit Details. The Battles editor exposes the extra slots for roster assignments. The Save Editor uses the expanded slots after you apply the project.
 

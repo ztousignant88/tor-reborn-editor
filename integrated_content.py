@@ -160,6 +160,52 @@ def replay(path, base, generated, edits, owned_text=()):
     return rebuilt(archive, view, {i: data for i, data in changes.items() if data != view.entry(i)})
 
 
+def split_chapter_progression(original, default, edited):
+    """Return authored story steps, leaving encounter-generated steps to the generator."""
+    def rows(data):
+        count = int.from_bytes(data[6:8], 'little')
+        end = 8 + count * 44
+        if end > len(data) or any(data[end:]) or data[:6] != original[:6]:
+            raise ValueError('Unsupported chapter progression layout')
+        return [bytes(data[i:i+44]) for i in range(8, end, 44)]
+
+    source, generated, new = map(rows, (original, default, edited))
+    if generated[:len(source)] != source:
+        raise ValueError('The generated chapter changed an existing story step. Reload before saving.')
+    extra = generated[len(source):]
+    owned = {(r[:2], r[4:6]) for r in extra}
+    if [r for r in new if (r[:2], r[4:6]) in owned] != extra:
+        raise ValueError('Edit the generated encounter through World Map Events. Its story steps changed.')
+    authored = [r for r in new if (r[:2], r[4:6]) not in owned]
+    if authored == source:
+        return original
+    return battle_encounters.aligned(original[:6] + struct.pack('<H', len(authored)) + b''.join(authored) + b'\0')
+
+
+def split_chapter_invocations(original, default, edited):
+    """Remove only intact generated encounter rules before storing an authored chapter."""
+    groups = []
+    for data in (original, default, edited):
+        records = []
+        battle_encounters.split_invocations(data, records=records)
+        groups.append(records)
+    source, generated, submitted = groups
+    if not len(source) == len(generated) == len(submitted):
+        raise ValueError('The chapter invocation group count changed.')
+    result = bytearray(original[:8] + bytes(4 * len(source)))
+    for i, (stock, built, new) in enumerate(zip(source, generated, submitted)):
+        if built[:len(stock)] != stock:
+            raise ValueError('The generated chapter changed an existing battle trigger.')
+        added = built[len(stock):]
+        ids = {row[:2] for row in added}
+        if [r for r in new if r[:2] in ids] != added:
+            raise ValueError('Edit the generated world map trigger through World Map Events.')
+        rows = [r for r in new if r[:2] not in ids]
+        struct.pack_into('<I', result, 8 + 4*i, len(result))
+        result.extend(battle_encounters.aligned(struct.pack('<H', len(rows)) + b''.join(rows), 4))
+    return battle_encounters.aligned(bytes(result))
+
+
 def split(path, base, generated, effective, submitted, saved, owned_text=()):
     """Store ordinary edits in the source and edits to generated records separately."""
     base_archive, raw = archive_parts(base)
@@ -176,6 +222,14 @@ def split(path, base, generated, effective, submitted, saved, owned_text=()):
             continue
         if original == default and not (default.startswith(b'txte') and owned_text):
             replacements[i] = new
+            continue
+        if path.startswith('event/chapter/') and i == 0 and old == default and all(
+                data.startswith(b'PGRS') for data in (original, default, new)):
+            replacements[i] = split_chapter_progression(original, default, new)
+            continue
+        if path.startswith('event/chapter/') and i == 1 and old == default and all(
+                data.startswith(b'INVK') for data in (original, default, new)):
+            replacements[i] = split_chapter_invocations(original, default, new)
             continue
         key = str(i)
         records = overrides.setdefault(key, {})

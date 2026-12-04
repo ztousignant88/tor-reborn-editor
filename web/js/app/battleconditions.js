@@ -1,4 +1,5 @@
 import {BattleRulesPanel} from './battlerules.js';
+import {stageFieldPanel} from './stagefields.js';
 import {battleRosterOptions} from '../game/battlerules.js';
 import {loadConditions} from '../game/battleconditions.js';
 import {createPicker} from '../ui/picker.js';
@@ -30,6 +31,8 @@ export class BattleConditionsPanel{
     const select=(attr,list,value)=>`<select ${attr}>${list.map(o=>`<option value="${o.id}" ${o.id===value?'selected':''}>${esc(o.name)}</option>`).join('')}</select>`;
     host.innerHTML=`<fieldset ${ctx.readOnly()?'disabled':''}><h3>Objectives and terms of defeat</h3><p class="conditions-note">These fields select the briefing messages; they do not rewrite the chapter rules above. Chapter tasks may override the messages during battle. Keep the objective enabled when using the game’s built-in battle-end checks.</p><label>Objective ${select('data-victory aria-label="Objective message"',victories,brief.victory)}</label><label data-target-label>Named objective target <span data-target></span></label><div class="conditions-defeats">${brief.defeat.map((v,i)=>`<label>Defeat line ${i+1} ${select(`data-defeat="${i}" aria-label="Defeat line ${i+1}"`,defeats,v)}</label>`).join('')}</div><h3>Bonus objectives</h3><p class="muted">These change the working bonus objectives and their rewards. The game selects up to three from the candidate pool when preparing the battle. Definitions are copied when needed so other battles keep their settings.</p><label>When ${select('data-variant aria-label="Bonus chapter variant"',[{id:-1,name:'All chapters (use the same pool)'},...chapters.map((name,id)=>({id,name}))],brief.pools.every(x=>x===brief.pools[0])?-1:0)}</label><label>Objectives shown <input data-draw aria-label="Objectives shown" type="number" min="0" max="3" step="1"></label><div data-bonuses></div><button type="button" data-add>Add bonus candidate</button><p class="muted">Choose 0 objectives shown to disable bonuses. Reward presets retain the game’s conditional reward behavior.</p><p data-error role="alert" class="error"></p><button type="button" data-apply>Apply conditions</button><p class="muted">Apply updates the open editor. Use the main Save button to write the changes.</p></fieldset>`;
     const $=q=>host.querySelector(q);let target=brief.target;
+    const stageChanges=new Map();
+    $('[data-error]').before(stageFieldPanel(data,stage,tables,stageChanges));
     const targets=battleRosterOptions(this.doc,tables,255);
     const picker=createPicker({options:targets,value:target,allowRaw:false,onChange:v=>target=Number(v)});picker.setAttribute('aria-label','Objective target');$('[data-target]').append(picker);if(!targets.some(o=>o.id===target)){picker.querySelector('.picker-name').textContent=tables.unitName(target)||`Stored target ${target}`;picker.title='The stored target is outside this battle roster. Only this battle’s characters are offered as replacements.';}
     const rulesHost=document.createElement('div');rulesHost.className='chapter-rules';host.prepend(rulesHost);this.rules.render(rulesHost,this.doc,stage);
@@ -54,7 +57,7 @@ export class BattleConditionsPanel{
       try{
         // Only apply the selected scope; chapter-specific drafts remain local until applied.
         const edits=(variant===-1?[0,1,2,3,4]:[variant]).map(v=>({variant:v,draw:pool.draw,entries:pool.entries.map(x=>({...x}))}));
-        const changed=await data.apply(stage,{victory:Number($('[data-victory]').value),target,defeat:[...host.querySelectorAll('[data-defeat]')].map(e=>Number(e.value))},edits);
+        const changed=await data.apply(stage,{victory:Number($('[data-victory]').value),target,defeat:[...host.querySelectorAll('[data-defeat]')].map(e=>Number(e.value))},edits,stageChanges,ctx.battleLimit());
         if(changed){ctx.onChange();this.data=await loadConditions();ctx.toast('Pre-battle conditions updated. Use Save to write them.');}else ctx.toast('Conditions are unchanged.');this.render();
       }catch(e){$('[data-error]').textContent=e.message;b.disabled=false;}
     };

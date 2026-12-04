@@ -1,3 +1,4 @@
+import {toggleVictoryLine} from '../game/victorylines.js';
 // Battles and the cutscene that starts them, kept in step. The story starts a
 // battle after one cutscene part (data/battle_links.json: battle -> start part).
 // A character added to a battle (Battles mode, "Add a character") is also put
@@ -15,40 +16,43 @@
 //
 // A new battle unit comes from the character's own row in another battle file
 // (class, gear, sprites), at the level of the battle's enemies (their average),
-// on the field, on one of three sides (SIDES): an AI-controlled guest on the
-// player's side as Deneb's Golyat row is (team 1, guest, the AI of the battle's
-// other guests), a unit on the player's side under the player's control (team 1,
-// not a guest, as Denam's row), or an enemy (team 2, the AI of the battle's
-// enemies, next to them).
+// on the field. The placement role sets allegiance, control, and optional
+// low-HP withdrawal or survival-dependent recruitment.
 
 import {characterDonor,customKey} from '../game/customcharacters.js';
 import { FIELD, encodeField, isEmptySlot, parseEntryPack, readField } from '../game/entryunit.js';
 import { previewWeapons } from '../game/weaponactions.js';
-import { ALLY_TEAM, changeStageCount, stageCounts } from '../game/battledata.js';
+import { ALLY_TEAM, STAGE_SIDES, changeStageCount, stageCounts } from '../game/battledata.js';
 import { parsePakd } from '../lib/pakd.js';
 import {
   COMMANDS, addCastRow, addedActorEnd, clearActorStart, insertBefore, isAddedSlot, loadCastIndex, loadCutscene, removeAddedActor, setActorStart, setCastStart,
-  slotActor, sceneRecord,
+  slotActor, sceneRecord, loadChapter,
 } from '../game/cutscene.js';
+import {SIDES} from '../game/battleroles.js';
+import {afterScope} from '../game/afterevents.js';
+import {placedJoin,survivorDonor} from '../game/survivorjoins.js';
+import {addSpeakingJoin,hasJoinLine} from '../game/recruitlines.js';
+import {unitCopy,setUnitCopy} from '../game/cutscene.js';
+import {noteCopy} from '../game/unitcopies.js';
+import {view} from '../lib/pakd.js';
+import {existingRetreat, setRetreatHP} from '../game/battleretreats.js';
+import {guestDeath,setDeathPlacement} from '../game/guestdeaths.js';
 import { newUnit } from './battles.js';
 import { sceneBattleUses, battleStartActors } from '../game/battlepreview.js';
 
 const ON_FIELD = 1;
 const ENEMY_TEAM = 2;
-function fieldCounts(units) {
-  const counts = { allies: 0, others: 0 };
+export function fieldCounts(units) {
+  const counts = { allies: 0, others: 0, third: 0 };
   for (const { row } of units) {
-    if (isEmptySlot(row) || readField(row, FIELD.appears) !== ON_FIELD) continue;
-    counts[readField(row, FIELD.team) === ALLY_TEAM ? 'allies' : 'others']++;
+    if (isEmptySlot(row) || readField(row, FIELD.appears) !== ON_FIELD || readField(row, FIELD.summoned)) continue;
+    const side = STAGE_SIDES.find(side => side.team === readField(row, FIELD.team));
+    if (side) counts[side.key]++;
   }
   return counts;
 }
 
-export const SIDES = {
-  guest: { label: 'Your side, AI guest', team: ALLY_TEAM, guest: true },
-  player: { label: 'Your side, under your control', team: ALLY_TEAM, guest: false },
-  enemy: { label: 'Enemy', team: ENEMY_TEAM, guest: false },
-};
+export {SIDES};
 
 export class BattleSync {
   constructor(ctx) {
@@ -101,7 +105,7 @@ export class BattleSync {
   /** A unit's side changes its stage counts when it is added (+1) or taken out (-1), if it is on the field. */
   countChange(doc, row, sign) {
     if (this.ctx.catalog.encounters.has(doc.key)) return () => {}; // built-in stages recount saved rosters
-    if (row[FIELD.appears.offset] !== ON_FIELD) return () => {};
+    if (row[FIELD.appears.offset] !== ON_FIELD || readField(row, FIELD.summoned)) return () => {};
     const team = row[FIELD.team.offset];
     const stages = this.stagesOf(doc);
     return (forward) => {
@@ -121,12 +125,12 @@ export class BattleSync {
     const changes = [];
     for (const stage of stages) {
       const counts = await stageCounts(stage);
-      for (const [side, team] of [['allies', ALLY_TEAM], ['others', ENEMY_TEAM]]) {
+      for (const { key: side, team } of STAGE_SIDES) {
         if (after[side] <= before[side] || after[side] <= counts[side]) continue;
         changes.push([stage, team, after[side] - counts[side]]);
         counts[side] = after[side];
       }
-      const total = counts.deployment + counts.allies + counts.others;
+      const total = counts.deployment + counts.allies + counts.others + counts.third;
       if (total > limit) {
         throw new Error(`Stage ${stage} needs ${total} slots including deployment and guests. The limit is ${limit}.`);
       }
@@ -194,7 +198,10 @@ export class BattleSync {
     const units = doc.unitSlots().map((s) => doc.units[s]);
     // the AI of a unit already on that side (guests' for a guest, enemies' for an enemy, the leader's for yours)
     const like = units.find((u) => readField(u.row, FIELD.team) === want.team && !!readField(u.row, FIELD.guest) === want.guest);
-    if (like) set(FIELD.ai, readField(like.row, FIELD.ai));
+    const ai = readField(src.unit.row,FIELD.ai) || readField(like?.row ?? row,FIELD.ai)
+      || units.map(u=>readField(u.row,FIELD.ai)).find(Boolean) || 1;
+    set(FIELD.ai, want.ai ? ai : 0);
+    row[0x19] = 0; // Battle placement uses the selected sheet, including its control profile.
     const levels = units.filter((u) => readField(u.row, FIELD.team) !== ALLY_TEAM).map((u) => readField(u.row, FIELD.levelBase)).filter((l) => l > 0);
     if (levels.length) set(FIELD.levelBase, Math.max(1, Math.round(levels.reduce((a, b) => a + b, 0) / levels.length)));
     const ally = units.find((u) => readField(u.row, FIELD.team) === want.team) ?? units[0];
@@ -216,14 +223,28 @@ export class BattleSync {
    */
   async addToBattle(doc, character, { pos = null, pair = null, side = 'guest' } = {}) {
     const unit = this.makeUnit(doc, character, pos, side);
-    const index = doc.units.length;
     const counts = this.countChange(doc, unit.row, 1);
     const start = this.startOf(doc);
     const p = pair ?? (start ? { doc, unit, file: start.file, part: start.part, actor: null, sceneAdded: false } : null);
+    const role = SIDES[side] ?? SIDES.guest;
+    const nameId=readField(unit.row,FIELD.name);
+    if (role.retreat || role.recruit || (role.deathLine && p && nameId && nameId!==255)) {
+      if (!p) throw new Error('Choose a battle with a linked story scene for this role.');
+      p.unit = unit;
+      this.roleEdits ??= new Set();
+      if (this.roleEdits.has(doc)) throw new Error('A battle role is being added. Try again when it finishes.');
+      this.roleEdits.add(doc);
+      try { await this.track(this.addRoleEvent(p,role)); }
+      finally { this.roleEdits.delete(doc); }
+    }
     if (p) { p.unit = unit; this.pairs.push(p); }
     let first = true;
+    const index = doc.units.length;
     this.ctx.history.insert(doc, index, unit, `Add ${this.name(character)}`, (forward) => {
       counts(forward);
+      if (!first && p?.autoRetreat) this.updateRetreatPlacement(p, forward);
+      if (!first && p?.autoJoin) this.updateJoinPlacement(p,forward);
+      if (!first && p?.autoDeath) this.updateDeathPlacement(p,forward);
       if (first || !p?.sceneAdded) return;
       // undo / redo also takes them out of, or puts them back in, the cutscene
       this.track((forward ? this.placeInScene(p) : this.takeOutOfScene(p)).catch((err) => this.ctx.toast(err.message, true)));
@@ -233,6 +254,108 @@ export class BattleSync {
       this.ctx.toast(`Added to battle. Could not place the character in ${p.file}: ${err.message}`, true);
     }));
     return index;
+  }
+
+  async addRoleEvent(p, role) {
+    const {cs,scene} = await this.sceneFor(p.file);
+    const chapter = scene.chapterFile ??= await loadChapter(scene.chapter);
+    const context = this.ctx.catalog.battleContexts(p.doc).find(c => c.start?.part === p.part && c.scene + '.dat' === p.file);
+    const record = context && chapter.allRecords().find(r => r.stage === context.storyStage && r.battleStage === context.stage);
+    if (!record) throw new Error('This placement needs a linked battle story record.');
+    const row = p.unit.row, name = readField(row,FIELD.name), template = readField(row,FIELD.template);
+    if (!name || name === 255 || !template) throw new Error('Choose a named character so the battle event can identify them.');
+    if (p.doc.unitSlots().some(s=>readField(p.doc.row(s),FIELD.name)===name || readField(p.doc.row(s),FIELD.template)===template))
+      throw new Error('Another unit in this battle already uses this name or character sheet. The event needs a unique participant.');
+    if (role.retreat) {
+      const active = existingRetreat(scene,record,name,template);
+      if (active) {
+        if (!active.hp) setRetreatHP(active,10);
+        p.autoRetreat = {name,template,record,hp:active.hp};
+        cs.chapterFiles.add(chapter);
+      } else {
+        await cs.ensureText();
+        const sheets = this.ctx.tables()?.tables?.unitTemplate;
+        const guestParty = role.guest && sheets && template < sheets.count ? sheets.row(template)[0x2f] : 0;
+        const retreat = await cs.addUnitRetreat(scene,record,{name,template,guestParty});
+        p.autoRetreat = {name,template,record,hp:retreat.hp};
+      }
+      return;
+    }
+    const opening=role.deathLine && chapter.allRecords().find(r=>r.stage===record.stage&&r.scene===p.part&&r.battleStage===record.battleStage);
+    if(role.deathLine&&!opening)throw new Error('Choose the opening of the linked story battle for guest dialogue.');
+    const scope = role.recruit && afterScope(chapter,record,'battle');
+    if (role.recruit&&!scope.ends.length) throw new Error(scope.reason);
+    const file = p.doc.number;
+    if (role.recruit&&!Number.isInteger(file)) throw new Error('This battle has no numbered roster for the recruitment sheet.');
+    const donor=role.recruit?survivorDonor(unitCopy(scene,file)??p.doc.dat.pakd.entries[0].data,row,this.ctx.tables()?.levelLimit??50):null;
+    if(role.deathLine||role.recruit)await cs.ensureText();
+    if(role.deathLine){
+      await cs.addGuestDeath(scene,opening,{name,template});
+      row[FIELD.guest.offset]=1;
+      p.autoDeath={name,template,opening:opening.scene,stage:opening.stage};
+    }
+    if(!role.recruit)return;
+    let dialogue;
+    try { dialogue=await addSpeakingJoin(scene,scope,name,template,{file,...donor},cs.localize,role.team===2); }
+    catch(error){
+      if(p.autoDeath)setDeathPlacement(guestDeath(scene,opening,name,template),false);
+      throw error;
+    }
+    setUnitCopy(scene,file,donor.table); noteCopy(file,scene.fileName);
+    if(dialogue.warning)this.ctx.toast(dialogue.warning);
+    if(dialogue.newText)cs.newKeys.add(dialogue.key);
+    p.autoJoin = {ids:dialogue.ids,file,type:donor.type,character:donor.character};
+    cs.edited.set(scene.fileName,scene); cs.chapterFiles.add(chapter);
+    if(cs.scene===scene){cs.renderLines();cs.renderList();}
+    this.ctx.onChange();
+  }
+
+  updateJoinPlacement(p,present) {
+    const join = p.autoJoin;
+    // Resolve fresh chapter rows after Save; positional indices change when
+    // another event is removed. Keep the ending available on either branch.
+    this.track((async()=>{
+      const {cs,scene} = await this.sceneFor(p.file);
+      const chapter = await loadChapter(scene.chapter);
+      toggleVictoryLine(scene,join.ids,present);
+      for (const id of join.ids) {
+        const record = chapter.allRecords().find(r=>r.scene===id);
+        if (!record) continue;
+        const row = chapter.records[record.i], v = view(row);
+        if (!present && record.menuType===join.type && record.menuP1===join.file && record.menuP2===join.character) {
+          row.fill(0,0x1f,0x24);
+          if(hasJoinLine(scene,id))row[0x1e]&=~128;
+          (join.disabled ??= new Set()).add(id);
+        } else if (present && !record.menuType && join.disabled?.delete(id)) {
+          row[0x1f]=join.type; v.setUint16(0x20,join.file,true); v.setUint16(0x22,join.character,true);
+          if(hasJoinLine(scene,id))row[0x1e]|=128;
+        } else continue;
+        chapter.edited=true; cs.chapterFiles.add(chapter);
+      }
+      this.ctx.onChange();
+    })().catch(e=>this.ctx.toast(e.message,true)));
+  }
+
+  updateDeathPlacement(p,present) {
+    this.track((async()=>{
+      const {cs,scene}=await this.sceneFor(p.file);
+      const chapter=scene.chapterFile=await loadChapter(scene.chapter);
+      const saved=p.autoDeath,open=chapter.allRecords().find(r=>r.stage===saved.stage&&r.scene===saved.opening);
+      const event=open&&guestDeath(scene,open,saved.name,saved.template);
+      if(event){setDeathPlacement(event,present);cs.chapterFiles.add(chapter);this.ctx.onChange();}
+    })().catch(e=>this.ctx.toast(e.message,true)));
+  }
+
+  updateRetreatPlacement(p, present) {
+    this.track((async () => {
+      const {cs,scene} = await this.sceneFor(p.file);
+      scene.chapterFile ??= await loadChapter(scene.chapter);
+      const settings = p.autoRetreat, r = existingRetreat(scene,settings.record,settings.name,settings.template);
+      if (!r) return;
+      if (!present) settings.hp = r.hp;
+      setRetreatHP(r,present ? settings.hp : 0);
+      cs.chapterFiles.add(r.chapter); this.ctx.onChange();
+    })().catch(e=>this.ctx.toast(e.message,true)));
   }
 
   /** The scene object for a file: the cutscene editor's (edited or open) copy, else loaded into it. */
@@ -315,7 +438,7 @@ export class BattleSync {
     const { cs, scene } = await this.sceneFor(p.file);
     const part = scene.parts.find((x) => x.entryId === p.part);
     if (!part) return;
-    const pos = this.posOf(unit);
+    const pos = this.posOf(p.unit);
     if (p.noCast) {
       setActorStart(scene, part, p.actor, pos, { carry: false });
     } else {
@@ -330,11 +453,40 @@ export class BattleSync {
 
   /** A battle unit was taken out: so is its cutscene character (undo puts both back). */
   removed(doc, unit) {
-    const p = this.pairs.find((x) => x.doc === doc && x.unit === unit && x.sceneAdded);
+    let p = this.pairs.find((x) => x.doc === doc && x.unit === unit && (x.sceneAdded || x.autoRetreat || x.autoJoin || x.autoDeath));
+    const start = this.startOf(doc), name = readField(unit.row,FIELD.name);
+    let restored;
     const counts = this.countChange(doc, unit.row, -1);
     return (forward) => {
       counts(forward);
+      if (!p && start && name && name!==255) {
+        restored ??= (async()=>{
+          const {scene} = await this.sceneFor(start.file);
+          const chapter = scene.chapterFile ??= await loadChapter(scene.chapter);
+          const context = this.ctx.catalog.battleLink(doc);
+          const record = chapter.allRecords().find(r=>r.stage===context?.storyStage && r.battleStage===context.stage);
+          if (!record) return null;
+          const template = readField(unit.row,FIELD.template);
+          const autoJoin = placedJoin(chapter,record,template,doc.number) ??
+            (name!==template && placedJoin(chapter,record,name,doc.number));
+          const retreat = existingRetreat(scene,record,name,template);
+          const open=chapter.allRecords().find(r=>r.stage===record.stage&&r.scene===start.part);
+          const death=open&&guestDeath(scene,open,name,template);
+          const autoDeath=death?.enabled?{name,template,opening:open.scene,stage:open.stage}:null;
+          return {doc,unit,...start,autoJoin,autoDeath,autoRetreat:retreat?.hp ? {name,template,record,hp:retreat.hp} : null};
+        })();
+        this.track(restored.then(saved=>{
+          if (saved?.autoJoin) this.updateJoinPlacement(saved,!forward);
+          if (saved?.autoRetreat) this.updateRetreatPlacement(saved,!forward);
+          if (saved?.autoDeath) this.updateDeathPlacement(saved,!forward);
+        }).catch(e=>this.ctx.toast(e.message,true)));
+        return;
+      }
       if (!p) return;
+      if (p.autoRetreat) this.updateRetreatPlacement(p, !forward);
+      if (p.autoJoin) this.updateJoinPlacement(p,!forward);
+      if (p.autoDeath) this.updateDeathPlacement(p,!forward);
+      if (!p.sceneAdded) return;
       this.track((forward ? this.takeOutOfScene(p) : this.placeInScene(p)).catch((err) => this.ctx.toast(err.message, true)));
     };
   }
@@ -358,19 +510,20 @@ export class BattleSync {
       const slot = await this.addToBattle(doc, character, { pair, side });
       await this.placeInScene(pair);
       const unit = doc.units[slot];
-      return `${this.name(character)} added to ${doc.fileName} (slot ${slot}, level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}, ${side === 'enemy' ? 'enemy' : 'ally'} count +1) and standing on their tile in this part. Move them in either mode and the other follows.`;
+      return `${this.name(character)} added to ${doc.fileName} (slot ${slot}, level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}, ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count +1) and standing on their tile in this part. Move them in either mode and the other follows.`;
     }
     let unit = doc.unitSlots().map((s) => doc.units[s]).find((u) => matches(u.row) && readField(u.row, FIELD.appears) === ON_FIELD);
     const pair = { doc, unit: null, file: scene.fileName, part: part.entryId, actor, sceneAdded: true };
     let note;
     if (unit) {
+      if (SIDES[side].retreat || SIDES[side].recruit) throw new Error('This character is already in the battle. The role picker configures newly added units.');
       pair.unit = unit;
       this.pairs.push(pair);
       note = `already in ${doc.fileName}: placed on their tile`;
     } else {
       await this.addToBattle(doc, character, { pair, side });
       unit = pair.unit;
-      note = `also added to ${doc.fileName} (level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}) and to its ${side === 'enemy' ? 'enemy' : 'ally'} count`;
+      note = `also added to ${doc.fileName} (level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}) and to its ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count`;
     }
     const slot = scene.cast.findIndex((c, i) => isAddedSlot(scene, i) && slotActor(scene, i) === actor);
     const pos = this.posOf(unit);

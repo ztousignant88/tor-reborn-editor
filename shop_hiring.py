@@ -202,7 +202,8 @@ def validate(data, roster):
             # crashes building that offer when the shop opens.
             if not u16(sheet, 0x3a) and not u16(class_row, 0x92 if sheet[3] == 1 else 0x90):
                 raise ValueError(f'Shop hiring choice {i}: class #{klass} has no battle sprite for character '
-                                 f'sheet #{ident}. Use that class with a character that has its own sprite.')
+                                 f'sheet #{ident}. Turn on Bug Fixes > Generic units in special-character classes, '
+                                 'or use that class with a character that has its own sprite.')
 
 
 def ini(roster, rotate=False, reopen=False, random=False):

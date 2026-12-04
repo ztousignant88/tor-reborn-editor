@@ -28,6 +28,12 @@ import {SceneTasks, encodeTask} from './scenetasks.js';
 
 const PGRS = 0x53524750;
 const RECORD = 44;
+// Keep new authored events beyond all 41 world-event resource blocks,
+// including those that Apply Project will add to the chapter later.
+export function authoredSceneFloor(prefix){
+  const bases={C1:240,C2a:3296,C2b:6176,C3a:9312,C3b:12224,C3c:15280,C4:22000,EP:24176,DLC:27264};
+  return prefix in bases ? bases[prefix]+12*(40-2)+10 : 1;
+}
 export const MENU = { addGuest: 1, addUnit: 2, addGeneralUnit:3, removeGuest: 4, addGuestWithMessage: 13 };
 const align16p1 = (n) => (n + 1 + 15) & ~15;
 const cstr = (d, o) => { let e = o; while (d[e]) e++; return d.subarray(o, e); };
@@ -149,6 +155,7 @@ export class ChapterFile {
     return {
       i, stage: v.getUint16(0, true), map: v.getUint16(2, true), scene: v.getUint16(4, true), nextScene: v.getUint16(10, true),
       invk: v.getUint16(6, true), task: v.getUint16(8, true), extraTask:v.getUint16(12,true), battleStage: v.getUint16(0x10, true),
+      attackTeam: v.getUint16(0x12,true), eventEntry: v.getUint16(0x14,true),
       flags: this.records[i][0x1E], menuType: this.records[i][0x1F], menuP1: v.getUint16(0x20, true), menuP2: v.getUint16(0x22, true),
       nextOther: this.records[i][0x24],
     };
@@ -276,25 +283,40 @@ export class ChapterFile {
    * Returns { scene, invk, task, flag }; the scene file needs a script part
    * numbered `scene` (cutscene.js addEventPart).
    */
-  addBattleEvent(like, { group, character }) {
-    if (![1, 5].includes(group)) throw new Error('choose turn start or turn end');
+  addBattleEvent(like, { group, character, hp, guestParty = 0, uponDeath = false }) {
+    if (![1, 2, 5].includes(group)) throw new Error('Choose a battle trigger.');
+    if (group === 2 && !uponDeath && (!Number.isInteger(hp) || hp < 1 || hp > 100)) throw new Error('Retreat HP must be between 1 and 100%.');
     if (!Number.isInteger(character) || character < 1 || character > 65534 || character === 255) throw new Error('choose a named character of this battle');
     if (!like?.battleStage) throw new Error('this part is not linked to a battle');
     const everywhere = this.localFlagsUsed(), here = this.localFlagsUsed(this.allRecords().filter((r) => r.stage === like.stage));
-    const free = (used) => { for (let f = 1; f < 64; f++) if (!used.has(f)) return f; return 0; };
+    const limit = group === 2 ? 30 : 64; // 31 onward overlaps the story-party presence flags.
+    const free = (used) => { for (let f = 1; f < limit; f++) if (!used.has(f)) return f; return 0; };
     const flag = free(everywhere) || free(here); // one no battle of the chapter uses, else one this battle doesn't
-    if (!flag) throw new Error('this battle has no free event flag left (1-63 are all in use)');
+    if (!flag) throw new Error('This battle has no free event flag for this trigger.');
     const bank = this.invocationBank();
-    const scene = Math.max(bank.nextId() - 1, ...this.allRecords().flatMap((r) => [r.scene, r.nextScene])) + 1;
+    const scene = Math.max(authoredSceneFloor(this.chapter.prefix)-1, bank.nextId() - 1, ...this.allRecords().flatMap((r) => [r.scene, r.nextScene])) + 1;
     if (scene >= 0x8000) throw new Error('chapter scene numbers are used up');
     const task = this.taskBank.add(encodeTask([new Uint8Array([2, 0, flag & 255, flag >> 8, 1])]));
-    bank.add(scene, group, [{ op: 0x60, args: [2] }, { op: 0x31, args: [flag, 0, 0] }, { op: 0x33, args: [0, character] }]);
+    const checks = [{ op: 0x31, args: [flag, 0, 0] }];
+    if (group === 2 && uponDeath) {
+      checks.push({op:0x37,args:[0,character]});
+    } else if (group === 2) {
+      checks.push({op: 0x38, args: [hp, 0, character]}, {op: 0x3c, args: [1, character]});
+      if (guestParty >= 1 && guestParty <= 50) checks.push({op: 0x30, args: [470 + guestParty, 1, 1]});
+    } else checks.push({op: 0x33, args: [0, character]});
+    bank.add(scene, group, [{op: 0x60, args: [checks.length]}, ...checks]);
     const row = this.records[like.i].slice(), v = view(row);
     v.setUint16(4, scene, true); v.setUint16(6, scene, true); v.setUint16(8, task, true);
     row.fill(0, 10, 0x10); // next scene, next task
     row.fill(0, 0x16, 0x2a); // branch guard, menu task, map transition: none
     row[0x1E] = 0x80; // has a script
     row[0x28] = 2; row[0x29] = 2; // as the stock triggered parts (scenes 6, 7, 9)
+    if (group === 2) {
+      // The native Volaq retreat is an in-battle callback. A battleStage on
+      // this row would instruct progression to start a battle again.
+      row.fill(0, 0x10, 0x16);
+      row.fill(0, 0x28, 0x2b);
+    }
     this.records.push(row); // new numbers are the highest, so the list stays sorted
     this.addedScenes.add(scene);
     this.edited = true;

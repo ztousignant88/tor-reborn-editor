@@ -12,6 +12,7 @@ export function battleStartActors(doc, lookFor, includeConditional = false) {
   for(const slot of doc?.unitSlots()??[]) {
     const row=doc.row(slot);
     const mode=readField(row,FIELD.appears);
+    if(readField(row,FIELD.summoned))continue;
     if(mode!==1&&!(includeConditional&&mode===2))continue; // never seed story-only additions
     // Script actor IDs are unit/template IDs (+2), not localized name IDs (+0).
     const actor=readField(row,FIELD.template);
@@ -25,7 +26,7 @@ export function playerStartTiles(doc) {
   const out=[],seen=new Set();
   for(const slot of doc?.unitSlots()??[]) {
     const row=doc.row(slot);
-    if(readField(row,FIELD.appears)!==1||readField(row,FIELD.team)!==1)continue;
+    if(readField(row,FIELD.appears)!==1||readField(row,FIELD.team)!==1||readField(row,FIELD.summoned))continue;
     const x=readField(row,FIELD.x),y=readField(row,FIELD.z),key=`${x},${y}`;
     if(x<0||y<0||seen.has(key))continue;
     seen.add(key);out.push({x,y,guest:!!readField(row,FIELD.guest)});

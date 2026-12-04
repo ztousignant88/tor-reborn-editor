@@ -411,6 +411,12 @@ Developer pages, served while the editor runs:
 
 ## Stats & Values
 
+**Battle field labels.** A field marked **(Likely)** has a traced reader and an inferred gameplay meaning. **(Partially understood)** means only part of its behavior is known. Hover a field for its interpretation.
+
+In **Battles**, fixed units are placed first. **Random pool weight** controls the relative chance of choosing a pool unit for its team. A **Summoned unit** is reserved for Summon Darkness. Defeat drops and equipment drops use a raw chance out of 255, with the percentage shown alongside it. A value of 128 is about 50%, and 255 guarantees the drop. Carried items have a separate flag with a partially understood purpose.
+
+Open **Pre-battle conditions → Stage settings, reinforcements and buried treasure** to edit the selected stage’s team counts, reinforcement limits and six entry points. Enemy level 255 scales with the party, with a signed level bonus. The same panel exposes the six buried treasure spots and the level and item settings for Doppelganger copies. Hover a treasure spot’s loot set for its contents by Luck. Loot set 0 disables the spot.
+
 - Tabs: **Classes**, **Equipment**, **Items**, **Spells & abilities**, all from
   `battle/battle_data_release.dat`.
 - Each entry shows its in-game picture: class battle sprites (male and female), equipment
@@ -446,10 +452,10 @@ Developer pages, served while the editor runs:
     the text in the game's class text index. To repair a class from an older project whose
     text is visible in the editor but blank in game, open **Stats & Values**, save the project,
     and apply it again.
-  - Use **Class-list artwork** on the class sheet to build the standing icon and
-    small face from a saved project character. Select the character, click
-    **Use selected sprite**, then apply the project. The editor updates the class
-    variant for that character's race or sex.
+  - **Class-list artwork** on the class sheet can generate an icon from a saved
+    project character. Select the character, choose **Use selected sprite**, and
+    apply the project. The game uses the artwork for that class’s matching race
+    or sex. Each generated icon has its own standing picture and small face.
   - **Always available in Change Class** (classes 1–79, under the class mark). The
     Change Class menu only lists classes the player has unlocked, from a per-class unlock
     entry kept with the game's progress. The game never unlocks a class made in the
@@ -828,10 +834,11 @@ drops to 0 HP. The Dialogue tab now ends with a section for them:
   Edit either like any other line. Hover a card for who else uses the same lines.
 - **All shift stone and death lines** lists all 67.
 - The lines belong to the character (or kind of soldier), not to the scene: an edit shows
-  in every battle. Texts: `SPEECH_LC_SPEECH_<row>_FLIGHT` and `_DEATH`, rows 1-67 (1-40
-  story characters, 41-58 generic soldiers' character sheets, 59-67 monsters). A unit's row
-  is byte +0x2F of its character sheet (unit template, battle data entry 23; the schema
-  calls it "Dismiss Quote?"). Battle data entry 46 holds the 68 pairs of text names.
+  in every battle. Texts: `SPEECH_LC_SPEECH_<row>_FLIGHT` and `_DEATH`, rows 1-67. Rows 1-40
+  belong to story characters and match **Story Character ID** on the character sheet (byte
+  +0x2F, battle data entry 23). Everyone else's death line is picked by the game: 41-49 men,
+  50-58 women, 59-67 monsters, three rows per alignment with one chosen at random. Battle
+  data entry 46 holds the 68 pairs of text names.
 - These lines have no voice toggle and no per-battle version.
 
 **Adding an in-battle event.** In a scene linked to a battle, the Dialogue tab has
@@ -1168,24 +1175,6 @@ Equipment sets and later categories can be added at this level without mixing
 their entries into the reward list.
 
 
-### Others → Equipment sets
-
-Six native set groups can be edited: choose a set, stage member additions or
-removals, Apply equipment set, then Save. Adding equipment from another set
-moves its single membership. Only equipment byte +0x77 is changed.
-
-The PC executable scans seven equipped slots, requires three matching pieces,
-and keeps the highest-numbered qualifying set. Six fixed mappings grant skills
-190, 195, 277, 200, 675 and 169. Set 6 (Charmproof) is empty in the base game
-but recognized by the engine. A seventh bonus, a different threshold, a
-different granted skill or simultaneous bonuses requires a runtime change.
-The panel keeps those engine values read-only. Set membership may contain more
-than three equipment entries. Each equipment entry can belong to only one set.
-
-Others category rows use the full name column; reward and set names wrap in the
-scrollable list. Native evidence: RVAs 4448F0, 445140, 445B30, 69AC58.
-
-
 ### Others → Buff Cards
 
 In Battles, select a unit and open **Element & behaviour → Buff cards** to
@@ -1244,35 +1233,15 @@ that name in its current language. For a regular offer using a single sheet,
 open **Name and clan** to give it a custom identity. Both kinds of identity are
 used in the Hire preview and carried into the army when purchased.
 
-On Steam 1.0.8, the Hire status picture shows each offer's own standing sprite.
-Apply writes `hire-sprites.bin` next to the game with every sheet's standing pose
-and the battle palettes, and the game loader colours the offer's pose with its
-sheet palette (or its class palette). A sheet without its own sprite uses its
-class's sprite when the class has no class picture, such as the Templar classes.
-The class list keeps its class pictures. Apply refuses a choice whose class has
-no sprite for a generic sheet, such as a generic Death Knight, because the game
-crashes building that offer when the shop opens.
-
-In **Random pool**, use **Pool contents** to combine custom choices with these presets.
-The table shows the active presets and your custom choices together, with
-sprites alongside their classes. Edit custom choices in the table and use
-the checkboxes to add or remove presets.
-
-- **Human classes** adds 15 generic jobs for both male and female humans.
-- **Humanoid races** includes Hawkmen, Lizardmen, Lamiae, Orcs, Faeries, Gremlins and Pumpkinheads with their playable classes.
-- **Skeletons and ghosts** includes their playable classes. Both Skeleton variants can be Warriors.
-- **Large monsters** includes the 17 normally recruitable large classes.
-- **Divine Knight and Lich** adds these two classes and enables custom random choices for them.
-
+In **Random pool**, use **Pool contents** to combine custom choices with presets
+for human classes, other humanoid races, skeletons and ghosts, large monsters,
+and Divine Knight and Lich. **Human classes** adds 15 generic jobs for each sex.
 **Add pool choice** adds a class and sheet combination to the custom list, which
-supports up to 64 choices. The combined pool supports up to 164 choices and
-requires at least ten eligible choices. Each entry can be drawn once per lineup.
-Choose **After each battle** or **When reopening Hire** under **Reroll lineup**
-to refresh the draw. With both off, the game draws when Hire is initialized and
-keeps the lineup for that session.
-
-In either custom mode, hired Songstresses start with Ardent Conga and Weakening
-Joropo equipped. A copy of each spellbook is added to the army's inventory.
+supports up to 64 choices. The combined pool supports 164 choices and needs at
+least ten eligible choices. Each entry can be drawn once per lineup. Choose
+**After each battle** or **When reopening Hire** under **Reroll lineup** to
+refresh the draw. With both off, the game draws a lineup when Hire is initialized
+and keeps it for that session.
 
 Save the project, apply it, and restart the game. Battle recruitment and story
 joins use separate rules.
@@ -1446,30 +1415,6 @@ the editor are preserved with an error. Disabling all options, switching to a pr
 without enabled menu controls, or Restore originals removes only owned runtime files.
 Application keeps backups and rolls back the data, FileTable and runtime if writing
 fails. This is not an automatic merger with other native runtime mods.
-
-### Integrated mods → Miscellaneous
-
-Steam 1.0.8.0 race movement options, saved with the project and applied with it.
-A unit has one move type: its character sheet's override, else its class's move
-type, raised by equipment in the game's order (Teleport > Fly > Float > walking).
-These options set that starting value and never change the game's order, so
-movement items and statuses such as Leaden behave as before. Each race includes
-its upgraded form, and the options apply to enemies too.
-
-- **Floating races keep their hover with Fly or Teleport**: a Float unit stands one
-  step above its tile. Ghosts, faeries and gremlins (Wraiths, Duinshees and Incubi
-  included) given Fly or Teleport by equipment keep that lift and still move with
-  Fly or Teleport. Leaden still grounds them.
-- **Gremlins fly**, **Faeries fly**, **Ghosts teleport**: these races start with
-  Fly (gremlins, faeries) or Teleport (ghosts) and keep their hover. A Teleport item
-  still upgrades a flying gremlin or faerie; a Fly item doesn't change a ghost.
-- **Lizardmen / Lamias / Orcs / Skeletons are Agile 3/4**: every unit of the race
-  (Blood Gavials, Gorgons, Uruks and Wights included) starts with Agile 3/4 in place
-  of its class's walking type. Units that fly, float or teleport keep that.
-
-A modder who sets a race's sheet to Fly makes it a true flyer: it moves with Fly
-and stands on the ground. For a flying unit that still hovers, leave the sheet on
-Float and use **Gremlins fly**, **Faeries fly** or a Fly item.
 
 ### Art package reimport
 

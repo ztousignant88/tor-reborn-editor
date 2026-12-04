@@ -4,6 +4,7 @@ import { loadTexts, LANGUAGES } from './game/texts.js';
 import { GameTables, TEAMS, ELEMENTS } from './game/tables.js';
 import { FIELD, LARGEST_STOCK_BATTLE, battleFieldPatch, encodeField, readField } from './game/entryunit.js';
 import { displayHeight } from './game/bgmap.js';
+import { DeploymentPanel } from './app/deployment.js';
 import { playerStartTiles } from './game/battlepreview.js';
 import { BattleDoc, loadAllBattles, History, newUnit, saveBattles } from './app/battles.js';
 import { loadDat } from './game/datfile.js';
@@ -15,8 +16,9 @@ import { MapView3D } from './ui/mapview3d.js';
 import { SceneView } from './ui/scene3d.js';
 import { Inspector } from './ui/inspector.js';
 import { CutsceneEditor } from './app/cutscenes.js';
-import { BattleSync, SIDES } from './app/battlesync.js';
-import { ALLY_TEAM, battleDataFile, battleDataSaved, changeStageCount, countsChanged, stageCounts } from './game/battledata.js';
+import {populateBattleRoles} from './game/battleroles.js';
+import { BattleSync, SIDES, fieldCounts } from './app/battlesync.js';
+import { ALLY_TEAM, STAGE_SIDES, battleDataFile, battleDataSaved, changeStageCount, countsChanged, stageCounts } from './game/battledata.js';
 import { saveDataFiles, SaveCancelled } from './app/savefiles.js';
 import { setHideUnknown, settings } from './app/settings.js';
 import { Projects } from './app/projects.js';
@@ -89,6 +91,7 @@ const openWorldMap = installWorldMap({
   state.tables?.observeSprites(state.battles);
   renderBattleList();
   if (state.doc && !state.battles.includes(state.doc) && state.battles[0]) await openBattle(state.battles[0]);
+  else if (state.doc && catalog.encounters.has(state.doc.key)) await loadMapFor(state.doc);
 });
 versusSettings.addEventListener('message', event => syncVersusExpansion(event.data));
 
@@ -114,7 +117,13 @@ const catalog = new MapCatalog();
 catalog.placeName = (n) => (n ? state.tables?.text(`STRONGHOLD_LC_STRONGHOLD_${String(n).padStart(3, '0')}_NAME`) ?? '' : '');
 const history = new History(() => { updateToolbar(); renderBattleList(); });
 
+const deploymentPanel = new DeploymentPanel($('#deployment-panel'), () => {
+  if (!state.doc) return;
+  showStartTiles(); activeView().render();
+}, updateToolbar, () => !!state.info?.readOnly);
 const viewHandlers = {
+  placingCorner: () => !!deploymentPanel.drop,
+  placeCorner: (tile,start) => deploymentPanel.drop?.(tile,start),
   directionalSprites: true,
   walkInPlace: true,
   onSelectUnit: (slot) => select(slot),
@@ -159,6 +168,13 @@ const inspector = new Inspector($('#inspector'), {
   applyBlock: ({ offset, bytes }, label) => applyBytes(state.slot, offset, bytes, label),
   applyRaw: (offset, byte) => applyBytes(state.slot, offset, new Uint8Array([byte]), `+${offset.toString(16)}`),
   setSprite: (sprite) => setSprite(state.slot, sprite),
+  canOpenRetreat: doc => !!catalog.activeContext(doc)?.scene,
+  openRetreat: async (name, template) => {
+    await $('#battle-dialogue').onclick();
+    const card = $(`#cs-lines [data-retreat-unit="${name}-${template}"]`);
+    card?.scrollIntoView({block:'center'});
+    card?.querySelector('textarea, button, input')?.focus();
+  },
 });
 
 // ---- startup -----------------------------------------------------------
@@ -294,6 +310,7 @@ async function openBattle(doc) {
 
 let mapLoadRevision = 0;
 async function loadMapFor(doc) {
+  deploymentPanel.clear();
   const revision = ++mapLoadRevision;
   const mapId = catalog.chosenMap(doc);
   state.grid = null;
@@ -379,7 +396,7 @@ async function renderMapHeader() {
   const legacy = catalog.legacyChoice(doc);
   $('#map-legacy').hidden = !legacy || catalog.hasChoice(doc);
   $('#map-legacy').title = legacy ? `Use the older browser choice ${legacy} for this game and project.` : '';
-  const notes = [`Cyan outlines mark ${playerStartTiles(doc).length} recorded friendly starting tiles (including guests). The complete player deployment boundary is not yet mapped.`];
+  const notes = [`Cyan outlines mark ${playerStartTiles(doc).length} recorded friendly starting tiles (including guests). Green outlines mark the player deployment area when the selected stage has one.`];
   if (contexts.length > 1) {
     const mapCount = new Set(contexts.map((c) => c.map)).size;
     notes.push(`Shared unit file: ${contexts.length} recorded uses${mapCount > 1 ? ` on ${mapCount} maps` : ''}. Unit edits affect every use.`);
@@ -406,6 +423,7 @@ async function renderMapHeader() {
   for (const m of catalog.maps) allGroup.append(new Option(catalog.mapLabel(m), m.id, false, m.id === chosen));
   sel.append(suggestedGroup, allGroup);
   sel.value = chosen || '';
+  void deploymentPanel.show(doc,context,state.grid,catalog);
   const forDoc = doc;
   catalog.suggest(doc).then((list) => {
     if (state.doc !== forDoc || revision !== mapHeaderRevision) return;
@@ -678,7 +696,7 @@ async function addCharacter(character) {
     state.slot = slot;
     const start = sync.startOf(doc);
     const scene = start && sync.pairs.find((p) => p.doc === doc && p.unit === doc.units[slot])?.sceneAdded;
-    toast(`${sync.name(character)} added as slot ${slot} (${SIDES[side].label.toLowerCase()}), on the field${scene ? `, and standing there in ${start.file.replace('.dat', '')} (the scene before the battle)` : ''}. The battle's ${side === 'enemy' ? 'enemy' : 'ally'} count went up by 1.`);
+    toast(`${sync.name(character)} added as slot ${slot} (${SIDES[side].label.toLowerCase()}), on the field${scene ? `, and standing there in ${start.file.replace('.dat', '')} (the scene before the battle)` : ''}. The battle's ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count went up by 1.`);
   } catch (err) {
     toast(err.message, true);
   }
@@ -711,6 +729,7 @@ async function addGeneric(key){
   const doc=state.doc;
   try{
     await renderGenericPicker();const group=genericChoices.find(g=>g.key===key),side=SIDES[$('#add-side').value];
+    if(side.recruit || side.retreat)throw new Error('This battle role needs a named character. Use Add special character, or select a regular role for a generic.');
     const units=doc.unitSlots().map(s=>doc.row(s)),near=units.find(r=>readField(r,FIELD.team)===side.team)||units[0];
     const [x,y]=freeTileNear(near?readField(near,FIELD.x):0,near?readField(near,FIELD.z):0);
     if(state.grid&&(!state.grid.tileAt(x,y)||state.grid.tileAt(x,y).object))throw new Error('No free tile found on this map.');
@@ -725,12 +744,16 @@ async function addGeneric(key){
 }
 
 // ---- rendering ---------------------------------------------------------
+function showStartTiles() {
+  const recorded = !state.grid || catalog.chosenMap(state.doc) === catalog.battleLink(state.doc)?.map;
+  const tiles = $('#toggle-start-tiles').checked && recorded ? [...deploymentPanel.tiles,...playerStartTiles(state.doc)] : [];
+  activeView().setStartTiles(tiles);
+}
 function renderAll() {
   if (!state.doc) return;
   const slots = state.doc.unitSlots();
   if(!slots.includes(state.slot))state.slot=slots[0]??null;
-  const startTiles = $('#toggle-start-tiles').checked && (!state.grid || catalog.chosenMap(state.doc) === catalog.battleLink(state.doc)?.map) ? playerStartTiles(state.doc) : [];
-  activeView().setStartTiles(startTiles);
+  showStartTiles();
   activeView().setUnits(slots.map(unitView), state.slot);
   inspector.render(state.doc, state.slot, state.grid || mapView.grid);
   renderRoster();
@@ -748,7 +771,8 @@ function renderRoster() {
     const tile = state.grid?.tileAt(u.x, u.y);
     const tr = document.createElement('tr');
     if (s === state.slot) tr.className = 'active';
-    const lvl = `${readField(row, FIELD.levelBase)}${readField(row, FIELD.levelMod) ? `+${readField(row, FIELD.levelMod)}` : ''}`;
+    const bonus = readField(row, FIELD.levelMod);
+    const lvl = String(readField(row, FIELD.levelBase)) + (bonus > 0 ? '+' + bonus : bonus || '');
     tr.innerHTML = `
       <td class="num">${s}${doc.isNew(s) ? ' <span class="new-badge">new</span>' : ''}</td>
       <td><span class="team-dot t${u.team}"></span>${escapeHtml(u.name || '—')}${u.leader ? ' <span class="crown" title="Leader">★</span>' : ''}</td>
@@ -827,22 +851,18 @@ async function countWarnings(doc) {
   if (!stages.length) return [];
   const edited = doc.dirty || state.editedFiles?.has(`battle/entry/${doc.fileName}`);
   if (!edited) return [];
-  let allies = 0, others = 0;
-  for (const s of doc.unitSlots()) {
-    const row = doc.row(s);
-    if (readField(row, FIELD.appears) !== 1) continue;
-    if (readField(row, FIELD.team) === ALLY_TEAM) allies++; else others++;
-  }
+  const fixed = fieldCounts(doc.units);
   const out = [];
   const limit = battleLimit();
   for (const stage of stages) {
     const c = await stageCounts(stage);
-    const total = c.deployment + Math.max(allies, c.allies) + Math.max(others, c.others);
+    const total = STAGE_SIDES.reduce((n, side) => n + Math.max(fixed[side.key], c[side.key]), c.deployment);
     if (total > limit) {
       out.push({text: `Stage ${stage} needs ${total} slots including deployment and guests. The limit is ${limit}.`});
       continue;
     }
-    for (const [side, field, count, team] of [['allies', allies, c.allies, ALLY_TEAM], ['enemies', others, c.others, 2]]) {
+    for (const { label: side, key, team } of STAGE_SIDES) {
+      const field = fixed[key], count = c[key];
       if (field <= count) continue;
       out.push({
         text: `Stage ${stage} loads ${count} ${side}, but ${field} are on the field: the last ${field - count} won't appear in battle.`,
@@ -938,7 +958,7 @@ $('#battle-dialogue').onclick = async () => {
 let dataEditor = null;
 let openingDataEditor = null;
 const battleConditions = new BattleConditionsPanel({
-  catalog, tables:()=>state.tables, doc:()=>state.doc, readOnly:()=>!!state.info?.readOnly,
+  catalog, battleLimit, tables:()=>state.tables, doc:()=>state.doc, readOnly:()=>!!state.info?.readOnly,
   toast, chapterChanged:chapter=>{ensureCutscenes().chapterFiles.add(chapter);updateToolbar();}, onChange:()=>{if(dataEditor?.dat)dataEditor.refreshBattleData();updateToolbar();},
 });
 $('#battle-conditions').onclick=()=>battleConditions.open();
@@ -1131,6 +1151,7 @@ $('#add-unit').onclick = () => duplicateUnit(state.slot);
 $('#add-character').onfocus = renderCharacterPicker;
 $('#add-character').onchange = (e) => { const key=e.target.value,c=/^(form|custom):/.test(key)?key:Number(key); e.target.value = ''; addCharacter(c); };
 $('#add-generic').onfocus=()=>renderGenericPicker().catch(e=>toast(e.message,true));
+populateBattleRoles($('#add-side'));
 $('#add-generic').onchange=e=>{const key=e.target.value;e.target.value='';addGeneric(key);};
 $('#remove-unit').onclick = () => removeUnit(state.slot);
 $('#save').onclick = () => save();

@@ -123,6 +123,9 @@ def links(value, custom=None):
             result.append({'roster': fight['path'].split('/')[-1][:-4], 'title': fight['title'],
                            'map': fight.get('mapFile', MAP_FILE), 'mapNumber': fight.get('mapNumber', MAP),
                            'place': fight['node'], 'stage': fight['stage'],
+                           'sourceStage': fight.get('sourceStage', 241),
+                           'sourceMapNumber': fight.get('sourceMapNumber', fight.get('mapNumber', MAP)),
+                           'startingArea': fight.get('startingArea'),
                            'scene': scene_path(fight, directory).split('/')[-1][:-4], 'custom': 'sourceMap' in fight,
                            'chapter': SCENE_DIRECTORY_PREFIXES[directory], 'storyStage': scene_id(fight, directory)})
     return result
@@ -206,6 +209,8 @@ def patch_battle(data, fights, counts):
         row[0x30:0x3a] = bytes(10)
         if 'sourceStage' in fight:
             row[0xda:0xdc] = bytes(2)  # Never load the template's special roster.
+        if 'startingArea' in fight:
+            row[0x0e] = fight['startingArea']['facing']
         changes[stage] = row
     replacements = {17: stages.replace(changes)}
     if custom_maps := [fight for fight in fights if 'sourceMapNumber' in fight]:
@@ -214,12 +219,21 @@ def patch_battle(data, fights, counts):
         formations = Xlce(pak.entry(45))
         if formations.row_size != 12:
             raise ValueError('Unsupported map deployment table')
+        cloned = Xlce(clone_map_rows(formations, custom_maps))
+        overrides = {}
         for fight in custom_maps:
+            if 'startingArea' in fight:
+                area = fight['startingArea']
+                at = area['facing'] * 2
+                row = bytearray(cloned.row(fight['mapNumber']))
+                row[at:at+2] = bytes((area['x'], area['y']))
+                overrides[fight['mapNumber']] = row
+                continue
             direction = stages.row(fight['sourceStage'])[0x0e]
             coords = formations.row(fight['sourceMapNumber'])[2 * direction:2 * direction + 2]
             if direction >= 4 or len(coords) != 2 or 255 in coords:
                 raise ValueError(f"{fight['title']} needs a template with a player deployment origin")
-        replacements[45] = clone_map_rows(formations, custom_maps)
+        replacements[45] = cloned.replace(overrides) if overrides else cloned.data
     return replace(dat, pak, replacements)
 
 
@@ -445,7 +459,7 @@ _TASK_WIDTHS = (0,3,3,2,1,4,1,1,1,1,1,1,1,1,1,3,2,3,2,1,2,4,2,1,0,1,1,3,1,2,0,3,
 _COND_WIDTHS = (4,4,2,3,2,4,4,4,4,4,4,5,4,4,3,2,2,2,4,4,4,4,2,3,3,4,4,3,3,2,3,2,3,3,2,3,2,4,2)
 
 
-def split_invocations(data):
+def split_invocations(data, *, action_end=None, records=None):
     if data[:4] != b'INVK':
         raise ValueError('Invalid chapter invocation bank')
     count = u16(data, 4)
@@ -455,9 +469,13 @@ def split_invocations(data):
     groups, ids, locations = [], set(), set()
     for index, (begin, end) in enumerate(zip(offsets, offsets[1:])):
         at = begin + 2
+        if records is not None:
+            records.append([])
         for _ in range(u16(data, begin)):
-            ids.add(u16(data, at))
+            key = u16(data, at)
+            ids.add(key)
             at += 2
+            start = at
             while at < end:
                 op = u16(data, at)
                 at += 2
@@ -475,6 +493,10 @@ def split_invocations(data):
                     raise ValueError(f'Unsupported chapter invocation operation {op:#x}')
             else:
                 raise ValueError('Truncated chapter invocation')
+            if index == 2 and action_end is not None:
+                action_end[key] = data[start:at]
+            if records is not None:
+                records[-1].append(data[start-2:at])
         padding = data[at:end]
         if at == begin + 2 and padding.startswith(b'\xff\xff'):
             padding = padding[2:]  # empty stock group sentinel
@@ -645,6 +667,14 @@ def build(read, value, editor, custom=None, limit=CAPACITY, assets=None, editor_
         if 'sourceMap' in fight:
             path = map_path(fight)
             result[path] = assets[path] if path in assets else read(f"bg/{fight['sourceMap']}.dat")
+            if 'startingArea' in fight:
+                width, depth = struct.unpack_from('<HH', archive(result[path])[1].entry(0), 0x56)
+                area = fight['startingArea']
+                # Opposite corner of the rotated four-wide, three-deep rectangle.
+                dx, dy = ((-2, -3), (3, -2), (2, 3), (-3, 2))[area['facing']]
+                x, y = area['x'], area['y']
+                if not (0 <= x < width and 0 <= y < depth and 0 <= x+dx < width and 0 <= y+dy < depth):
+                    raise ValueError(f"{fight['title']}: all 12 starting tiles must fit the {width} × {depth} battlefield.")
         text.update({f'{STRONGHOLD}{name_id:03d}_{suffix}': fight['title'].encode('utf-8') for suffix in ('NAME', 'NAME_2LINES')})
         text[f'{STRONGHOLD}{name_id:03d}_TEXT'] = fight['description'].encode('utf-8')
     result[BATTLE] = patch_battle(read(BATTLE), fights, counts)

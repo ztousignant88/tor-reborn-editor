@@ -1,4 +1,4 @@
-"""Standing sprites for the shop-hiring status picture (Steam loader).
+"""Standing sprites for the shop-hiring status picture.
 
 The game shows a class picture in the Hire screen's status panel, chosen by class
 and race, so special sprites and unique-class mismatches (a hawkman Vartan shows

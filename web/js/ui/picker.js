@@ -38,11 +38,11 @@ export function createPicker({ options, value, onChange, emptyLabel = '— none 
     id.textContent = /^\d+$/.test(String(v))?`#${v}`:'';
     addLook(button,byId.get(String(v)));
     button.append(name, id);
-    button.title = [help, `${d.name} (#${v})`].filter(Boolean).join('\n\n');
+    button.title = [help, `${d.name} (#${v})`, byId.get(String(v))?.preview].filter(Boolean).join('\n\n');
   };
   button.setHelp = (text) => {
     help = text;
-    button.title = [help, `${describe(button.value).name} (#${button.value})`].filter(Boolean).join('\n\n');
+    button.title = [help, `${describe(button.value).name} (#${button.value})`, byId.get(String(button.value))?.preview].filter(Boolean).join('\n\n');
     button.setAttribute('aria-description', help);
   };
   button.setValue(value);
@@ -74,14 +74,23 @@ function open(anchor, options, emptyLabel, choose,allowRaw=true) {
   const list = document.createElement('div');
   list.className = 'picker-list';
   el.append(input, list);
+  const preview = options.some(o => o.preview) ? document.createElement('div') : null;
+  if (preview) {
+    el.classList.add('has-option-preview');
+    preview.className = 'picker-option-preview';
+    preview.setAttribute('role', 'status');
+    el.append(preview);
+  }
   (anchor.closest('dialog[open]')??document.body).append(el);
 
   const rect = anchor.getBoundingClientRect();
-  const width = Math.max(rect.width, 280);
+  const width = Math.min(window.innerWidth - 16, Math.max(rect.width, preview ? 430 : 280));
   el.style.width = `${width}px`;
   el.style.left = `${Math.min(rect.left, window.innerWidth - width - 8)}px`;
   const below = window.innerHeight - rect.bottom;
-  if (below < 320 && rect.top > below) el.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+  const above = below < (preview ? 430 : 320) && rect.top > below;
+  if (preview) el.style.maxHeight = Math.min(430, (above ? rect.top : below) - 8) + 'px';
+  if (above) el.style.bottom = `${window.innerHeight - rect.top + 4}px`;
   else el.style.top = `${rect.bottom + 4}px`;
 
   let active = 0;
@@ -101,7 +110,7 @@ function open(anchor, options, emptyLabel, choose,allowRaw=true) {
     shown = options.filter((o) => {
       if (!q || String(o.id) === q.replace('#', '')) return true;
       if (raw !== null && q.startsWith('#')) return false;
-      const label = `${o.name ?? ''} ${o.group ?? ''} #${o.id}`.toLowerCase();
+      const label = `${o.name ?? ''} ${o.group ?? ''} #${o.id} ${o.preview ?? ''}`.toLowerCase();
       return terms.every((term) => label.includes(term));
     });
     if (allowRaw && Number.isSafeInteger(raw) && !shown.some((o) => String(o.id) === String(raw))) {
@@ -128,27 +137,30 @@ function open(anchor, options, emptyLabel, choose,allowRaw=true) {
         row.append(slot);
       }
       row.append(name, id);
+      if (preview) row.addEventListener('pointerenter', () => move(i, false));
       row.addEventListener('pointerdown', (e) => { e.preventDefault(); pick(o.id); });
       list.append(row);
       rows.push(row);
       if (o.art || o.look) artObserver.observe(row);
     });
     if (!shown.length) list.innerHTML = '<div class="picker-empty">No matches</div>';
+    if (preview) preview.textContent = shown[active]?.preview || '';
   };
   const pick = (id) => { closePopover(); choose(id); anchor.focus(); };
 
   input.addEventListener('input', () => { active = 0; render(); });
-  const move = (index) => {
+  const move = (index, scroll = true) => {
     rows[active]?.classList.remove('active');
     active = Math.max(0, Math.min(index, rows.length - 1));
     rows[active]?.classList.add('active');
-    rows[active]?.scrollIntoView({ block: 'nearest' });
+    if (scroll) rows[active]?.scrollIntoView({ block: 'nearest' });
+    if (preview) preview.textContent = shown[active]?.preview || '';
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { move(active + 1); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { move(active - 1); e.preventDefault(); }
     else if (e.key === 'Enter' && shown[active]) { pick(shown[active].id); e.preventDefault(); }
-    else if (e.key === 'Escape') { closePopover(); anchor.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePopover(); anchor.focus(); }
   });
 
   const outside = (e) => { if (!el.contains(e.target) && e.target !== anchor) closePopover(); };

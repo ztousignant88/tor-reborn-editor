@@ -27,7 +27,7 @@ export function genericRoster(docs,tables,labels){
   for(const g of groups.values())if(!g.ais.size)g.ais=classAis.get(g.cls)??new Map();
   return [...groups.values()].filter(g=>g.ais.size).sort((a,b)=>a.label.localeCompare(b.label));
 }
-export function makeGeneric(group,tables,{team=2,guest=false,x=0,y=0,dir=0,level=1,random=Math.random}={}){
+export function makeGeneric(group,tables,{team=2,guest=false,ai:useAI=team!==1||guest,x=0,y=0,dir=0,level=1,random=Math.random}={}){
   if(!group?.donors.length)throw new Error('Choose a generic class and race.');
   const donor=pick(group.donors,random),row=donor.row.slice(),set=(field,n)=>row.set(encodeField(field,n),field.offset);
   const template=pick(group.family.ids,random),names=tables.isFemale(template)?[2,4]:[1,3,5];
@@ -37,7 +37,8 @@ export function makeGeneric(group,tables,{team=2,guest=false,x=0,y=0,dir=0,level
   set(FIELD.x,x);set(FIELD.z,y);set(FIELD.facing,dir);set(FIELD.levelBase,level);set(FIELD.levelMod,0);
   set(FIELD.element,1+Math.floor(random()*8));
   const ai=[...group.ais].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]?.[0]??readField(donor.row,FIELD.ai);
-  set(FIELD.ai,team===1&&!guest?0:ai);
+  set(FIELD.ai,useAI?(ai||1):0);
+  row[0x19]=0;
   const sprite=tables.spriteFor(row,donor.row,donor.sprite);if(!sprite)throw new Error('No compatible graphics for this generic template.');
   return {row,sprite};
 }

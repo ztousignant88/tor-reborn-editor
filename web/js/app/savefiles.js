@@ -14,6 +14,17 @@ function confirmOverwrite(paths) {
   }
 }
 
+async function writeTracked(f, overwrite) {
+  const {scope,revision,originalSize}=f.dat;
+  let result;
+  do {
+    result=await source.write(f.path,f.bytes,{scope,revision,originalSize,overwrite,visualNames:f.visualNames});
+    if(result.overwrite){confirmOverwrite([f.path]);overwrite=result.overwrite;}
+  } while(result.overwrite);
+  f.savedSize=result.size;
+  Object.assign(f.dat,{originalSize:result.size,scope:result.scope,revision:result.revision,view:result.view});
+}
+
 /** files: [{ path, bytes, originalSize, dat }] -> writes them and updates FileTable.bin. */
 export async function saveDataFiles(files) {
   if (!files.length) return [];
@@ -22,19 +33,7 @@ export async function saveDataFiles(files) {
     const plan = await source.checkSave(files.map(f => ({path:f.path,...options(f)})));
     if (plan.conflicts.length) confirmOverwrite(plan.conflicts.map(f => f.path));
     const confirmed = new Map(plan.conflicts.map(f => [f.path,f.overwrite]));
-    for (const f of files) {
-      let overwrite = confirmed.get(f.path);
-      let result;
-      do {
-        result = await source.write(f.path, f.bytes, {...options(f),overwrite});
-        if (result.overwrite) {
-          confirmOverwrite([f.path]);
-          overwrite = result.overwrite;
-        }
-      } while (result.overwrite);
-      f.savedSize = result.size;
-      Object.assign(f.dat,{originalSize:result.size, scope:result.scope, revision:result.revision, view:result.view});
-    }
+    for (const f of files) await writeTracked(f,confirmed.get(f.path));
     return files.map(f => f.path);
   }
   const { bytes: table } = await source.read('FileTable.bin');
@@ -42,6 +41,11 @@ export async function saveDataFiles(files) {
   const changed = files.filter(f => getRecordedSize(table,f.path) !== f.originalSize);
   if (changed.length) confirmOverwrite(changed.map(f => f.path));
   for (const f of files) {
+    if(f.dat?.scope){
+      await writeTracked(f);
+      setRecordedSize(table,f.path,f.savedSize);
+      continue;
+    }
     const result = await source.write(f.path, f.bytes, f.dat);
     f.savedSize = result.size ?? f.bytes.length;
     if (f.dat) Object.assign(f.dat,{originalSize:f.savedSize,view:result.view});
