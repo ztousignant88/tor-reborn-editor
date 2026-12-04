@@ -4,10 +4,10 @@ import json
 import re
 import struct
 
-from class_art import ARCHIVE, ROOT, read_pose, standing_picture
+from class_art import ARCHIVE, ROOT, STANDING, read_pose, standing_picture
 from integrated_content import rebuild_textures, textures
 from local_game_art import battle_palettes, decode_texture, indexed_object, rebuild_texture, texture_bank
-from tools.menu_mods.compiler.spell_icons import TextureArc, replace_single_pak
+from tools.menu_mods.compiler.spell_icons import TextureArc, align, replace_single_pak
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, u16
 
 BATTLE = 'battle/battle_data_release.dat'
@@ -67,19 +67,28 @@ def build(battle, saved_art, visible_art, body, character, class_id):
     current = klass[column]
     reuse = (FIRST_ICON <= current < NONE and current not in reserved and
              references.count(current) == 1 and all(name in base for name in icon_names(current)))
-    if reuse:
-        icon = donor = current
-    else:
+    icon = current
+    if not reuse:
         icon = next((i for i in range(FIRST_ICON, NONE) if i not in occupied | reserved and i not in references), None)
         if icon is None:
             raise ValueError('All 58 class-list artwork slots are in use.')
-        donor = 6 if family else 35 if sex == 1 else 17
 
+    # Preserve the native standing-pose scale and foot line. Stock class-list
+    # pictures have several canvas widths, even within the humanoid classes.
+    donor = 6 if family else 35 if sex == 1 else 17
     unit, face = (base[name] for name in icon_names(donor))
     w, h = struct.unpack_from('<HH', unit, 8)
     foot = decode_texture(unit).bounds()[3]
-    scale = min(1, (w / 2 - 2) / max(1, pivot - left, right - pivot), (foot - 2) / (bottom - top))
-    standing = standing_picture(pose, pivot, w, h, scale, foot)
+    scale = min(1, (foot - 2) / (bottom - top))
+    widths = sorted(STANDING)
+    width = next((size for size in widths if size >= w and size - 4 >= (right - left) * scale), widths[-1])
+    if width != w:
+        unit = base[STANDING[width]]
+    scale = min(scale, (width - 4) / (right - left))
+    # Keep the pose pivot centered unless an asymmetric pose needs room on one side.
+    origin = width / 2 - pivot * scale
+    dx = max(2 - left * scale - origin, min(0, width - 2 - right * scale - origin))
+    standing = standing_picture(pose, pivot, width, h, scale, foot, dx)
     head = pose.crop((0, top, pose.width, min(bottom, top + 36))).bounds()
     face_center = (head[0] + head[2]) / 2
     face_art = pose.sample(64, 64, face_center - 32, top - 4, 1)
@@ -90,7 +99,8 @@ def build(battle, saved_art, visible_art, body, character, class_id):
         replacements = textures(arc)
         for name, btx in output.items():
             existing = replacements[name]
-            replacements[name] = existing[:32] + btx + existing[32 + len(btx):]
+            body = struct.pack('<I', len(btx)) + existing[4:32] + btx
+            replacements[name] = body.ljust(align(len(body)), b'\0')
         art = rebuild_textures(arc, replacements)
     else:
         art = arc.append(output)
