@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 // Unit editor panel: every field of the selected unit record, grouped.
 
 import { FIELD, UNKNOWN_BYTES, readField, canExpandLoadout, initializeBattleLoadout, STOCK_LOADOUT_SLOTS, EXPANDED_LOADOUT_SLOTS } from '../game/entryunit.js';
@@ -91,7 +92,7 @@ export class Inspector {
         h('div', { class: 'sub' }, 'Carried items'), this.slots('item', 4, ['id', 'drop']),
         h('div', { class: 'sub' }, 'Drops on defeat'), this.slots('drop', 4, ['id', 'qty', 'chance']),
         this.field('endBattleLoot'),
-        h('div', { class: 'sub' }, 'Drops when the story removes the unit (Likely)'), this.slots('storyDrop', 4, ['id', 'qty', 'chance'])),
+        h('div', { class: 'sub', title: battleFieldHelp(FIELD.storyDrop0_id) }, 'Drops when the story removes the unit'), this.slots('storyDrop', 4, ['id', 'qty', 'chance'])),
       group('skills', 'Skills', this.slots('skill', loadoutSlots, ['id', 'rank']),
         wantsExpandedLoadout && loadoutSlots === STOCK_LOADOUT_SLOTS
           ? h('div', {},
@@ -121,8 +122,8 @@ export class Inspector {
     const fd = FIELD[key];
     const row = this.doc.row(this.slot);
     const value = readField(row, fd);
-    const label = labelOverride ?? fd.label;
-    const help = battleFieldHelp(fd);
+    const label = displayLabel(labelOverride ?? fd.label);
+    const help = labelHelp(fd.label, battleFieldHelp(fd));
     const t = this.ctx.tables;
     let control;
     if (fd.kind === 'bool') {

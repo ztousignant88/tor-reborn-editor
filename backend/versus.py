@@ -13,11 +13,11 @@ from pathlib import Path
 from random import shuffle
 import struct
 
-import battle_encounters
-import ai_choices_data
-import save_editor
-import versus_generic_teams
-import versus_loadouts
+from . import battle_encounters
+from . import ai_choices_data
+from . import save_editor
+from . import versus_generic_teams
+from . import versus_loadouts
 from tools.menu_mods.compiler.class_text import read_archive
 from tools.menu_mods.compiler.loadout_controls import KEY as LOADOUT_KEY, write_entry_spells
 from tools.menu_mods.compiler.tor_formats import Xlce, filetable_records, u16, u32
@@ -85,7 +85,7 @@ def pilot_ini(meta, steam, expanded, queue_key):
 
 
 def project_options(config):
-    import menu_runtime
+    from . import menu_runtime
 
     state = config.state()
     name = config.open_project()
@@ -111,7 +111,7 @@ def random_loadout_options(runtime, name, settings):
 
 
 def configure(config, body):
-    import menu_runtime
+    from . import menu_runtime
 
     if not isinstance(body, dict):
         raise ValueError("Choose a Versus project setting.")
@@ -135,7 +135,7 @@ def configure(config, body):
 
 
 def require_project(config, count=None, *, random_loadouts=False):
-    import menu_runtime
+    from . import menu_runtime
 
     name = config.open_project()
     if not name:
@@ -390,7 +390,7 @@ class GameData:
 def stock_ai():
     return {
         int(klass): choices
-        for klass, choices in json.loads((Path(__file__).parent / "web/data/versus-ai.json").read_bytes()).items()
+        for klass, choices in json.loads((Path(__file__).resolve().parents[1] / "web/data/versus-ai.json").read_bytes()).items()
     }
 
 
@@ -667,10 +667,10 @@ def training_assets(game, arena, teams, positions):
 def get(handler, route):
     config = handler.config
     if route == API + "queue":
-        import versus_queue
+        from . import versus_queue
         return handler._json(versus_queue.status(config))
     if route == API + "tournaments":
-        import versus_tournaments
+        from . import versus_tournaments
         return handler._json(versus_tournaments.status(config))
     if route == API + "result":
         return handler._json({"result": last_result(config.data_root.parent / "menu-mods.log")})
@@ -716,14 +716,14 @@ def post(handler, route, atomic_replace):
     body = json.loads(handler.rfile.read(length))
     config = handler.config
     if route == API + "tournaments":
-        import versus_tournaments
+        from . import versus_tournaments
         if config.read_only:
             raise PermissionError("The editor is running in read-only mode.")
         with config.write_lock:
             require_project(config)
             return handler._json(versus_tournaments.update(config, body, atomic_replace))
     if route in (API + "project", API + "save", API + "queue"):
-        import versus_queue
+        from . import versus_queue
         if config.read_only:
             raise PermissionError("The editor is running in read-only mode.")
         with config.write_lock:

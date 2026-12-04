@@ -3,7 +3,7 @@
 import struct
 from hashlib import sha256
 
-from ai_choices_data import rebuild_pakd
+from backend.ai_choices_data import rebuild_pakd
 from . import loadout_layout
 from .spell_icons import align, name_hash
 from .tor_formats import DatArchive, Pakd

@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import { FORMULA_DOMAINS, formulaReferences, formulaTable, formulaValue, setFormulaValue } from '../game/formulas.js';
 import { touchBattleData } from '../game/battledata.js';
 import { STATUS_NAMES } from '../game/aistatusnames.js';
@@ -159,15 +160,15 @@ export class FormulaEditor {
       const row = document.createElement('tr');
       const label = document.createElement('th');
       label.scope = 'row';
-      label.textContent = field.label;
+      label.textContent = displayLabel(field.label);
       if (field.binding) {
         const binding = formulaValue(table.row(0), field) / 100;
         const name = Number.isInteger(binding) && binding > 0
           ? field.binding === 'status' ? STATUS_NAMES[binding] : this.editor.name('skill', binding)
           : null;
-        label.textContent = name || `${field.label} · ${binding ? '#' + binding : 'Unassigned'}`;
+        label.textContent = name || `${displayLabel(field.label)} · ${binding ? '#' + binding : 'Unassigned'}`;
       }
-      if (field.help) label.title = field.help;
+      label.title = labelHelp(field.label, field.help);
       row.append(label);
       domain.sides.forEach((side, index) => {
         const key = id + index;
@@ -179,6 +180,7 @@ export class FormulaEditor {
         const input = document.createElement('input');
         input.type = 'number';
         input.step = '1';
+        if (label.title) input.title = label.title;
         input.min = field.type === 'int' ? '-32768' : '0';
         input.max = field.type === 'int' ? '32767' : '65535';
         input.value = String(current);

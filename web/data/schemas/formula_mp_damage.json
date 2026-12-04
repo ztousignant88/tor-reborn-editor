@@ -2445,7 +2445,7 @@
     },
     {
       "label": "Additional stored values",
-      "help": "These values are shown for reference. The source of the extra action-element inputs and the role of the remaining stored words need further investigation.",
+      "help": "The source of the extra action-element inputs and the role of the remaining stored words need further investigation.",
       "fields": [
         {
           "offset": 48,
@@ -2453,7 +2453,8 @@
           "type": "int",
           "label": "Stored word +0x030",
           "key": "mp_030",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3100,
             200,
@@ -2474,7 +2475,8 @@
           "type": "int",
           "label": "Stored word +0x032",
           "key": "mp_032",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3200,
             200,
@@ -2495,7 +2497,8 @@
           "type": "int",
           "label": "Stored word +0x034",
           "key": "mp_034",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3300,
             200,
@@ -2516,7 +2519,8 @@
           "type": "int",
           "label": "Stored word +0x036",
           "key": "mp_036",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3400,
             200,
@@ -2537,7 +2541,8 @@
           "type": "int",
           "label": "Stored word +0x038",
           "key": "mp_038",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3500,
             200,
@@ -2558,7 +2563,8 @@
           "type": "int",
           "label": "Stored word +0x03A",
           "key": "mp_03a",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3600,
             200,
@@ -2579,7 +2585,8 @@
           "type": "int",
           "label": "Stored word +0x03C",
           "key": "mp_03c",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3700,
             200,
@@ -2600,7 +2607,8 @@
           "type": "int",
           "label": "Stored word +0x03E",
           "key": "mp_03e",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3800,
             200,
@@ -2621,7 +2629,8 @@
           "type": "int",
           "label": "Stored word +0x040",
           "key": "mp_040",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2200,
             200,
@@ -2642,7 +2651,8 @@
           "type": "int",
           "label": "Stored word +0x042",
           "key": "mp_042",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2300,
             200,
@@ -2663,7 +2673,8 @@
           "type": "int",
           "label": "Stored word +0x044",
           "key": "mp_044",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2400,
             200,
@@ -2684,7 +2695,8 @@
           "type": "int",
           "label": "Stored word +0x046",
           "key": "mp_046",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2500,
             200,
@@ -2705,7 +2717,8 @@
           "type": "int",
           "label": "Stored word +0x048",
           "key": "mp_048",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2600,
             200,
@@ -2726,7 +2739,8 @@
           "type": "int",
           "label": "Stored word +0x04A",
           "key": "mp_04a",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2700,
             200,
@@ -2747,7 +2761,8 @@
           "type": "int",
           "label": "Stored word +0x04C",
           "key": "mp_04c",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2800,
             200,
@@ -2768,7 +2783,8 @@
           "type": "int",
           "label": "Stored word +0x04E",
           "key": "mp_04e",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             2900,
             200,
@@ -2789,7 +2805,8 @@
           "type": "int",
           "label": "Stored word +0x050",
           "key": "mp_050",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             3000,
             200,
@@ -2810,7 +2827,8 @@
           "type": "int",
           "label": "Action element context · Air",
           "key": "mp_0f8",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2831,7 +2849,8 @@
           "type": "int",
           "label": "Action element context · Earth",
           "key": "mp_0fa",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2852,7 +2871,8 @@
           "type": "int",
           "label": "Action element context · Lightning",
           "key": "mp_0fc",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2873,7 +2893,8 @@
           "type": "int",
           "label": "Action element context · Water",
           "key": "mp_0fe",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2894,7 +2915,8 @@
           "type": "int",
           "label": "Action element context · Fire",
           "key": "mp_100",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2915,7 +2937,8 @@
           "type": "int",
           "label": "Action element context · Ice",
           "key": "mp_102",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2936,7 +2959,8 @@
           "type": "int",
           "label": "Action element context · Light",
           "key": "mp_104",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,
@@ -2957,7 +2981,8 @@
           "type": "int",
           "label": "Action element context · Dark",
           "key": "mp_106",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on MP damage in Reborn has not been verified.",
           "stock": [
             0,
             100,

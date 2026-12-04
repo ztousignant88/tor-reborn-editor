@@ -91,7 +91,7 @@ def fingerprint(files, row):
 
 def merge_archive(resolve, values):
     """Merge by texture name while preserving the original resource IDs."""
-    from integrated_content import rebuild_textures
+    from .integrated_content import rebuild_textures
 
     archive, pack, original = texture_arc(values[0])
     arcs = [original, *(texture_arc(data)[2] for data in values[1:])]

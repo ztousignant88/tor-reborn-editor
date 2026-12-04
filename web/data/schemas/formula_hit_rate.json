@@ -2214,7 +2214,8 @@
           "type": "uint",
           "label": "Skill: <not used> 0006",
           "key": "skill_not_used_0006",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2257,7 +2258,8 @@
           "type": "uint",
           "label": "Skill: <not used> 0009",
           "key": "skill_not_used_0009",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2300,7 +2302,8 @@
           "type": "uint",
           "label": "Skill: <not used> 000D",
           "key": "skill_not_used_000d",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2343,7 +2346,8 @@
           "type": "uint",
           "label": "Skill: <not used> 0006",
           "key": "skill_not_used_0006_2",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2386,7 +2390,8 @@
           "type": "uint",
           "label": "Skill: <not used> 0009",
           "key": "skill_not_used_0009_2",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2429,7 +2434,8 @@
           "type": "uint",
           "label": "Skill: <not used> 000D",
           "key": "skill_not_used_000d_2",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2472,7 +2478,8 @@
           "type": "int",
           "label": "No known Reborn use +D2",
           "key": "finisher_attack",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,
@@ -2515,7 +2522,8 @@
           "type": "int",
           "label": "No known Reborn use +E0",
           "key": "defend",
-          "editable": false,
+          "editable": true,
+          "help": "Experimental. The effect of this value on accuracy in Reborn has not been verified.",
           "stock": [
             0,
             0,

@@ -4,9 +4,9 @@ import json
 import re
 import struct
 
-from class_art import ARCHIVE, ROOT, STANDING, read_pose, standing_picture
-from integrated_content import rebuild_textures, textures
-from local_game_art import battle_palettes, decode_texture, indexed_object, rebuild_texture, texture_bank
+from .class_art import ARCHIVE, ROOT, STANDING, read_pose, standing_picture
+from .integrated_content import rebuild_textures, textures
+from .local_game_art import battle_palettes, decode_texture, indexed_object, rebuild_texture, texture_bank
 from tools.menu_mods.compiler.spell_icons import TextureArc, align, replace_single_pak
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, u16
 

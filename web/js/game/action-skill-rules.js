@@ -4,7 +4,7 @@ import { STATUS_NAMES } from './aistatusnames.js';
 const planned = ['Melee weapon','Non-melee weapon','Ranged weapon except fusil','Fusil','Spell or ability (4)','Spell or ability (5)','Elemental spell','Song','Song using process 18','Ninjutsu','Special skill','Special using process 64','Katana','Magic school from Air to Necromancy'];
 const tests = [[-1,'No condition'],[0,'User HP % at least A'],[1,'User HP % at most A'],[2,'User MP % at least A'],[3,'User MP % at most A'],[4,'Always'],[6,'Planned MP cost at least A'],[8,'User lacks status A'],[9,'User has status A'],[10,'Every A turns'],[11,'User has taken at least A turns'],[12,'User has taken at most A turns'],[21,'At least B allies have status A'],[22,'At most B allies have status A'],[23,'Average allied HP % at least A'],[24,'Average allied HP % at most A'],[25,'At least A living allies'],[26,'At most A living allies'],[46,'At least A living allies in area'],[47,'At most A living allies in area'],[51,'At least A living enemies in area'],[52,'At most A living enemies in area'],[92,'Planned action leaves target alive'],[98,'Random roll at least A (0–99)'],[99,'Random roll at most A (0–99)']];
 export const skillRulePage = {
-  title:'AI action-skill rules', entry:43, width:28, first:1,
+  section:'ai', title:'AI action-skill rules', entry:43, width:28, first:1,
   about:'The AI checks rows in order for an action skill and takes the first matching row. Each row requires all its conditions. Skills listed together share this rule.',
   names(ed, rules) {
     const skills=parseXlce(ed.dat.pakd.entries[25].data), owners=new Map();

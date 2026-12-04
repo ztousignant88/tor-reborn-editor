@@ -1,7 +1,7 @@
 """Data overlay and local sprite archive for the recruited XL Dorgalua fix."""
 import struct
 
-from class_change import BATTLE, DatArchive, Pakd, Xlce, rebuild_pakd
+from .class_change import BATTLE, DatArchive, Pakd, Xlce, rebuild_pakd
 
 
 CLASS = 77

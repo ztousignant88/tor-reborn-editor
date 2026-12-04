@@ -1,22 +1,22 @@
 """Project settings and owned, reversible deployment of the bundled menu runtime."""
 from pathlib import Path
 import hashlib,json,os,subprocess,datetime,uuid
-import ai_choices_data
-import art_registry
-import class_change
-import dorgalua_xl
-import weapon_mods
-import modprep_groups
-import modprep_sets
-import starting_status_settings as statuses
-import modprep_spellsets
-import modprep_equipperms
-import enemy_equipment_overrides as equipment_overrides
-import battle_encounters
-import shop_hiring
-import hire_sprites
-import versus
-import world_map
+from . import ai_choices_data
+from . import art_registry
+from . import class_change
+from . import dorgalua_xl
+from . import weapon_mods
+from . import modprep_groups
+from . import modprep_sets
+from . import starting_status_settings as statuses
+from . import modprep_spellsets
+from . import modprep_equipperms
+from . import enemy_equipment_overrides as equipment_overrides
+from . import battle_encounters
+from . import shop_hiring
+from . import hire_sprites
+from . import versus
+from . import world_map
 from tools.menu_mods.compiler import loadout_controls
 
 BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 'ArmorResistanceFix',
@@ -170,7 +170,7 @@ def selected(config,name=None):
  return settings((config.state().get('menuRuntime')or{}).get('settings'))
 def sha(data):return hashlib.sha256(data).hexdigest()
 def bundle():
- root=Path(__file__).resolve().parent/'tools/menu_mods'
+ root=Path(__file__).resolve().parents[1]/'tools/menu_mods'
  manifest=json.loads((root/'manifest.json').read_bytes())
  if manifest.get('format')!='tor-editor-menu-runtime' or manifest.get('version')!=1:
   raise ValueError('The bundled menu mod is missing or changed; reinstall the editor update')
@@ -219,7 +219,7 @@ def ini(value):
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 
 def select_loader(value,executable_hash,sets=False):
- root=Path(__file__).resolve().parent/'tools/menu_mods'
+ root=Path(__file__).resolve().parents[1]/'tools/menu_mods'
  manifest=bundle()
  if value[battle_encounters.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('The expanded battle limit and its encounters require Steam 1.0.8.0')

@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import {knownFlag} from '../game/storyflags.js';
 
 const menuNames = [
@@ -28,7 +29,8 @@ export function referenceList(host,selected,query,onSelect) {
     const key=p.base+r.id+1;
     const button=node('button','','others-entry data-item rule-entry'+(key===selected?' active':''));
     button.type='button';button.dataset.index=key;
-    button.append(node('span',r.name,'data-name'),node('span','#'+r.id,'picker-id'));
+    button.append(node('span',p.base===60000?displayLabel(r.name):r.name,'data-name'),node('span','#'+r.id,'picker-id'));
+    if (p.base===60000) button.title=labelHelp(r.name);
     button.onclick=()=>onSelect(key);host.append(button);
   }
   if (!rows.length) host.append(node('p','No matching entries.','muted'));
@@ -37,7 +39,10 @@ export function referenceList(host,selected,query,onSelect) {
 export function referenceDetail(host,selected) {
   const p=pageFor(selected);if (!p) return false;
   const r=p.rows.find(r=>p.base+r.id+1===selected);
-  host.replaceChildren(node('h1',r?.name??p.title),node('p',r?p.title+' · #'+r.id:p.about));
+  const title=r?.name??p.title;
+  const heading=node('h1',p.base===60000?displayLabel(title):title);
+  if(p.base===60000) heading.title=labelHelp(title);
+  host.replaceChildren(heading,node('p',r?p.title+' · #'+r.id:p.about));
   if (r) {
     const info=p.base===63000?'Archive part '+r.id+' in menu/menu_layout.dat.':r.name.startsWith('Used in PSP version')?
       'Stock Reborn does not use this flag. A mod restoring the PSP behavior can read it here.':

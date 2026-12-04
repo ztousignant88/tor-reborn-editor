@@ -17,28 +17,28 @@ Usage:
                     [--projects <folder>] [--readonly] [--no-browser]
 """
 import argparse
-import art_registry
-import icon_import
-from apply_progress import ApplyProgress
-import project_merge
-import ai_validation
-import ai_choices_data
+from backend import art_registry
+from backend import icon_import
+from backend.apply_progress import ApplyProgress
+from backend import project_merge
+from backend import ai_validation
+from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
-import class_change
-import class_list_art
-import dorgalua_xl
-import generic_class_bodies
-import integrated_content
-import battle_encounters
-import guest_retreats
-import map_backdrops
-import world_map
-import weapon_mods
-import modprep_groups
-import modprep_sets
-import modprep_equipperms
-import modprep_spellsets
-import importlib.util
+from backend import class_change
+from backend import class_list_art
+from backend import dorgalua_xl
+from backend import generic_class_bodies
+from backend import integrated_content
+from backend import battle_encounters
+from backend import guest_retreats
+from backend import map_backdrops
+from backend import world_map
+from backend import weapon_mods
+from backend import modprep_groups
+from backend import modprep_sets
+from backend import modprep_equipperms
+from backend import modprep_spellsets
+from backend import menu_runtime
 import base64
 import uuid
 import hashlib
@@ -46,9 +46,9 @@ import json
 import math
 import os
 import re
-import save_editor
-import versus
-import versus_tournaments
+from backend import save_editor
+from backend import versus
+from backend import versus_tournaments
 import shutil
 import socket
 import stat
@@ -67,9 +67,6 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 WEB_ROOT = HERE / "web"
-_menu_spec = importlib.util.spec_from_file_location("tor_menu_runtime", HERE / "menu_runtime.py")
-menu_runtime = importlib.util.module_from_spec(_menu_spec)
-_menu_spec.loader.exec_module(menu_runtime)
 WRITABLE_SUFFIXES = {".dat", ".bin"}
 API_HEADER = "X-TOR-Editor"  # custom header: blocks cross-site form posts
 TABLE_NAME = "FileTable.bin"
@@ -1991,7 +1988,7 @@ def _stage_art_project(config, body, project_view=None):
                 raise ValueError("art import batch is too large")
             changes.append((rel, path, data))
         if class_picture is not None:
-            from class_import_art import add_picture
+            from backend.class_import_art import add_picture
             changes = add_picture(config, class_picture, changes, added_characters, content, read)
         if registered_new - seen:
             raise ValueError("A new art registration is missing its rebuilt file")

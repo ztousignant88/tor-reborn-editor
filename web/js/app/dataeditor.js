@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import {MenuMods}from './menumods.js';
 import {PspSpells}from './pspspells.js';
 import{RestrictionPreferences}from'./restrictionpreferences.js';
@@ -30,6 +31,7 @@ import { RaceRules } from './races.js';
 import { SetEditor } from './sets.js';
 import { CraftingEditor } from './crafting.js';
 import { AutoLoadoutsEditor } from './autoloadouts.js';
+import { AIEditor } from './aieditor.js';
 import { OthersEditor } from './others.js';
 import { syncCopies } from '../game/unitcopies.js';
 import { battleData } from '../game/battledata.js';
@@ -96,7 +98,9 @@ const PANELS = [
   { key: 'autoloadouts', title: 'Auto Loadouts', panel: 'autoloadouts' },
   { key: 'others', title: 'Others', panel: 'others' },
 ];
-const TABS = [...KINDS.filter(({ key }) => key !== 'skill'), ...PANELS];
+const SHOP = KINDS.find(kind => kind.key === 'shop');
+const AI = { key: 'ai', title: 'AI editor', panel: 'ai' };
+const TABS = [...KINDS.filter(kind => kind.key !== 'skill').map(kind => kind === SHOP ? AI : kind), ...PANELS];
 
 export class DataEditor {
   constructor(root, ctx) {
@@ -466,6 +470,7 @@ export class DataEditor {
       skillset: make(() => new SetEditor(this, 'skill')),
       crafting: make(() => new CraftingEditor(this)),
       autoloadouts: make(() => new AutoLoadoutsEditor(this)),
+      ai: make(() => new AIEditor(this)),
       others: make(() => new OthersEditor(this)),
     };
   }
@@ -554,14 +559,14 @@ export class DataEditor {
     const v = view(row);
     if (f.type === 'bytes') {
       const bytes = String(value).trim().split(/\s+/).map((h) => parseInt(h, 16));
-      if (bytes.length !== f.size || bytes.some((b) => Number.isNaN(b) || b < 0 || b > 255)) { this.ctx.toast(`${f.label}: enter ${f.size} hex bytes`, true); return false; }
+      if (bytes.length !== f.size || bytes.some((b) => Number.isNaN(b) || b < 0 || b > 255)) { this.ctx.toast(`${displayLabel(f.label)}: enter ${f.size} hex bytes`, true); return false; }
       row.set(bytes, f.offset);
       return true;
     }
     const n = Math.trunc(Number(value));
     const bits = f.size * 8;
     const [lo, hi] = f.type === 'int' ? [-(2 ** (bits - 1)), 2 ** (bits - 1) - 1] : [0, 2 ** bits - 1];
-    if (f.max != null && (!Number.isInteger(Number(value)) || Number(value) > f.max || String(value).trim() === '')) { this.ctx.toast(f.label + ' must be a whole number from ' + lo + ' to ' + f.max, true); return false; }
+    if (f.max != null && (!Number.isInteger(Number(value)) || Number(value) > f.max || String(value).trim() === '')) { this.ctx.toast(displayLabel(f.label) + ' must be a whole number from ' + lo + ' to ' + f.max, true); return false; }
     if (!Number.isFinite(n) || n < lo || n > hi) { this.ctx.toast(`${f.label}: must be ${lo} to ${hi}`, true); return false; }
     if (f.size === 1) (f.type === 'int' ? v.setInt8 : v.setUint8).call(v, f.offset, n);
     else if (f.size === 2) (f.type === 'int' ? v.setInt16 : v.setUint16).call(v, f.offset, n, true);
@@ -581,11 +586,11 @@ export class DataEditor {
       this.dataSelection = null;
       this.ctx.onOpenData?.();
     }
-    this.kind = TABS.find(tab => tab.key === key);
+    this.kind = key === 'shop' ? SHOP : TABS.find(tab => tab.key === key);
     this.filter = this.root.querySelector('#data-search').value = '';
-    this.selected = id;
+    this.selected = id ?? this.firstNamed();
     this.renderList();
-    return this.select(id);
+    return this.select(this.selected);
   }
 
   async showIntegratedMods(open, key) {
@@ -748,7 +753,7 @@ export class DataEditor {
 
   renderList() {
     this.root.querySelector('.sidebar-head').hidden = this.kind === MODS;
-    for (const b of this.root.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.kind === this.tabKey);
+    for (const b of this.root.querySelectorAll('.tabs button')) b.classList.toggle('on', b.dataset.kind === (this.kind === SHOP ? 'others' : this.tabKey));
     if (this.kind === RACES) { this.renderRaceList(); return; }
     if (this.kind === MODS) { this.mods.renderList(this.root.querySelector('#data-list'), this.selected, (i) => this.select(i)); return; }
     if (this.kind.panel) { this.panels[this.kind.panel].renderList(this.root.querySelector('#data-list'), this.selected, this.filter, (i) => this.select(i)); return; }
@@ -792,6 +797,14 @@ export class DataEditor {
       }
     }, { root: list });
     for (const b of list.children) io.observe(b);
+    if (this.kind === SHOP) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'others-back ghost';
+      back.textContent = '← Back to categories';
+      back.onclick = () => this.openOtherCategory(0);
+      list.prepend(back);
+    }
     list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }
 
@@ -1268,11 +1281,11 @@ export class DataEditor {
   fieldControl(row, i, f, kind = this.kind.key) {
     const wrap = document.createElement('label');
     wrap.className = 'field';
-    wrap.title = dataFieldHelp(kind, f);
+    wrap.title = labelHelp(f.label, dataFieldHelp(kind, f));
     const value = this.read(row, f);
     const changed = this.fieldChanged(i, f, kind) ? '<span class="changed">●</span>' : '';
     const dropChance = kind === 'armament' && f.key === 'equip_drop_chance' ? document.createElement('small') : null;
-    wrap.innerHTML = `<span class="field-label">${esc(f.label)}${changed}</span>`;
+    wrap.innerHTML = `<span class="field-label">${esc(displayLabel(f.label))}${changed}</span>`;
     let control;
     const commit = (val) => {
       if (this.write(row, f, val)) {

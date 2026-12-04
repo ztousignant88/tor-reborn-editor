@@ -9,17 +9,17 @@ import shutil
 import struct
 from uuid import uuid4
 
-import art_registry
-import icon_import
-import modprep_equipperms
-import modprep_groups
-import modprep_sets
-import modprep_spellsets
-import starting_status_settings
+from . import art_registry
+from . import icon_import
+from . import modprep_equipperms
+from . import modprep_groups
+from . import modprep_sets
+from . import modprep_spellsets
+from . import starting_status_settings
 from tools.menu_mods.compiler.class_text import read_archive
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
-import project_merge_formats as formats
-import project_merge_renumber
+from . import project_merge_formats as formats
+from . import project_merge_renumber
 
 GROUPS = {
     'communityClassGroups': ('Class-change groups', modprep_groups.settings, modprep_groups.GROUP_START, modprep_groups.GROUP_LIMIT, 'templates'),

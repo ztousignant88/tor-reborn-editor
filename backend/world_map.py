@@ -9,13 +9,13 @@ import json
 import struct
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-import battle_encounters as encounters
-from art_registry import WORLD_EVENT_CAPACITY, WORLD_EVENT_SITE_COUNT
-from art_pixels import read_overlay
-from local_game_art import rebuild_texture
+from . import battle_encounters as encounters
+from .art_registry import WORLD_EVENT_CAPACITY, WORLD_EVENT_SITE_COUNT
+from .art_pixels import read_overlay
+from .local_game_art import rebuild_texture
 from tools.menu_mods.compiler import class_text
 from tools.menu_mods.compiler.tor_formats import Xlce, u16
-from versus import MAPS
+from .versus import MAPS
 
 
 KEY = 'worldMap'

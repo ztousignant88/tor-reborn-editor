@@ -7,13 +7,13 @@ from pathlib import Path
 import struct
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from ai_choices_data import rebuild_pakd
-from art_registry import MAP_NAME_LANGUAGES, SCENE_DIRECTORY_PREFIXES, WORLD_EVENT_SITE_COUNT
+from .ai_choices_data import rebuild_pakd
+from .art_registry import MAP_NAME_LANGUAGES, SCENE_DIRECTORY_PREFIXES, WORLD_EVENT_SITE_COUNT
 from tools.menu_mods.compiler import class_text
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, _crypt, u16, u32
 
 
-ROOT = Path(__file__).resolve().parent / 'tools/battle_encounters'
+ROOT = Path(__file__).resolve().parents[1] / 'tools/battle_encounters'
 STEAM_HASH = 'da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc'
 STOCK_CAPACITY, CAPACITY, PLAYERS = 30, 62, 12
 KEY = 'expandedBattleLimit'

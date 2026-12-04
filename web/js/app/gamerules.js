@@ -3,6 +3,7 @@ import { touchBattleData } from '../game/battledata.js';
 import { BUFF_CARD_CATEGORY } from './buffcards.js';
 
 export const GAME_RULE_CATEGORY = 35000;
+export const AI_HEALING_TOPIC = 'AI healing thresholds';
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -13,11 +14,11 @@ function element(tag, text, className) {
 export class GameRulesEditor {
   constructor(editor) { this.editor = editor; }
 
-  renderList(list, selected, filter, onSelect) {
+  renderList(list, selected, filter, onSelect, aiHealing = false) {
     let model;
     try { model = gameRulesModel(this.editor.dat); }
     catch (error) { list.append(element('p', error.message, 'error')); return; }
-    const matches = searchRules(filter);
+    const matches = searchRules(filter).filter(rule => (rule.topic === AI_HEALING_TOPIC) === aiHealing);
     if (!matches.length) list.append(element('p', 'No matching game rules.', 'muted'));
     let topic;
     for (const rule of matches) {
@@ -47,7 +48,11 @@ export class GameRulesEditor {
     let model;
     try { model = gameRulesModel(this.editor.dat); }
     catch (error) { detail.append(element('p', error.message, 'error')); return; }
-    detail.append(element('h1', rule.name), element('p', rule.topic + ' · Rule #' + rule.id + ' · ' + rule.confidence, 'muted'));
+    const heading = element('h1', rule.name);
+    const likely = rule.confidence === 'Likely';
+    const meta = element('p', rule.topic + ' · Rule #' + rule.id + (likely ? '' : ' · ' + rule.confidence), 'muted');
+    if (likely) heading.title = meta.title = 'Likely interpretation.';
+    detail.append(heading, meta);
     const current = model.read(rule.id);
     const bounds = model.bounds(rule.id);
     const values = element('p', 'Stock value ' + rule.stock + ' · Project value ' + current);
@@ -64,9 +69,8 @@ export class GameRulesEditor {
       detail.append(open);
       return;
     }
-    if (!bounds) {
-      detail.append(element('p', 'Reference only. ' + (rule.confidence === 'Mapped' ? 'The supported edit range still needs verification.' : 'The effect of changing this value still needs verification.'), 'muted'));
-      return;
+    if (model.experimental(rule.id)) {
+      heading.title = [heading.title, 'Experimental. The game reads a signed 32-bit integer here. Its supported gameplay range has not been verified.'].filter(Boolean).join(' ');
     }
     const fieldset = element('fieldset', undefined, 'others-settings');
     fieldset.disabled = !!this.editor.ctx.readOnly?.();
@@ -74,6 +78,7 @@ export class GameRulesEditor {
     field.append(element('span', 'Project value', 'field-label'));
     const input = element('input');
     input.type = 'number'; input.step = '1'; input.min = bounds[0]; input.max = bounds[1]; input.value = current;
+    if (model.experimental(rule.id)) input.title = heading.title;
     const restore = element('button', 'Use stock value', 'ghost');
     restore.type = 'button'; restore.disabled = current === rule.stock;
     const error = element('p', '', 'error'); error.setAttribute('role', 'alert');

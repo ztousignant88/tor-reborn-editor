@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import{CHAPTERS,loadChapter}from'../game/cutscene.js';
 import{addDefeatRule,battleScriptRules,editBattleRule,battleRosterOptions}from'../game/battlerules.js';
 import{createPicker}from'../ui/picker.js';
@@ -27,7 +28,7 @@ export class BattleRulesPanel{
     const checks=rule.checks.map(c=>({op:c.op,args:[...c.args]}));
     checks.forEach((check,i)=>{const row=document.createElement('div');row.className='battle-check-row';card.querySelector('[data-checks]').append(row);
      const draw=()=>{
-      row.innerHTML=`<label>Check ${i+1}<select data-type aria-label="Rule ${rule.record.scene} check ${i+1}">${types.map(o=>`<option value="${o.id}" ${o.id===check.op?'selected':''}>${o.name}</option>`).join('')}</select></label><div data-fields></div>`;
+      row.innerHTML=`<label>Check ${i+1}<select data-type title="${esc(labelHelp(types.find(o=>o.id===check.op)?.name ?? ''))}" aria-label="Rule ${rule.record.scene} check ${i+1}">${types.map(o=>`<option value="${o.id}" title="${esc(labelHelp(o.name))}" ${o.id===check.op?'selected':''}>${esc(displayLabel(o.name))}</option>`).join('')}</select></label><div data-fields></div>`;
       const fields=row.querySelector('[data-fields]'),argIndex=check.op===0x37||check.op===0x3c?1:2;
       if(check.op!==0x34){const value=check.args[argIndex],picker=createPicker({options:roster,value,allowRaw:false,onChange:id=>check.args[argIndex]=Number(id)});picker.setAttribute('aria-label',`Rule ${rule.record.scene} character ${i+1}`);fields.append(picker);if(!roster.some(o=>o.id===value)){picker.querySelector('.picker-name').textContent=ctx.tables().unitName(value)||`Character ${value}`;const note=document.createElement('p');note.className='muted';note.textContent='Stored character is outside this formation. Choose a replacement from this battle’s roster.';fields.append(note);}}
       if([0x37,0x3c,0x38,0x3d,0x35,0x36].includes(check.op)){const label=document.createElement('label');label.textContent=[0x38,0x3d].includes(check.op)?'HP percent':[0x37,0x3c].includes(check.op)?'HP threshold':'Enemy count';const input=document.createElement('input');input.type='number';input.min='0';input.max=thresholdMax(check,rule.checks[i]);input.value=check.args[0];input.oninput=()=>check.args[0]=input.valueAsNumber;label.append(input);fields.append(label);}

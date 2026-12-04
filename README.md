@@ -8,7 +8,7 @@ A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, 
 
 1. Install Python 3.10 or newer and enable **Add python.exe to PATH** in the installer. Use a current desktop browser with WebGL 2 and BC7 texture support for 3D and texture previews. The editor uses Python's standard library, including when it builds Special Class Change artwork and the AI Plus buttons.
 2. In Steam, right-click **Tactics Ogre: Reborn → Manage → Browse local files**. Extract this ZIP so the `editor` folder sits next to `Tactics Ogre Reborn.exe` and `Data`.
-3. Double-click **Start Editor.bat**. Keep the console window open. The editor opens in your browser at `http://127.0.0.1:8642/` or the next available port. Check the **Game Data** path before editing. If the editor is outside the game folder, point it at your copy from a terminal in the editor folder:
+3. Open the top-level `editor` folder and double-click **Start Editor.bat**. The `backend` subfolder holds the Python support files. Keep the console window open. The editor opens in your browser at `http://127.0.0.1:8642/` or the next available port. Check the **Game Data** path before editing. If the editor is outside the game folder, point it at your copy from a terminal in the editor folder:
 
    ```powershell
    python serve.py --data "D:\SteamLibrary\steamapps\common\Tactics Ogre Reborn\Data"
@@ -53,8 +53,8 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Battles** | Formations, units, loadouts, loot, AI, finishers, objectives, and battle rules |
 | **Cutscenes** | Cast, dialogue, movement, commands, linked battle scenes, and after-events |
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
-| **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, shops, spell and skill sets, crafting, and auto loadouts |
-| **Stats & Values → Others** | Combat formulas, AI profiles, equipment sets, hiring rules, the Warren Report, and other tables |
+| **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, AI editing, spell and skill sets, crafting, and auto loadouts |
+| **Stats & Values → Others** | Shop inventory, combat formulas, equipment sets, hiring rules, the Warren Report, and other tables |
 | **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 

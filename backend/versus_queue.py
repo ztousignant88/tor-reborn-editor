@@ -9,10 +9,10 @@ import struct
 from functools import lru_cache
 from uuid import uuid4
 
-import battle_encounters
-import ai_choices_data
-import save_editor
-import versus
+from . import battle_encounters
+from . import ai_choices_data
+from . import save_editor
+from . import versus
 
 
 MAGIC = b"TORVS1\0\0"

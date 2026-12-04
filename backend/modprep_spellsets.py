@@ -1,8 +1,8 @@
 """Build extended spell and skill permissions from project data at apply time."""
 import struct
 
-from class_change import BATTLE, DatArchive, Pakd, Xlce, rebuild_pakd
-from modprep_groups import PLAN
+from .class_change import BATTLE, DatArchive, Pakd, Xlce, rebuild_pakd
+from .modprep_groups import PLAN
 
 FIRST = 64
 LIMIT = FIRST + PLAN['headroomAfterActiveAllocations']['Spell permission groups']

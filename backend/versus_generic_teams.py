@@ -7,7 +7,7 @@ import re
 import struct
 from uuid import uuid4
 
-import battle_encounters
+from . import battle_encounters
 from tools.menu_mods.compiler.tor_formats import Xlce, u16, u32
 
 

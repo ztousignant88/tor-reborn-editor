@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import {removeAddedActor} from '../game/cutscene.js';
 import {populateBattleRoles} from '../game/battleroles.js';
 import {FIELD,readField} from '../game/entryunit.js';
@@ -499,7 +500,7 @@ export class CutsceneEditor {
       case 'wait': return `Wait ${s.frames} frames`;
       case 'anim': return `${who} · ${s.animationResource?.label ?? `Animation ${s.anim}`} (scene index ${s.anim}, resource ${s.animationResource?.id ?? '?'})`;
       case 'animWait': return `${who} waits for the current animation`;
-      default: return `${sceneCommandLabel(s)}(${s.args.join(', ')})`;
+      default: return `${displayLabel(sceneCommandLabel(s))}(${s.args.join(', ')})`;
     }
   }
 
@@ -507,6 +508,8 @@ export class CutsceneEditor {
     const stopIndex = this.stops.filter((k) => k <= this.pos).length;
     $('#cs-step').max = String(this.steps.length - 1);
     $('#cs-step').value = String(this.pos);
+    const current = this.steps[this.pos];
+    $('#cs-step-label').title = current ? labelHelp(sceneCommandLabel(current) ?? '') : '';
     $('#cs-step-label').textContent = `${stopIndex}/${this.stops.length} · ${this.describe(this.steps[this.pos])}`;
   }
 
@@ -1090,7 +1093,7 @@ export class CutsceneEditor {
         ${Object.keys(stepFields(step)).map((f) => input(step, f, f === 'dir' ? 'Facing' : f.toUpperCase())).join('')}${extra}
       </div>`;
     const kinds = { place: 'Placed at', move: s.flying?'Flies to':'Walks to', waypoint: 'Walks via', face: 'Turns to', anim: 'Plays animation',body:'Body action',weapon:'Weapon action',cast:'Casts at tile',worldOffset:'Offset in world space' };
-    let html = `<div class="se-current"><b>Editing current step · ${esc(this.describe(s))}</b> <button id="cs-delete-step" class="ghost">Delete this step</button></div>`+row(s,typeof s.actor==='number'?`${this.speaker(s.actor)} · ${kinds[s.kind]||s.kind}`:s.kind);
+    let html = `<div class="se-current"><b title="${esc(labelHelp(sceneCommandLabel(s) ?? ''))}">Editing current step · ${esc(this.describe(s))}</b> <button id="cs-delete-step" class="ghost">Delete this step</button></div>`+row(s,typeof s.actor==='number'?`${this.speaker(s.actor)} · ${kinds[s.kind]||s.kind}`:s.kind);
     if(['talk','narration'].includes(s.kind)){
       // A line's pieces are its pages: each is shown in its own box, one after the other.
       const keys=this.keysFor(s.msg);

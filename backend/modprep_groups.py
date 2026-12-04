@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 import zlib
 
-PLAN = json.loads((Path(__file__).resolve().parent/'tools/mod_preparation/capacity.json').read_bytes())
+PLAN = json.loads((Path(__file__).resolve().parents[1]/'tools/mod_preparation/capacity.json').read_bytes())
 GROUP_START = PLAN['classChangeGroupStart']
 GROUP_COUNT = PLAN['headroomAfterActiveAllocations']['Class-change groups']
 GROUP_LIMIT = GROUP_START + GROUP_COUNT

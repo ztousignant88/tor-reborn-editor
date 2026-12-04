@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import struct
 
-from ai_choices_data import rebuild_pakd
+from .ai_choices_data import rebuild_pakd
 from tools.menu_mods.compiler.class_text import Txte, display
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
 
@@ -19,7 +19,7 @@ TABLES = {11: ('Equipment', 'armament'), 13: ('Items', 'commodity'),
           23: ('Character sheets', 'template'),
           25: ('Skill permissions', None), 26: ('Statuses', None), 27: ('AI profiles', None)}
 INDEXED = {11, 13, 14, 16, 23, 25, 26, 27}
-SCHEMAS = Path(__file__).resolve().parent/'web/data/schemas'
+SCHEMAS = Path(__file__).resolve().parents[1]/'web/data/schemas'
 
 
 def recognized(path):

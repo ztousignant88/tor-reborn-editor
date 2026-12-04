@@ -15,7 +15,7 @@ const kinds=[
   [1601,'At most A reinforcements or summons left (likely)'],[1700,'Someone is hurt'],[1701,'Everyone is at full HP'],[1800,'Always (1800)'],
 ];
 export const scriptConditions={
-  title:'AI battle script conditions',entry:32,width:38,first:0,
+  section:'ai', title:'AI battle script conditions',entry:32,width:38,first:0,
   about:'These conditions belong to a battle script. Target checks select a target for forced actions. The two other checks determine when the row runs.',
   name:(_,id,row)=>'Script row '+id+' · phase '+view(row).getInt16(0,true),
   fields:()=>[...[[0x10,'Target'],[0x18,'First check'],[0x20,'Second check']].flatMap(([at,label])=>[

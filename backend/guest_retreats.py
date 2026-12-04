@@ -3,7 +3,7 @@ import struct
 from collections import defaultdict
 from itertools import chain
 
-import battle_encounters as be
+from . import battle_encounters as be
 from tools.menu_mods.compiler import class_text
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
 

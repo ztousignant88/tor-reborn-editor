@@ -7,9 +7,9 @@ from itertools import combinations
 from random import Random
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-import menu_runtime
-import versus
-import versus_queue as queue
+from . import menu_runtime
+from . import versus
+from . import versus_queue as queue
 
 
 ROUND_TITLES = {"Semifinal 1": 2, "Semifinal 2": 3, "Final": 4,

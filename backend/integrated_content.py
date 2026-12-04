@@ -1,9 +1,9 @@
 """Edit the generated view of a project while retaining its ungenerated source."""
 import struct
-import battle_encounters
+from . import battle_encounters
 
-from ai_choices_data import rebuild_pakd
-from project_merge_formats import BATTLE, MENU, TABLES, fields, pure_rows, table_tail
+from .ai_choices_data import rebuild_pakd
+from .project_merge_formats import BATTLE, MENU, TABLES, fields, pure_rows, table_tail
 from tools.menu_mods.compiler.class_text import Txte
 from tools.menu_mods.compiler.spell_icons import TextureArc, align
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce

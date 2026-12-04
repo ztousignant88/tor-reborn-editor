@@ -14,7 +14,8 @@ Tactics Ogre Reborn\                 the game folder
 ├─ Data\
 └─ editor\                           this folder
    ├─ Start Editor.bat               double-click to start
-   ├─ serve.py
+   ├─ serve.py                       command-line entry point
+   ├─ backend\                       Python support modules and their catalog
    ├─ projects\                      projects (yours and downloaded ones)
    ├─ maps\                          maps saved on their own (Maps → Library)
    ├─ backups\                       originals of every game file the editor changes
@@ -68,8 +69,8 @@ before):
 
 Also:
 
-- **Stats & Values → Others**: AI profiles and status values (the AI editor), automatic
-  loadouts, equipment sets, shop hiring and other game tables.
+- **Stats & Values → AI editor** includes profiles, status priorities, AI healing thresholds, action-skill rules and battle script conditions.
+- **Stats & Values → Others** includes shop inventory, equipment sets, shop hiring and other game tables.
 - **Integrated Mods** (button in the top bar): ready-made changes you switch on per project,
   such as the Status-focused AI behaviours, PSP spell restoration, special characters
   changing class and class marks, plus **Menu controls**: runtime switches (fast-forward,
@@ -478,7 +479,7 @@ Open **Pre-battle conditions → Stage settings, reinforcements and buried treas
   base stats and growth per level (×10), gender, race, class set, sprite, portraits, voices,
   innate weapons and flags such as *Recruitable* or *Cannot Use Items*. A unit points at its
   sheet with "Unit template" in Battles mode.
-- **Shops** tab (`menu/menu_data.dat` entry 26, 515 rows): what is sold and where. Each town's
+- **Others → Shops** (`menu/menu_data.dat` entry 26, 515 rows): what is sold and where. Each town's
   number is the shop level from which it sells the item (0 = not sold there); the shop level
   is a story flag (`0x46B`) the story raises step by step, 1-15. An item can also wait for a
   crafting recipe being obtained, a character recruited, or up to three flags (*Unlock flag
@@ -1281,9 +1282,9 @@ Kind 107 beams now integrate their authored speed (+790), acceleration (+7B0), i
 Lightning Bow preview size calibration (2026-11-07): based on the user's in-game comparison that its flying effect should be around Sparksphere's size, the shared renderer applies a 0.25 visual scale to the common family-140 projectile subtree rooted at element 181. This covers the main glow and its child sparks, halos and textured lightning together for all four ranks, including copies that reuse the same animation. It scales geometry and local scatter around the moving attachment; route positions, charge/release time, particle count, colours and result/impact layers are preserved. The multiplier is a visual calibration against the provided reference, not a recovered native engine constant. Sparksphere and Word of Pain are unchanged. The shared effect-viewer/cutscene renderer uses this preview correction without editing game assets or spell data.
 
 
-### AI editor (Others)
+### AI editor
 
-Others → AI editor edits the AI profile table and per-status AI values in battle_data.dat. Profiles expose confirmed damage, relative-HP damage, friendly-fire, beneficial-status, enemy-ailment and healing weights. Duplicate profiles to keep original settings; assign added profiles in Battles → AI behaviour. The byte-sized battle selector supports IDs 0–255; profile 0 is shown read-only. Valid edits participate in the normal project/game Save workflow.
+Stats & Values → AI editor edits the AI profile table and per-status AI values in battle_data.dat. Profiles expose confirmed damage, relative-HP damage, friendly-fire, beneficial-status, enemy-ailment and healing weights. Duplicate profiles to keep original settings; assign added profiles in Battles → AI behaviour. The byte-sized battle selector supports IDs 0–255; profile 0 is shown read-only. Valid edits participate in the normal project/game Save workflow.
 
 Status AI values are unsigned bytes at status-row offset 0x70, confirmed by the native scorer, and affect every profile evaluating that status. They do not change duration or application chance. Advanced profile values include partially mapped positioning fields and explicitly unconfirmed raw fields. The tile scorer (0x3cbb20) reads three of them: +0x36 is multiplied by a tile's enemy-threat count (map at think workspace +0x1ac8, built by 0x3b85c0 from tiles hostile units can attack), capped at +0x38; +0x3A (negative values only) is applied as a percentage of a 50/100 exposure rating (map +0x1ec8, built by 0x3b8870). Both results then pass through a difficulty multiplier table (0xcad390).
 

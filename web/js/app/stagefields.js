@@ -1,3 +1,4 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import { lootSetModel } from '../game/lootsets.js';
 import { createPicker } from '../ui/picker.js';
 import { stageFieldGroups, reinforcementFields, treasureFields, stageValue } from '../game/stagefields.js';
@@ -12,8 +13,8 @@ export function stageFieldPanel(data, stage, tables, changes) {
   function control(field, prefix = '', options = field.options) {
     const value = stageValue(row, field);
     const label = document.createElement('label');
-    label.textContent = field.label;
-    if (field.help) label.title = field.help;
+    label.textContent = displayLabel(field.label);
+    label.title = labelHelp(field.label, field.help);
     const input = document.createElement(options ? 'select' : 'input');
     if (options) {
       for (const [id, name] of options) input.add(new Option(name, id));
@@ -24,7 +25,7 @@ export function stageFieldPanel(data, stage, tables, changes) {
       input.max = field.max ?? (field.size === 2 ? 65535 : field.signed ? 127 : 255);
     }
     input.value = value;
-    input.setAttribute('aria-label', prefix + field.label);
+    input.setAttribute('aria-label', prefix + displayLabel(field.label));
     input.oninput = () => {
       const next = input.value === '' ? NaN : Number(input.value);
       if (next === value) changes.delete(field.at);
@@ -36,7 +37,8 @@ export function stageFieldPanel(data, stage, tables, changes) {
 
   function section(title, help) {
     const heading = document.createElement('h4');
-    heading.textContent = title;
+    heading.textContent = displayLabel(title);
+    heading.title = labelHelp(title, help);
     panel.append(heading);
     if (help) {
       const p = document.createElement('p');
@@ -75,12 +77,12 @@ export function stageFieldPanel(data, stage, tables, changes) {
       const current = stageValue(row, field);
       const choices = current >= options.length ? [...options, {id: current, name: 'Stored set ' + current, preview: 'This set is missing from the loot table.'}] : options;
       const label = document.createElement('label');
-      label.textContent = field.label;
+      label.textContent = displayLabel(field.label);
       const picker = createPicker({options: choices, value: current, allowRaw: false, onChange: value => {
         if (value === current) changes.delete(field.at);
         else changes.set(field.at, value);
       }});
-      picker.setAttribute('aria-label', prefix + field.label);
+      picker.setAttribute('aria-label', prefix + displayLabel(field.label));
       label.append(picker);
       return label;
     });

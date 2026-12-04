@@ -1,5 +1,5 @@
 """Independent class equipment groups for Mod Preparation."""
-from modprep_groups import PLAN
+from .modprep_groups import PLAN
 
 FIRST = 64
 COUNT = PLAN['headroomAfterActiveAllocations']['Equipment permission groups']

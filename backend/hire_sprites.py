@@ -18,9 +18,9 @@ the sheet's palette (or the class palette) and hands it to the game as a picture
 
 import struct
 
-import art_registry
-from class_art import read_pose
-from local_game_art import battle_palettes, indexed_object
+from . import art_registry
+from .class_art import read_pose
+from .local_game_art import battle_palettes, indexed_object
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, u16
 
 SIDECAR = 'hire-sprites.bin'

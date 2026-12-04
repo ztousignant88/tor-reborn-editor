@@ -11,7 +11,7 @@ import struct
 from collections import OrderedDict
 from itertools import accumulate
 from .tor_formats import DatArchive,Pakd
-from ai_choices_data import rebuild_pakd as _rebuild_pakd
+from backend.ai_choices_data import rebuild_pakd as _rebuild_pakd
 
 OP_SIZES=(1,3,5,6,5,3,1,2,2,2,2,3,2,3,3,3,3,1,1,1,1,4,1,1,3,3,2,1,3,2,1,1,1,1,1,1,1,1,1,1,1,1,2,3,3,1,3,3,1,1,4,4,3,3)
 MARK=b'\xef\xa3\xbf'

@@ -4,15 +4,15 @@ import hashlib
 import json
 import struct
 
-from ai_choices_data import rebuild_pakd
-import modprep_groups
-from class_art import build_textures
+from .ai_choices_data import rebuild_pakd
+from . import modprep_groups
+from .class_art import build_textures
 from tools.menu_mods.compiler.spell_icons import TextureArc
 from tools.menu_mods.compiler.class_text import patch_archive,read_archive
 from tools.menu_mods.compiler.save_archive import SaveArchive,MAIN_TAG
 from tools.menu_mods.compiler.tor_formats import DatArchive,Pakd,Xlce
 
-ROOT=Path(__file__).resolve().parent/'tools/class_change'
+ROOT=Path(__file__).resolve().parents[1]/'tools/class_change'
 BATTLE='battle/battle_data_release.dat'
 MENU='menu/menu_data.dat'
 ART='menu/texture_x4/com_class.dat'

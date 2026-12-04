@@ -38,11 +38,11 @@ export function createPicker({ options, value, onChange, emptyLabel = '— none 
     id.textContent = /^\d+$/.test(String(v))?`#${v}`:'';
     addLook(button,byId.get(String(v)));
     button.append(name, id);
-    button.title = [help, `${d.name} (#${v})`, byId.get(String(v))?.preview].filter(Boolean).join('\n\n');
+    button.title = [help, `${d.name} (#${v})`, byId.get(String(v))?.help, byId.get(String(v))?.preview].filter(Boolean).join('\n\n');
   };
   button.setHelp = (text) => {
     help = text;
-    button.title = [help, `${describe(button.value).name} (#${button.value})`, byId.get(String(button.value))?.preview].filter(Boolean).join('\n\n');
+    button.title = [help, `${describe(button.value).name} (#${button.value})`, byId.get(String(button.value))?.help, byId.get(String(button.value))?.preview].filter(Boolean).join('\n\n');
     button.setAttribute('aria-description', help);
   };
   button.setValue(value);
@@ -125,6 +125,7 @@ function open(anchor, options, emptyLabel, choose,allowRaw=true) {
       if(o.group&&o.group!==lastGroup){const heading=document.createElement('div');heading.className='picker-group';heading.textContent=o.group;heading.setAttribute('role','presentation');list.append(heading);lastGroup=o.group;}
       const row = document.createElement('div');
       row.dataset.option = String(i);
+      if (o.help) row.title = o.help;
       row.className = `picker-item${i === active ? ' active' : ''}${o.raw ? ' raw' : ''}`;
       const name = document.createElement('span');
       name.textContent = o.id === 0 && !o.name ? emptyLabel : o.name;

@@ -4,8 +4,8 @@ from io import BytesIO
 import struct
 from zipfile import ZipFile
 
-from art_pixels import picture_from_bytes
-from bc7 import decode_bc7
+from .art_pixels import picture_from_bytes
+from .bc7 import decode_bc7
 from tools.menu_mods.compiler.spell_icons import TextureArc, encode_block
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd
 from tools.menu_mods.compiler.torcrypt import decrypt

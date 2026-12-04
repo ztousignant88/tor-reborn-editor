@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 import struct
 
-from art_pixels import Picture
-from local_game_art import (battle_palettes, decode_texture, indexed_object,
+from .art_pixels import Picture
+from .local_game_art import (battle_palettes, decode_texture, indexed_object,
                             rebuild_texture, rename_texture, texture_bank)
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd
 
-ROOT = Path(__file__).resolve().parent / 'tools/class_change'
+ROOT = Path(__file__).resolve().parents[1] / 'tools/class_change'
 ARCHIVE = 'menu/texture_x4/com_class.dat'
 STANDING = {64: 'com_class00_unit0017_00', 68: 'com_class00_unit0031_00',
             96: 'com_class00_unit0006_00'}

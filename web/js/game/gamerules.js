@@ -61,7 +61,13 @@ export function gameRulesModel(dat) {
   if (table.rowSize !== 4 || table.count < 318 || header + table.count * 4 > bytes.length)
     throw new Error('Unsupported Game Rules table layout.');
   const read = id => view(table.row(id)).getInt32(0, true);
-  function bounds(id) { return byId.has(id) ? limits(byId.get(id)) : null; }
+  function experimental(id) {
+    return byId.has(id) && id !== 259 && !cardOwner.has(id) && limits(byId.get(id)) === null;
+  }
+  function bounds(id) {
+    if (!byId.has(id) || id === 259 || cardOwner.has(id)) return null;
+    return limits(byId.get(id)) ?? [-2147483648, 2147483647];
+  }
   function write(id, value) {
     const range = bounds(id);
     if (!range) throw new Error('This rule is for reference here.');
@@ -75,6 +81,6 @@ export function gameRulesModel(dat) {
     view(table.row(id)).setInt32(0, value, true);
     return true;
   }
-  return { read, bounds, write };
+  return { read, bounds, write, experimental };
 }
 

@@ -1,9 +1,14 @@
+import { displayLabel, labelHelp } from '../ui/research-label.js';
 import { TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds } from '../game/rule-tables.js';
 import { touchBattleData } from '../game/battledata.js';
 
 const FIRST = 40000;
 const STRIDE = 1000;
-export const mappedCategories = TABLE_PAGES.map((page,i)=>[page.title,FIRST+i*STRIDE]);
+function categoriesFor(section) {
+  return TABLE_PAGES.flatMap((page, i) => page.section === section ? [[page.title, FIRST + i * STRIDE]] : []);
+}
+export const mappedCategories = categoriesFor(undefined);
+export const aiCategories = categoriesFor('ai');
 
 function pageFor(selection) {
   if (selection < FIRST) return null;
@@ -66,15 +71,26 @@ export function mappedDetail(ed,detail,selection) {
     box.disabled=!!ed.ctx.readOnly?.();
     const grid=node('div',undefined,'ai-editor-grid'); box.append(grid);
     for (const [i,f] of fields.entries()) {
-      const label=node('label',undefined,'field'); label.append(node('span',f.label,'field-label'));
+      const label=node('label',undefined,'field'); label.append(node('span',displayLabel(f.label),'field-label'));
+      label.title=labelHelp(f.label);
       const input=node(f.choices ? 'select' : 'input');
       if (f.choices) {
-        for (const [key,title] of f.choices) input.add(new Option(title,key));
+        for (const [key,title] of f.choices) {
+          const option=new Option(displayLabel(title),key);
+          option.title=labelHelp(title);
+          input.add(option);
+        }
         if (!f.choices.some(([key])=>key===initial[i])) input.add(new Option('Stored value '+initial[i],initial[i]));
       } else {
         input.type='number'; input.step='1'; input.min=f.min ?? (f.signed ? f.size===2 ? -32768 : -128 : 0); input.max=f.max??(f.size===2?(f.signed?32767:65535):f.signed?127:255);
       }
-      input.value=initial[i]; inputs.push(input); label.append(input); grid.append(label);
+      input.value=initial[i];
+      if (f.choices) {
+        const updateHelp=()=>{input.title=[label.title,input.selectedOptions[0]?.title].filter(Boolean).join('\n');};
+        input.addEventListener('change',updateHelp);
+        updateHelp();
+      } else if (label.title) input.title=label.title;
+      inputs.push(input); label.append(input); grid.append(label);
     }
     const apply=node('button','Apply row changes'); apply.type='button'; apply.disabled=true;
     const error=node('p','','error'); error.setAttribute('role','alert');

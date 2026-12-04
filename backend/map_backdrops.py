@@ -5,8 +5,8 @@ from pathlib import PurePosixPath
 import re
 import struct
 
-from ai_choices_data import cstr, rebuild_pakd
-from art_registry import parse
+from .ai_choices_data import cstr, rebuild_pakd
+from .art_registry import parse
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, u32
 
 KEY = 'mapBackdrops'

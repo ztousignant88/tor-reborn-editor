@@ -1,6 +1,6 @@
 """Finish a class import inside the art project's existing staging transaction."""
 
-import class_list_art
+from . import class_list_art
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce, u16
 
 

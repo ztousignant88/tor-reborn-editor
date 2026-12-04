@@ -17,7 +17,7 @@ named characters, units with their own sprite and classes that already have a bo
 are unchanged, and each class keeps its palette. Classes no battle uses are left
 alone, so the editor keeps refusing generic choices in them.
 """
-from class_change import BATTLE, DatArchive, Pakd, Xlce
+from .class_change import BATTLE, DatArchive, Pakd, Xlce
 from tools.menu_mods.compiler.tor_formats import u16
 
 KEY = 'genericClassBodies'

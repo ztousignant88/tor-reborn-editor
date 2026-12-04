@@ -20,7 +20,7 @@ guess, so the merge falls back to keeping one side's linked files, with the reas
 import re
 import struct
 
-from ai_choices_data import rebuild_pakd
+from .ai_choices_data import rebuild_pakd
 from tools.menu_mods.compiler.class_text import Txte
 from tools.menu_mods.compiler.loadout_controls import ENTRY_SPELL_TAGS, ENTRY_SPELL_ID_MASK
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
