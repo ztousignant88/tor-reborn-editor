@@ -9,7 +9,8 @@
 
 enum {
     CHARMED = 5, BEWITCHED = 6, SPENDTHRIFT = 7, PARANOIA = 8,
-    POISONED = 15, ENVENOMED = 16, SPENDTHRIFT_GOTH_LOSS = 100,
+    BOUND = 12, SHACKLED = 13, POISONED = 15, ENVENOMED = 16,
+    SPENDTHRIFT_GOTH_LOSS = 100,
     AUTO_CONTROL = 0x342670, TURN_METHOD = 0x3b3470,
     TURN_VTABLE_SLOT = 0x68c860, EFFECT = 0x44e9f0,
     STATUS_TABLE = 0xd68368, BATTLE_MANAGER = 0xd6ab80,
@@ -20,7 +21,13 @@ enum {
     PERIODIC_POISON_CHECK = 0x39363c, PERIODIC_DAMAGE = 0x393659,
     PERIODIC_FINISH = 0x3936ed, ADJUST_LOYALTY = 0x32f430,
     CHARMED_COUNT_MASK = 0x375058, CHARM_STATUS_LIST = 0x68a160,
-    UNIT_HAS_STATUS = 0x342b60
+    UNIT_HAS_STATUS = 0x342b60,
+    PLAYER_MOVE_RANGE = 0x3680c0,
+    AI_MOVE_RANGE = 0x3c82b0, AI_STAY_IN_PLACE = 0x3c8340,
+    PLAYER_ACTION = 0x36cbd0, AI_ACTIONS = 0x3c20a0,
+    COMPACT_MENU_ENTRY = 0x4db182, STANDARD_MENU_ENTRY = 0x4dd6fe,
+    STANDARD_MENU_GROW = 0x4dd755, NO_PLAYER_COMMAND = 0x1d,
+    COMMAND_MOVE = 2, COMMAND_ACT = 23, COMMAND_SKILLS = 5
 };
 
 // Each pair is the RIP-relative address of the first entry and the end.
@@ -37,6 +44,12 @@ static const unsigned charm_target_sites[] = {
 // Rouges Reborn owns a hook at the dispatcher entry. Route only the native
 // callers through the status filter, then call through the shared entry.
 static const unsigned effect_call_sites[] = {0x450dba, 0x45101b, 0x45116a, 0x45161f};
+static const unsigned player_move_sites[] = {0x3682c7};
+static const unsigned ai_move_sites[] = {0x2f5fa9};
+static const unsigned player_action_sites[] = {0x3690ef, 0x369613, 0x36a3ab};
+static const unsigned ai_action_sites[] = {0x2f73d0};
+static const uint8_t compact_menu_original[] = {0x48, 0x8b, 0x4c, 0x24, 0x38};
+static const uint8_t standard_menu_original[] = {0x4d, 0x3b, 0xfe, 0x74, 0x52};
 
 typedef uint8_t (*AutoControl)(const uint8_t *);
 typedef uint8_t (*TurnMethod)(const uint8_t *);
@@ -109,6 +122,42 @@ static const uint8_t *status_row(unsigned id) {
 
 static int has_status(const uint8_t *unit, unsigned id) {
     return unit && (unit[0x1a8 + id / 8] & (1u << (id % 8)));
+}
+
+static void player_move_range(void *range, void *board, void *battle,
+                              const uint8_t *unit, uint8_t steps) {
+    typedef void (*MoveRange)(void *, void *, void *, const uint8_t *, uint8_t);
+    ((MoveRange)(image + PLAYER_MOVE_RANGE))(range, board, battle, unit,
+                                             has_status(unit, BOUND) ? 0 : steps);
+}
+
+static void ai_move_range(void *range, void *map, void *scratch, const uint8_t *unit,
+                          void *board, int limit) {
+    if (has_status(unit, BOUND)) {
+        typedef void (*StayInPlace)(void *, const uint8_t *, void *);
+        ((StayInPlace)(image + AI_STAY_IN_PLACE))(range, unit, board);
+        return;
+    }
+    typedef void (*MoveRange)(void *, void *, void *, const uint8_t *, void *, int);
+    ((MoveRange)(image + AI_MOVE_RANGE))(range, map, scratch, unit, board, limit);
+}
+
+static int player_action(uint8_t *battle, uint16_t action, uint16_t item, uint16_t choice) {
+    if (has_status(pointer(battle + 0x48), SHACKLED)) return NO_PLAYER_COMMAND;
+    typedef int (*Action)(uint8_t *, uint16_t, uint16_t, uint16_t);
+    return ((Action)(image + PLAYER_ACTION))(battle, action, item, choice);
+}
+
+static int ai_actions(const uint8_t *context, uint8_t *actions) {
+    if (has_status(pointer(context), SHACKLED)) {
+        // The native planner represents a turn with no targeted action as a
+        // 12-byte record whose first byte is 1. It can still choose a move.
+        memset(actions, 0, 12);
+        actions[0] = 1;
+        return 1;
+    }
+    typedef int (*Actions)(const uint8_t *, uint8_t *);
+    return ((Actions)(image + AI_ACTIONS))(context, actions);
 }
 
 static uint8_t charm_targeting(const uint8_t *unit, uint16_t id) {
@@ -310,6 +359,47 @@ static void absolute_jump(uint8_t *slot, const void *target) {
     memcpy(slot + 6, &target, sizeof target);
 }
 
+static uint8_t *restrict_menu_entry(uint8_t *relay, uint32_t unit_offset,
+                                    uint8_t command_offset, uint8_t enabled_offset) {
+    // The two native main-menu builders have already selected the row to
+    // append. Clear its enabled byte without changing the command ID or the
+    // turn flags that choose Move versus Cancel Move.
+    const uint8_t code[] = {
+        0x50,                                             // push rax
+        0x48, 0x8b, 0x87, 0, 0, 0, 0,                    // mov rax,[rdi+unit]
+        0x48, 0x85, 0xc0, 0x74, 43,                       // if no unit, done
+        0x66, 0x83, 0x7d, command_offset, COMMAND_MOVE,
+        0x75, 9,                                          // other commands below
+        0xf6, 0x80, 0xa9, 1, 0, 0, 1 << (BOUND % 8),     // test Bound
+        0xeb, 21,                                         // decide
+        0x66, 0x83, 0x7d, command_offset, COMMAND_ACT,
+        0x74, 7,                                          // check Shackled
+        0x66, 0x83, 0x7d, command_offset, COMMAND_SKILLS,
+        0x75, 13,                                         // preserve other commands
+        0xf6, 0x80, 0xa9, 1, 0, 0, 1 << (SHACKLED % 8),  // test Shackled
+        0x74, 4,                                          // if absent, done
+        0xc6, 0x45, enabled_offset, 0,                     // mark row disabled
+        0x58                                              // done: pop rax
+    };
+    memcpy(relay, code, sizeof code);
+    memcpy(relay + 4, &unit_offset, sizeof unit_offset);
+    return relay + sizeof code;
+}
+
+static void command_menu_relays(uint8_t *compact, uint8_t *standard) {
+    uint8_t *next = restrict_menu_entry(compact, 0x4c0, 0x0c, 0x0e);
+    memcpy(next, compact_menu_original, sizeof compact_menu_original);
+    absolute_jump(next + sizeof compact_menu_original,
+                  image + COMPACT_MENU_ENTRY + sizeof compact_menu_original);
+
+    next = restrict_menu_entry(standard, 0x468, 0xfc, 0xfe);
+    // Re-run the original vector capacity check, including its grow branch.
+    const uint8_t branch[] = {0x4d, 0x3b, 0xfe, 0x74, 14};
+    memcpy(next, branch, sizeof branch);
+    absolute_jump(next + sizeof branch, image + STANDARD_MENU_ENTRY + sizeof standard_menu_original);
+    absolute_jump(next + sizeof branch + 14, image + STANDARD_MENU_GROW);
+}
+
 static uint8_t *near_page(void) {
     SYSTEM_INFO info;
     GetSystemInfo(&info);
@@ -408,6 +498,12 @@ static int install_hooks(void) {
         !verify_calls(&((const unsigned){PLAN_TURN_CALL}), 1, PLAN_TURN) ||
         !verify_calls(effect_call_sites, sizeof effect_call_sites / sizeof effect_call_sites[0], EFFECT) ||
         !verify_calls(charm_target_sites, sizeof charm_target_sites / sizeof charm_target_sites[0], UNIT_HAS_STATUS) ||
+        !verify_calls(player_move_sites, sizeof player_move_sites / sizeof player_move_sites[0], PLAYER_MOVE_RANGE) ||
+        !verify_calls(ai_move_sites, sizeof ai_move_sites / sizeof ai_move_sites[0], AI_MOVE_RANGE) ||
+        !verify_calls(player_action_sites, sizeof player_action_sites / sizeof player_action_sites[0], PLAYER_ACTION) ||
+        !verify_calls(ai_action_sites, sizeof ai_action_sites / sizeof ai_action_sites[0], AI_ACTIONS) ||
+        memcmp(image + COMPACT_MENU_ENTRY, compact_menu_original, sizeof compact_menu_original) ||
+        memcmp(image + STANDARD_MENU_ENTRY, standard_menu_original, sizeof standard_menu_original) ||
         memcmp(image + TOAST_OPEN, toast_signature, sizeof toast_signature) ||
         memcmp(poison_check, poison_original, sizeof poison_original) ||
         memcmp(image + ADJUST_LOYALTY, loyalty_signature, sizeof loyalty_signature) ||
@@ -433,9 +529,20 @@ static int install_hooks(void) {
     memcpy(status_list, charm_and_bewitch, sizeof charm_and_bewitch);
     uint8_t *target_query = relay + 208;
     absolute_jump(target_query, charm_targeting);
+    uint8_t *player_move_hook = relay + 224;
+    uint8_t *ai_move_hook = relay + 240;
+    uint8_t *player_action_hook = relay + 256;
+    uint8_t *ai_action_hook = relay + 272;
+    uint8_t *compact_menu_hook = relay + 288;
+    uint8_t *standard_menu_hook = relay + 384;
+    absolute_jump(player_move_hook, player_move_range);
+    absolute_jump(ai_move_hook, ai_move_range);
+    absolute_jump(player_action_hook, player_action);
+    absolute_jump(ai_action_hook, ai_actions);
+    command_menu_relays(compact_menu_hook, standard_menu_hook);
     memcpy(relay + 32, auto_original, sizeof auto_original);
     absolute_jump(relay + 32 + sizeof auto_original, auto_entry + sizeof auto_original);
-    FlushInstructionCache(GetCurrentProcess(), relay, 222);
+    FlushInstructionCache(GetCurrentProcess(), relay, 474);
     original_auto = (AutoControl)(relay + 32);
     original_effect = (EffectMethod)(image + EFFECT);
     original_turn = (TurnMethod)pointer(turn_slot);
@@ -446,9 +553,17 @@ static int install_hooks(void) {
     const uint8_t bewitched_mask = (1 << CHARMED) | (1 << BEWITCHED);
     const size_t charm_calls = sizeof charm_target_sites / sizeof charm_target_sites[0];
     const size_t effect_calls = sizeof effect_call_sites / sizeof effect_call_sites[0];
-    HookWrite writes[5 + 2 * sizeof charm_list_sites / sizeof charm_list_sites[0]
+    const size_t player_move_calls = sizeof player_move_sites / sizeof player_move_sites[0];
+    const size_t ai_move_calls = sizeof ai_move_sites / sizeof ai_move_sites[0];
+    const size_t player_action_calls = sizeof player_action_sites / sizeof player_action_sites[0];
+    const size_t ai_action_calls = sizeof ai_action_sites / sizeof ai_action_sites[0];
+    HookWrite writes[7 + 2 * sizeof charm_list_sites / sizeof charm_list_sites[0]
                        + sizeof charm_target_sites / sizeof charm_target_sites[0]
-                       + sizeof effect_call_sites / sizeof effect_call_sites[0]];
+                       + sizeof effect_call_sites / sizeof effect_call_sites[0]
+                       + sizeof player_move_sites / sizeof player_move_sites[0]
+                       + sizeof ai_move_sites / sizeof ai_move_sites[0]
+                       + sizeof player_action_sites / sizeof player_action_sites[0]
+                       + sizeof ai_action_sites / sizeof ai_action_sites[0]];
     hook_write(&writes[0], auto_entry, auto_patch, sizeof auto_patch);
     const int32_t plan_delta = displacement(relay + 96, plan_call + 5);
     hook_write(&writes[1], plan_call + 1, &plan_delta, sizeof plan_delta);
@@ -467,6 +582,19 @@ static int install_hooks(void) {
     count += charm_calls;
     route_calls(writes + count, effect_call_sites, effect_calls, relay + 16);
     count += effect_calls;
+    route_calls(writes + count, player_move_sites, player_move_calls, player_move_hook);
+    count += player_move_calls;
+    route_calls(writes + count, ai_move_sites, ai_move_calls, ai_move_hook);
+    count += ai_move_calls;
+    route_calls(writes + count, player_action_sites, player_action_calls, player_action_hook);
+    count += player_action_calls;
+    route_calls(writes + count, ai_action_sites, ai_action_calls, ai_action_hook);
+    count += ai_action_calls;
+    uint8_t compact_menu_patch[sizeof compact_menu_original], standard_menu_patch[sizeof standard_menu_original];
+    relay_code(image + COMPACT_MENU_ENTRY, compact_menu_hook, sizeof compact_menu_patch, compact_menu_patch);
+    relay_code(image + STANDARD_MENU_ENTRY, standard_menu_hook, sizeof standard_menu_patch, standard_menu_patch);
+    hook_write(&writes[count++], image + COMPACT_MENU_ENTRY, compact_menu_patch, sizeof compact_menu_patch);
+    hook_write(&writes[count++], image + STANDARD_MENU_ENTRY, standard_menu_patch, sizeof standard_menu_patch);
     unsigned applied = 0;
     while (applied < count && patch(writes[applied].where, writes[applied].after, writes[applied].size)) ++applied;
     if (applied == count) return 1;
