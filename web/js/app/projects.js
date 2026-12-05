@@ -9,6 +9,7 @@
 import { source } from '../game/source.js';
 import { mergeProjects } from './projectmerge.js';
 import { runProjectApply } from './projectapply.js';
+import { uiText } from '../ui/interface-language.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const list = (paths, max = 12) => paths.slice(0, max).map((p) => `  ${p}`).join('\n') + (paths.length > max ? `\n  … and ${paths.length - max} more` : '');
@@ -33,11 +34,14 @@ export class Projects {
   render() {
     const info = this.ctx.info();
     const name = document.querySelector('#project-name');
-    name.textContent = info?.project ?? 'none';
+    name.textContent = info?.project ?? uiText('none');
     name.classList.toggle('none', !info?.project);
     name.title = info?.project ? `Saves go into the project "${info.project}" (${info.projectRoot}). Apply project puts it in the game.` : 'No project open: saves go straight to the game.';
-    document.querySelector('#files-project').innerHTML = `${info?.project ? `Project: <b>${esc(info.project)}</b><br><span class="muted">Save writes into the project, not the game.</span>` : '<b>No project open</b><br><span class="muted">Save writes straight to the game.</span>'}${info?.applied ? `<br><span class="muted">In the game: ${esc(info.applied)}</span>` : ''}`;
-    document.querySelector('#files-menu [data-act="save"]').textContent = info?.project ? 'Save project' : 'Save project…';
+    document.querySelector('#files-project').innerHTML = `${info?.project
+      ? `${esc(uiText('Project'))}: <b>${esc(info.project)}</b><br><span class="muted">${esc(uiText('Save writes into the project.'))}</span>`
+      : `<b>${esc(uiText('No project open'))}</b><br><span class="muted">${esc(uiText('Save writes straight to the game.'))}</span>`}
+      ${info?.applied ? `<br><span class="muted">${esc(uiText('In the game: {name}', { name: info.applied }))}</span>` : ''}`;
+    document.querySelector('#files-menu [data-act="save"]').textContent = uiText(info?.project ? 'Save project' : 'Save project…');
     const merge = document.querySelector('#files-menu [data-act="merge"]');
     merge.disabled = !info?.projectMergeVersion || !info.project || info.readOnly;
     merge.title = !info?.projectMergeVersion ? 'Restart the editor to merge projects' : !info.project ? 'Open the starting project' : '';
@@ -55,7 +59,7 @@ export class Projects {
   }
 
   askName(question, suggestion = '') {
-    const name = prompt(`${question}\n(letters, digits, spaces and - _ ( ) ', up to 60)`, suggestion);
+    const name = prompt(`${uiText(question)}\n${uiText("(letters, digits, spaces and - _ ( ) ', up to 60)")}`, suggestion);
     return name === null ? null : name.trim() || null;
   }
 
@@ -170,16 +174,16 @@ export class Projects {
   async pick({ title, ok, hint, none = null, option = null, exclude = null }) {
     const { projects, open, applied } = await source.projects();
     const d = this.dialog;
-    d.querySelector('#pd-title').textContent = title;
-    d.querySelector('#pd-hint').textContent = hint ?? '';
-    d.querySelector('#pd-ok').textContent = ok;
+    d.querySelector('#pd-title').textContent = uiText(title);
+    d.querySelector('#pd-hint').textContent = uiText(hint ?? '');
+    d.querySelector('#pd-ok').textContent = uiText(ok);
     const rows = projects.filter(p => p.name !== exclude).map((p) => {
       const badges = [p.name === open && 'open', p.name === applied?.name && 'in the game', p.menuMods && 'menu controls'].filter(Boolean);
       return `<label class="pd-item"><input type="radio" name="pd-pick" value="${esc(p.name)}">
         <span class="pd-name">${esc(p.name)}${badges.map((b) => ` <span class="pd-badge">${b}</span>`).join('')}</span>
         <span class="pd-meta">${plural(p.files.length, 'file')}${p.saved ? ` · saved ${esc(p.saved)}` : ''}</span></label>`;
     });
-    if (none) rows.push(`<label class="pd-item"><input type="radio" name="pd-pick" value=""><span class="pd-name">${esc(none)}${open ? '' : ' <span class="pd-badge">open</span>'}</span></label>`);
+    if (none) rows.push(`<label class="pd-item"><input type="radio" name="pd-pick" value=""><span class="pd-name">${esc(uiText(none))}${open ? '' : ' <span class="pd-badge">open</span>'}</span></label>`);
     const listBox = d.querySelector('#pd-list');
     listBox.innerHTML = rows.length ? rows.join('') : '<p class="muted">No projects yet. Make one with New project or Save project as.</p>';
     const radios = [...listBox.querySelectorAll('input[name="pd-pick"]')];

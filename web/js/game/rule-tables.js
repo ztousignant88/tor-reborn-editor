@@ -2,6 +2,8 @@ import { isXlce, parseXlce, view } from '../lib/pakd.js';
 import {scriptConditions} from './script-conditions.js';
 import { skillRulePage } from './action-skill-rules.js';
 import { STATUS_NAMES } from './aistatusnames.js';
+import { ADD_SKILL_STATE, EFFECT_OPERATIONS, REMOVE_SKILL_STATE } from './legacyfields.js';
+import { GAME_RULES } from './game-rule-catalog.js';
 
 const number = (at, label, extras = {}) => ({ at, label, ...extras });
 const toggle = (at, label) => number(at, label, { choices: [[0, 'No'], [1, 'Yes']] });
@@ -35,9 +37,10 @@ export function skillsByActiveState(tables) {
     const effectId = view(skill.row(id)).getUint16(4, true);
     if (!effectId || effectId >= effect.count) continue;
     const row = effect.row(effectId);
-    for (const offset of [0x2a, 0x44, 0x5e]) {
-      if (row[offset] !== 20 || !row[offset + 2]) continue; // Add Skill Condition
-      const state = row[offset + 2];
+    for (const offset of EFFECT_OPERATIONS) {
+      if (row[offset] !== ADD_SKILL_STATE) continue;
+      const state = view(row).getUint16(offset + 2, true);
+      if (!state) continue;
       if (!byState.has(state)) byState.set(state, new Set());
       byState.get(state).add(id);
     }
@@ -73,6 +76,8 @@ export const TABLE_PAGES = [
       ...schools.map((name,i) => toggle(26+i, name)), toggle(39, 'Finishing moves'), toggle(40, 'Special skills'),
       number(41, 'When the state expires', { choices: names(['','After a matching action','Start of next turn','After a weapon or special attack','On trigger (Likely)','Special handling (partial)','After moving','After a multi-strike attack (Likely)','On a successful hit (Likely)']) }),
       number(42, 'Starting amount'), number(43, 'Extra amount per additional rank'),
+      number(44, 'Tribe checked by this state', { choices: [[0, 'None'], [2, 'Beast'], [4, 'Dragon'], [6, 'Umbra'], [9, 'Golem']],
+        notes: 'Matches the opposing creature family in the game’s tribe-specific state check. The effect that grants this state has its own recipient restrictions.' }),
     ] },
   { title: 'Bonus objective definitions', entry: 69, width: 8, first: 1,
     name: (ed,id) => ed.panels.others.model().conditionText(id, { get: key => ed.editText(key) }),
@@ -107,6 +112,29 @@ export const TABLE_PAGES = [
     fields: () => Array.from({length:12},(_,i)=>number(4*i,(i+1)+' unit'+(i?'s':'')+' (hundreds of EXP)',{size:4,max:21474836})) },
   scriptConditions,
 ];
+
+export const ACTIVE_SKILL_STATES = TABLE_PAGES.find(page => page.entry === 39);
+
+const STATE_DAMAGE_RULES = new Map([
+  [17, 39], // Mighty Strike
+  [22, 70], // Empower Dragon
+  [31, 71], // Empower Beast
+  [34, 72], // Empower Golem
+].map(([state, ruleId]) => [state, GAME_RULES.find(rule => rule.id === ruleId)]));
+
+export function activeSkillStateOptions(ed, process) {
+  const table = mappedTable(ed, ACTIVE_SKILL_STATES);
+  return [
+    { id: 0, name: process === REMOVE_SKILL_STATE ? 'Automatic selection' : 'None' },
+    ...recordIds(ACTIVE_SKILL_STATES, table).map(id => {
+      const rule = process === ADD_SKILL_STATE ? STATE_DAMAGE_RULES.get(id) : null;
+      return {
+        id, name: skillStateName(ed, id, table.row(id)),
+        help: rule && `Edit the damage multiplier in Stats & Values → Others → Game Rules → Damage. Look for “${rule.name}” (rule #${rule.id}, stock ${rule.stock}%).`,
+      };
+    }),
+  ];
+}
 
 export function mappedTable(ed, page) {
   const archive = page.file === 'menu' ? ed.menu : ed.dat;

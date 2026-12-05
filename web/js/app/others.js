@@ -1,4 +1,5 @@
 import { referenceCategories,referenceList,referenceDetail } from './reference-tables.js';
+import { uiText } from '../ui/interface-language.js';
 import { mappedCategories, mappedList, mappedDetail } from './rule-tables.js';
 import { GameRulesEditor, GAME_RULE_CATEGORY } from './gamerules.js';
 import { LootSetEditor, LOOT_SET_CATEGORY } from './lootsets.js';
@@ -26,7 +27,7 @@ export class OthersEditor{
   const data=this.model(),q=filter.trim().toLowerCase();list.replaceChildren();
   const navigate=id=>{this.ed.filter='';const search=this.ed.root.querySelector('#data-search');if(search)search.value='';this.ed.selected=id;this.ed.renderList();this.ed.select(id);};
   if(selected<=0){
-    const heading=document.createElement('p');heading.className='muted';heading.textContent='Other categories';list.append(heading);
+    const heading=document.createElement('p');heading.className='muted';heading.textContent=uiText('Other categories');list.append(heading);
     const categories = [
       ['Bonus award presets', 1, data.tables[70].count - 1],
       ['Loot Sets', LOOT_SET_CATEGORY],
@@ -47,7 +48,7 @@ export class OthersEditor{
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'data-item others-category';
-      button.innerHTML = `<span class="data-name">${name}</span>${count === undefined ? '' : `<span class="picker-id">${count}</span>`}`;
+      button.innerHTML = `<span class="data-name">${esc(uiText(name))}</span>${count === undefined ? '' : `<span class="picker-id">${count}</span>`}`;
       if (typeof id === 'function') {
         if (id === this.ed.ctx.openWorldMap) {
           button.setAttribute('aria-haspopup', 'dialog');
@@ -61,11 +62,11 @@ export class OthersEditor{
     };
     const referenceHeading = document.createElement('h3');
     referenceHeading.className = 'rule-topic';
-    referenceHeading.textContent = 'Reference only';
+    referenceHeading.textContent = uiText('Reference only');
     list.append(...categories.map(categoryButton), referenceHeading, ...referenceCategories.map(categoryButton));
     return;
   }
-  const back=document.createElement('button');back.className='others-back ghost';back.textContent='← Back to categories';back.onclick=()=>navigate(0);list.append(back);
+  const back=document.createElement('button');back.className='others-back ghost';back.textContent=uiText('← Back to categories');back.onclick=()=>navigate(0);list.append(back);
   if(referenceList(list,selected,filter,onSelect))return;
   if(mappedList(this.ed,list,selected,filter,onSelect))return;
   if(selected>=LOOT_SET_CATEGORY && selected<LOOT_SET_CATEGORY+256){this.lootSets.renderList(list,selected-LOOT_SET_CATEGORY,filter,id=>onSelect(LOOT_SET_CATEGORY+id));return;}

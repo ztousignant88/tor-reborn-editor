@@ -1,4 +1,5 @@
 import { displayLabel, labelHelp } from '../ui/research-label.js';
+import { uiText } from './interface-language.js';
 // Unit editor panel: every field of the selected unit record, grouped.
 
 import { FIELD, UNKNOWN_BYTES, readField, canExpandLoadout, initializeBattleLoadout, STOCK_LOADOUT_SLOTS, EXPANDED_LOADOUT_SLOTS } from '../game/entryunit.js';
@@ -58,7 +59,7 @@ export class Inspector {
     const group = (id, title, ...content) => {
       const details = h('details', { class: 'group', open: this.openGroups.has(id) });
       details.addEventListener('toggle', () => (details.open ? this.openGroups.add(id) : this.openGroups.delete(id)));
-      details.append(h('summary', {}, title), h('div', { class: 'group-body' }, ...content));
+      details.append(h('summary', {}, uiText(title)), h('div', { class: 'group-body' }, ...content));
       return details;
     };
 
@@ -89,8 +90,8 @@ export class Inspector {
         h('div', { class: 'checks' }, this.field('zombie'), this.field('noPersuade'))),
       group('equipment', 'Equipment', this.field('autoEquipment'), this.slots('arms', 7, ['id', 'drop'])),
       group('items', 'Items & drops',
-        h('div', { class: 'sub' }, 'Carried items'), this.slots('item', 4, ['id', 'drop']),
-        h('div', { class: 'sub' }, 'Drops on defeat'), this.slots('drop', 4, ['id', 'qty', 'chance']),
+        h('div', { class: 'sub' }, uiText('Carried items')), this.slots('item', 4, ['id', 'drop']),
+        h('div', { class: 'sub' }, uiText('Drops on defeat')), this.slots('drop', 4, ['id', 'qty', 'chance']),
         this.field('endBattleLoot'),
         h('div', { class: 'sub', title: battleFieldHelp(FIELD.storyDrop0_id) }, 'Drops when the story removes the unit'), this.slots('storyDrop', 4, ['id', 'qty', 'chance'])),
       group('skills', 'Skills', this.slots('skill', loadoutSlots, ['id', 'rank']),
@@ -103,8 +104,8 @@ export class Inspector {
               }
             } }, 'Initialize slots 5–8')) : null),
       group('magic', 'Spells & finishers',
-        h('div', { class: 'sub' }, 'Spells'), this.field('autoSpellProfile'), this.slots('spell', loadoutSlots, ['id']),
-        h('div', { class: 'sub' }, 'Finishers'), this.field('autoFinishers'), this.slots('finisher', 8, ['id'])),
+        h('div', { class: 'sub' }, uiText('Spells')), this.field('autoSpellProfile'), this.slots('spell', loadoutSlots, ['id']),
+        h('div', { class: 'sub' }, uiText('Finishers')), this.field('autoFinishers'), this.slots('finisher', 8, ['id'])),
       group('combat', 'Element & behaviour',
         h('div', { class: 'pair' }, this.field('element'), this.field('ai')),
         this.field('aiScript'), this.field('ignoredForMovement'), this.field('scream'),
@@ -122,8 +123,8 @@ export class Inspector {
     const fd = FIELD[key];
     const row = this.doc.row(this.slot);
     const value = readField(row, fd);
-    const label = displayLabel(labelOverride ?? fd.label);
-    const help = labelHelp(fd.label, battleFieldHelp(fd));
+    const label = uiText(displayLabel(labelOverride ?? fd.label));
+    const help = uiText(labelHelp(fd.label, battleFieldHelp(fd)));
     const t = this.ctx.tables;
     let control;
     if (fd.kind === 'bool') {

@@ -1,4 +1,4 @@
-import { extendLegacyFields } from './legacyfields.js';
+import { extendLegacyFields, EFFECT_OPERATIONS } from './legacyfields.js';
 import { ConditionsData } from './battleconditions.js';
 
 function field(key, label, offset, size, notes, extra = {}) {
@@ -16,7 +16,12 @@ export function extendMappedSchemas(schemas) {
       { ref: 'actionObjective' })) });
   schemas.skill.groups.push({ label: 'Skill behavior', fields: [
     field('equip_exclusion_group', 'Equip exclusion group', 13, 1, 'Equipping this skill removes another equipped skill in the same exclusion group.'),
+    field('skill_type', 'Skill type', 2, 1, 'Selects the way the skill is made available to the unit.', {
+      type: 'enum', options: [[0, 'None'], [1, 'Support'], [2, 'Action'], [3, 'Command (unused in stock)'], [4, 'Special'], [5, 'Automatic'], [6, 'Passive']],
+    }),
     field('auto_skill_chance', 'Auto skill trigger chance (%)', 15, 1, 'Base activation chance for automatic skills.', { max: 100 }),
+    field('skill_ai_rule', 'AI rule start row', 0x50, 2, 'First row in the AI action skill rules table. Rules are edited in AI editor → Action skill rules.', { ref: 'skillAiRule' }),
+    field('skill_sort_order', 'Menu sort order', 0x52, 2, 'Sort key used when the game orders skills.'),
     field('weapon_xp', 'Weapon experience per use', 0x56, 2, 'Weapon proficiency experience earned per use. The stock rank threshold is 10,000.'),
     field('skill_family', 'Skill family', 0x58, 2, 'Skills in the same family, such as ranked versions of Parry, exclude each other when equipped.'),
   ] });
@@ -30,6 +35,37 @@ export function extendMappedSchemas(schemas) {
   rename(schemas.class, 0xc6, 'Snapdragon weapon bonus profile', 'Selects a row in battle table 57 for the weapon’s damage type and anti-tribe chances.');
   extendLegacyFields(schemas);
   rename(schemas.armament, 0x67, 'Hit sound set (Likely)', 'Selects a weapon impact sound set in battle table 42.', 'likely');
+  const update = (kind, offset, values) => {
+    const f = schemas[kind].groups.flatMap(group => group.fields).find(f => f.offset === offset);
+    if (f) Object.assign(f, values, values.notes ? { researchHelp: true } : {});
+  };
+  update('class', 0x55, { type: 'enum', options: [[0, 'Unused'], [1, 'Normal'], [2, 'Large'], [3, 'Huge']] });
+  update('class', 0x51, { label: 'Spell set', ref: 'spellSet' });
+  update('class', 0x53, { label: 'Skill set', ref: 'skillSet' });
+  update('effect', 0x12, { label: 'Action target selection', notes: 'Controls which targets may be selected for the whole action. Each operation also has a recipient filter.' });
+  for (const offset of EFFECT_OPERATIONS) {
+    update('effect', offset + 4, { label: 'Eligible recipients', notes: 'Filters which targets can receive this operation. The action’s target selection is entered separately.' });
+    update('effect', offset + 9, { ref: 'operationFormula' });
+  }
+  update('effect', 0x7c, { label: 'Required class', notes: 'Limits use to the selected class. Any class clears this restriction.' });
+  update('effect', 0xa6, { label: 'Use alternate target rule (Likely)', notes: 'This switches a target check to rule 26 in the traced path. Stock Sacrifice and Lingering Kiss use it.' });
+  update('armament', 0x47, { label: 'Granted skill (second slot)', notes: 'The game checks this slot alongside the primary granted skill. It stores skill IDs 0–255.' });
+  update('armament', 0x88, { label: 'Granted skill', notes: 'Grants the selected skill while this equipment is used. On Use Effect selects a separate action.' });
+  update('armament', 0x67, { ref: 'weaponSound' });
+  update('armament', 0x70, { ref: 'inventoryIcon' });
+  update('commodity', 0x16, { ref: 'inventoryIcon' });
+  update('commodity', 0x32, { ref: 'dropBattle', label: 'Drop requires cleared battle (Likely)' });
+  update('template', 0x2f, { ref: 'storyCharacter' });
+  update('template', 0x04, { ref: 'voice', label: 'Fall / retreat voice (Likely)', notes: 'Selects the voice set associated with falling and retreating reactions.' });
+  update('template', 0x51, { ref: 'voice', label: 'Damage reaction voice' });
+  update('shop', 0x02, { label: 'Required recipe book' });
+  update('shop', 0x04, { label: 'Required recruited character', ref: 'storyCharacter' });
+  for (const offset of [0x06, 0x08, 0x0a]) update('shop', offset, { label: 'Required story flag ' + (offset / 2 - 2) });
+  for (const kind of ['armament', 'commodity']) {
+    for (const f of schemas[kind].groups.flatMap(group => group.fields)) {
+      if (f.key.startsWith('craft_ingriedient_')) f.label = 'Crafting ingredient ' + f.key.split('_').at(-1);
+    }
+  }
 }
 
 export function actionObjectiveOptions(editor, stored) {

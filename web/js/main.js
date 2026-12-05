@@ -1,6 +1,9 @@
 import {BattleConditionsPanel} from './app/battleconditions.js';
 import { source } from './game/source.js';
 import { loadTexts, LANGUAGES } from './game/texts.js';
+import { LocalizeFile } from './game/localize.js';
+import { bindInterfaceMarkup, interfaceLanguage, setInterfaceLanguage, uiText } from './ui/interface-language.js';
+import { localeNames } from './ui/interface-messages.js';
 import { GameTables, TEAMS, ELEMENTS } from './game/tables.js';
 import { FIELD, LARGEST_STOCK_BATTLE, battleFieldPatch, encodeField, readField } from './game/entryunit.js';
 import { displayHeight } from './game/bgmap.js';
@@ -30,6 +33,13 @@ import {installVersus, versusSettings} from './app/versus.js';
 
 const $ = (sel) => document.querySelector(sel);
 const LANG_KEY = 'tor-editor:lang';
+const refreshInterfaceMarkup = bindInterfaceMarkup(document.body);
+
+function applyInterfaceLanguage(lang) {
+  setInterfaceLanguage(lang);
+  document.documentElement.lang = lang;
+  refreshInterfaceMarkup();
+}
 
 const state = {
   info: null,
@@ -201,6 +211,9 @@ function startupPopup() {
 }
 
 async function start() {
+  const saved = localStorage.getItem(LANG_KEY);
+  const lang = LANGUAGES.includes(saved) ? saved : 'en-us';
+  applyInterfaceLanguage(lang);
   const popup = startupPopup();
   try {
     setStatus('Connecting to the editor server…');
@@ -214,9 +227,8 @@ async function start() {
     $('#data-path').title = state.info.dataRoot;
     if (state.info.readOnly) document.body.classList.add('read-only');
 
-    const lang = localStorage.getItem(LANG_KEY) || 'en-us';
     buildLanguageMenu(lang);
-    await loadNames(lang);
+    state.tables = await loadNames(lang);
 
     state.battles = await loadAllBattles((n, total) => setStatus(`Reading battles ${n}/${total}…`));
     state.tables.observeSprites(state.battles);
@@ -224,7 +236,7 @@ async function start() {
     setStatus('Indexing maps…');
     await catalog.load((n, total) => setStatus(`Indexing maps ${n}/${total}…`));
     renderBattleList(); // titles from the story's links
-    setStatus(`${state.battles.length} battles · ${catalog.maps.length} maps`);
+    showCatalogStatus();
     const first = state.battles.find((d) => d.key === 'entry_unit_002') || state.battles[0];
     if (first) openBattle(first);
     popup.done();
@@ -247,23 +259,76 @@ async function editedFiles() {
 }
 
 async function loadNames(lang) {
-  setStatus(`Loading ${lang} text…`);
+  setStatus('Loading game text…');
   const texts = await loadTexts(lang);
-  state.tables = await GameTables.load(texts, state.info);
-  state.tables.updateProjectOptions(dataEditor?.menuMods);
+  const tables = await GameTables.load(texts, state.info);
+  tables.updateProjectOptions(dataEditor?.menuMods);
+  return tables;
 }
 
 function buildLanguageMenu(current) {
   const sel = $('#lang');
-  sel.innerHTML = LANGUAGES.map((l) => `<option value="${l}" ${l === current ? 'selected' : ''}>${l}</option>`).join('');
+  sel.replaceChildren(...LANGUAGES.map(lang => new Option(localeNames[lang], lang, false, lang === current)));
   sel.onchange = async () => {
-    localStorage.setItem(LANG_KEY, sel.value);
-    await loadNames(sel.value);
-    state.tables.observeSprites(state.battles);
-    setStatus(`${state.battles.length} battles · ${catalog.maps.length} maps`);
+    const lang = sel.value;
+    const previous = interfaceLanguage();
+    sel.value = previous;
+    if (lang === previous) return;
+    const textDirty = () => saveInProgress || dataEditor?.renames.size || cutscenes?.localize?.dirty;
+    if (textDirty()) {
+      toast('Save your changes before changing the language.', true);
+      return;
+    }
+    sel.disabled = true;
+    let tables;
+    let localized;
+    try {
+      [tables, localized] = await Promise.all([
+        loadNames(lang),
+        dataEditor || cutscenes?.localize ? LocalizeFile.load(lang) : null,
+      ]);
+      if (textDirty()) {
+        toast('Save your changes before changing the language.', true);
+        showCatalogStatus();
+        return;
+      }
+    } catch (error) {
+      setStatus('Could not load the selected language.', true);
+      console.error(error);
+      return;
+    } finally {
+      sel.disabled = false;
+    }
+    localStorage.setItem(LANG_KEY, lang);
+    sel.value = lang;
+    applyInterfaceLanguage(lang);
+    state.tables = tables;
+    if (localized && cutscenes?.localize) {
+      cutscenes.localize = localized;
+      cutscenes.renderList();
+      if (cutscenes.scene) {
+        cutscenes.renderLines();
+        void cutscenes.renderCast();
+      }
+    }
+    if (localized && dataEditor) {
+      const editable = cutscenes?.localize ? new LocalizeFile(localized.dat, lang) : localized;
+      void dataEditor.refreshLanguage(editable).catch(error => toast(error.message, true));
+    }
+    mapEditor?.refreshInterfaceLanguage?.();
+    tables.observeSprites(state.battles);
+    projects.render();
     renderAll();
     renderBattleList();
+    updateToolbar();
+    showCatalogStatus();
   };
+}
+
+function showCatalogStatus() {
+  setStatus(uiText('{battles} battles · {maps} maps', {
+    battles: state.battles.length, maps: catalog.maps.length,
+  }));
 }
 
 // ---- battles -----------------------------------------------------------
@@ -394,7 +459,7 @@ async function renderMapHeader() {
   }
   $('#battle-context-picker').hidden = contexts.length < 2;
   uses.title = uses.selectedOptions[0]?.textContent || '';
-  $('#map-reset').textContent = context ? 'Use recorded map' : 'Clear map choice';
+  $('#map-reset').textContent = uiText(context ? 'Use recorded map' : 'Clear map choice');
   $('#map-reset').disabled = !catalog.hasChoice(doc);
   const legacy = catalog.legacyChoice(doc);
   $('#map-legacy').hidden = !legacy || catalog.hasChoice(doc);
@@ -1005,6 +1070,15 @@ function openDataEditor() {
       onChange: () => { state.tables?.updateProjectOptions(editor.menuMods); updateToolbar(); }, readOnly: () => !!state.info?.readOnly,
       createModProject: () => projects.saveAs(),
       pending: () => pendingChanges().total, saveChanges: () => save(),
+      stageLabels: () => {
+        const labels = new Map();
+        for (const doc of state.battles) {
+          const label = catalog.label(doc);
+          if (!label) continue;
+          for (const {stage} of catalog.stagesFor(doc)) if (!labels.has(stage)) labels.set(stage, label);
+        }
+        return labels;
+      },
       openWorldMap,
       onOpenData: () => { state.mode = 'data'; highlightMode('data'); } });
     await editor.open();
@@ -1043,8 +1117,8 @@ function updateToolbar() {
     ? mods.savedVersusEnabled : state.info.versusEnabled);
   const versus = $('#versus-btn');
   versus.disabled = !state.info?.expandedBattlesSupported || !enabled;
-  versus.title = versus.disabled ? 'Enable Versus Mode in Integrated Mods and save the project.'
-    : 'Set up a Versus match or tournament.';
+  versus.title = uiText(versus.disabled ? 'Enable Versus Mode in Integrated Mods and save the project.'
+    : 'Set up a Versus match or tournament.');
   $('#save').disabled = !!saveInProgress || !p.total || state.info?.readOnly;
   const parts = [];
   if (p.battles) parts.push(`${p.battles} battle${p.battles > 1 ? 's' : ''}`);
@@ -1052,8 +1126,11 @@ function updateToolbar() {
   if (p.data) parts.push(dataEditor?.dat ? 'game data' : 'battle conditions / counts');
   if (p.maps) parts.push(`${p.maps} map${p.maps > 1 ? 's' : ''}`);
   if (p.backdrops) parts.push(`${p.backdrops} backdrop${p.backdrops > 1 ? 's' : ''}`);
-  $('#save').textContent = p.total ? `Save ${parts.join(' + ')} to ${state.info?.project ? 'project' : 'game'}` : 'Saved';
-  $('#save').title = state.info?.project ? `Save into the project "${state.info.project}" (Ctrl+S). The game changes when you apply it (Files menu).` : 'Save to the game (Ctrl+S)';
+  $('#save').textContent = p.total ? (interfaceLanguage() === 'en-us'
+    ? `Save ${parts.join(' + ')} to ${state.info?.project ? 'project' : 'game'}` : uiText('Save')) : uiText('Saved');
+  $('#save').title = state.info?.project
+    ? uiText('Save into the project "{name}" (Ctrl+S). The game changes when you apply it (Files menu).', { name: state.info.project })
+    : uiText('Save to the game (Ctrl+S)');
   $('#undo').disabled = !history.done.length;
   $('#redo').disabled = !history.undone.length;
 }
@@ -1306,14 +1383,14 @@ window.addEventListener('beforeunload', (e) => {
 // ---- helpers -----------------------------------------------------------
 function setStatus(text, error = false) {
   const el = $('#status');
-  el.textContent = text;
+  el.textContent = uiText(text);
   el.classList.toggle('error', error);
 }
 
 let toastTimer;
 function toast(text, error = false) {
   const el = $('#toast');
-  el.textContent = text;
+  el.textContent = uiText(text);
   el.className = `toast show${error ? ' error' : ''}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.className = 'toast'; }, error ? 5000 : 3000);

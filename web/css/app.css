@@ -48,6 +48,8 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 body.read-only .ro-badge { display: inline; }
 .actions { display: flex; gap: 6px; align-items: center; margin-left: auto; }
 .actions button { white-space: nowrap; }
+html:not([lang="en-us"]) .topbar { flex-wrap: wrap; }
+html:not([lang="en-us"]) .actions { flex-wrap: wrap; }
 .settings, .menu-wrap { position: relative; }
 .project-name { color: var(--accent); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; margin-right: 8px; }
 .project-name.none { color: var(--muted); font-weight: 400; }

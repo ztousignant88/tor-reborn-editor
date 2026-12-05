@@ -1,5 +1,5 @@
 import { displayLabel, labelHelp } from '../ui/research-label.js';
-import { TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds, skillsByActiveState, statusGlyph } from '../game/rule-tables.js';
+import { ACTIVE_SKILL_STATES, TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds, skillsByActiveState, statusGlyph } from '../game/rule-tables.js';
 import { touchBattleData } from '../game/battledata.js';
 import { abilityIcon, statusIcon } from '../game/icons.js';
 import { itemOptionArt, missingIcon } from '../ui/iconart.js';
@@ -94,6 +94,19 @@ export function mappedDetail(ed,detail,selection) {
     }
     const row=page.ids ? undefined : table.row(id);
     detail.append(node('h1',page.name(ed,id,row,page.names?.(ed,table))),node('p',page.title+' · #'+id,'muted'),node('p',page.about));
+    if (page === ACTIVE_SKILL_STATES) {
+      const sources = skillsByActiveState(ed.tables).get(id);
+      if (sources?.size) {
+        const actions = node('div', undefined, 'data-actions');
+        for (const skill of sources) {
+          const source = node('button', ed.name('skill', skill) || 'Skill #' + skill, 'ghost');
+          source.type = 'button';
+          source.onclick = () => ed.openSkill(skill);
+          actions.append(source);
+        }
+        detail.append(node('h2', 'Granted by'), actions);
+      }
+    }
     if (page.entry === 49 && id >= 50 && ed.menuMods?.value?.levelCap99) {
       detail.append(node('p','Raise player level cap to 99 generates this threshold when you apply the project. Earlier thresholds remain editable.'));
       return true;
@@ -106,7 +119,7 @@ export function mappedDetail(ed,detail,selection) {
     const grid=node('div',undefined,'ai-editor-grid'); box.append(grid);
     for (const [i,f] of fields.entries()) {
       const label=node('label',undefined,'field'); label.append(node('span',displayLabel(f.label),'field-label'));
-      label.title=labelHelp(f.label);
+      label.title=labelHelp(f.label, f.notes);
       const input=node(f.choices ? 'select' : 'input');
       if (f.choices) {
         for (const [key,title] of f.choices) {

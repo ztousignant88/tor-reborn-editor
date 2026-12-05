@@ -1,4 +1,5 @@
 import {renderEquipmentSetBonuses} from './equipmentsetbonuses.js';
+import { uiText } from '../ui/interface-language.js';
 import{canRemoveStatusBehaviours}from'../game/aieditor.js';
 import { parseXlce } from '../lib/pakd.js';
 import { AI_ENTRY, AI_PLUS_REMOVAL_DEFAULTS, BEHAVIOURS, STOCK_AI_ROWS, W, addedBehaviours, aiLabels, behaviourRow } from '../game/aiprofiles.js';
@@ -180,17 +181,17 @@ export class IntegratedMods {
     const pending = mods?.dirtyIn('versus');
     const ready = supported && mods?.savedVersusEnabled;
     detail.innerHTML = `<div class="data-head"><div>
-      <h1>Versus Mode</h1>
+      <h1>${esc(uiText('Versus Mode'))}</h1>
       <p>Watch two AI-controlled teams fight at Almorica Castle. Import fighters from saves, assign AI profiles, or generate themed teams for single matches and tournaments.</p>
       <label><input type="checkbox" data-versus-enable ${enabled ? 'checked' : ''}
-        ${!supported || !writable || mods.saved?.versusLegacy ? 'disabled' : ''}> Enable Versus Mode</label>
+        ${!supported || !writable || mods.saved?.versusLegacy ? 'disabled' : ''}> ${esc(uiText('Enable Versus Mode'))}</label>
       <p class="hint">${!supported ? 'Requires Steam 1.0.8.0.'
         : !mods.info.project ? 'Open or create a project to enable Versus.'
         : mods.saved?.versusLegacy ? 'This project includes a built-in Training fight.'
         : pending ? 'Save the project, then apply it and restart the game.'
         : !enabled ? 'Turn on Versus Mode and save the project to open Versus.'
         : 'Use the Versus button in the top bar to set up matches. Expanded Battle Limit supports 24 vs 24 fights and 30 vs 30 tournaments.'}</p>
-      <div class="data-actions"><button type="button" data-versus-open ${ready ? '' : 'disabled'}>Open Versus</button></div>
+      <div class="data-actions"><button type="button" data-versus-open ${ready ? '' : 'disabled'}>${esc(uiText('Open Versus'))}</button></div>
     </div></div>`;
     detail.querySelector('[data-versus-enable]').onchange = event => {
       mods.value.versusEnabled = event.target.checked;
@@ -206,7 +207,7 @@ export class IntegratedMods {
       b.className = `data-item${i === selected ? ' active' : ''}`;
       b.dataset.index = String(i);
       b.style.gridTemplateColumns = 'minmax(0, 1fr) auto';
-      b.innerHTML = `<span class="data-name">${esc(m.title)}${m.changed() ? ' <span class="dirty">●</span>' : ''}</span><span class="picker-id">${m.applied() ? 'on' : 'off'}</span>`;
+      b.innerHTML = `<span class="data-name">${esc(uiText(m.title))}${m.changed() ? ' <span class="dirty">●</span>' : ''}</span><span class="picker-id">${esc(uiText(m.applied() ? 'on' : 'off'))}</span>`;
       b.onclick = () => onSelect(i);
       list.append(b);
     });
@@ -220,7 +221,7 @@ export class IntegratedMods {
     detail.innerHTML = `
       <div class="data-head">
         <div>
-          <h1>${esc(m.title)}</h1>
+          <h1>${esc(uiText(m.title))}</h1>
           <div class="meta">Integrated mod · ${on ? 'applied' : 'not applied'} · saved with the game data (battle_data_release.dat)</div>
           <p class="mod-summary">${esc(m.summary)}</p>
           <p class="hint warn">${esc(m.untested ?? 'Not tested in game yet: check a few special characters in different classes (sprite, skills, equipment) before relying on it.')}</p>

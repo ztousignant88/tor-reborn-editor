@@ -2,6 +2,11 @@
 export const PSP_GROUP = 'Used in PSP version';
 export const PSP_HELP = 'Stock Reborn does not use these values. Mods restoring PSP behavior can read them here.';
 
+export const EFFECT_OPERATIONS = [0x2a, 0x44, 0x5e];
+export const ADD_SKILL_STATE = 20;
+export const REMOVE_SKILL_STATE = 41;
+const EFFECT_ARGUMENTS = EFFECT_OPERATIONS.map(offset => offset + 2);
+
 export function extendLegacyFields(schemas) {
   function moveFields(schema, entries) {
     if (!schema) return;
@@ -34,22 +39,50 @@ export function extendLegacyFields(schemas) {
     [schemas.class, 92, 'Weapon picture offset · female class sprite'], [schemas.template, 18, 'Weapon picture offset · personal sprite']]) {
     revise(schema, at, {label, type: 'int', notes: 'Displaces the weapon picture in pixels.'});
   }
-  revise(schemas.template, 78, {label: 'Low-HP Shiftstone dialogue (likely)', notes: 'Stock named character lines use IDs 1 through 40.'});
+  revise(schemas.template, 0x4e, {label: 'Low-HP Shiftstone dialogue', size: 2, ref: 'shiftstoneLine',
+    notes: 'Selects the dialogue used for the low-HP Shiftstone action. Stock named character lines use IDs 1 through 40.'});
+  schemas.template.groups.forEach(group => {
+    group.fields = group.fields.filter(field => field.offset !== 0x4f);
+  });
   for (const [offset, label] of [[0x26, 'Hide weather during action (likely)'], [0x28, 'Lobber check (partly understood)'],
     [0x88, 'Menu sort order'], [0xb2, 'Melee classification flag (partly understood)'], [0xa2, 'Spell kind (no known Reborn use)']])
     revise(schemas.effect, offset, {label, type: 'uint', notes: label});
   revise(schemas.effect, 0x92, {label: 'Knockback chance (%)', size: 2, max: 100, notes: 'Base chance before unit and height modifiers.'});
   for (const group of schemas.effect.groups) {
     group.fields = group.fields.filter(f => ![0x2d, 0x47, 0x61, 0x93].includes(f.offset));
-    for (const f of group.fields) if ([0x2c,0x46,0x60].includes(f.offset)) {
-      f.size = 2;
-      if (f.type === 'uint') Object.assign(f, {label: 'Process argument', researchHelp:true, notes: 'Two-byte value interpreted by the process selected above.'});
+    for (const f of group.fields) {
+      if (EFFECT_ARGUMENTS.includes(f.offset)) {
+        f.size = 2;
+        if (f.type === 'uint') Object.assign(f, {label: 'Process argument', researchHelp:true, notes: 'Two-byte value interpreted by the process selected above.'});
+      }
+      if (EFFECT_OPERATIONS.includes(f.offset) && f.options) {
+        f.options = f.options.map(([id, label]) => [id, id === ADD_SKILL_STATE ? 'Apply active skill state'
+          : id === REMOVE_SKILL_STATE ? 'Remove active skill state' : label]);
+      }
     }
   }
 }
 
 export function processField(field, row) {
-  if (![0x2c,0x46,0x60].includes(field.offset) || row[field.offset - 2] !== 75) return field;
+  if (!EFFECT_ARGUMENTS.includes(field.offset)) return field;
+  const process = row[field.offset - 2];
+  if (process === ADD_SKILL_STATE || process === REMOVE_SKILL_STATE) {
+    if (field.type !== 'uint') return null;
+    return { ...field, ref: 'skillState', label: 'Active skill state', researchHelp: true,
+      notes: process === ADD_SKILL_STATE
+        ? 'Applies this active skill state. Target Restrict controls who can receive it. Edit eligible actions and expiry in Stats & Values → Others → Active skill states.'
+        : 'Removes this active skill state. Automatic selection uses the game’s built-in choice, as in Intimidate.' };
+  }
+  if (process === 18 || process === 19) {
+    if (field.type !== 'uint') return null;
+    return { ...field, ref: 'statusArgument', label: 'Status effect', researchHelp: true,
+      notes: process === 18 ? 'Selects the status this operation applies.' : 'Selects the status this operation removes.' };
+  }
+  if (process === 65) {
+    return field.key.startsWith('argument_statistic') ? { ...field, label: 'Statistic', ref: 'statistic',
+      researchHelp: true, notes: 'Selects which statistic the Stat Boost operation changes.' } : null;
+  }
+  if (process !== 75) return field.type === 'uint' ? field : null;
   if (field.type !== 'uint') return null;
   return {...field, label: 'Ability cast on revived unit', ref: 'effect', researchHelp: true, notes: 'The revive process casts this ability on the revived unit at its next turn.'};
 }

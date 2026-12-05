@@ -3,6 +3,8 @@
 // LIMITED_SKILLS_FEASIBILITY.md, and the editor's format readers and panel code.
 // Descriptions explain purpose; they do not certify every combat formula.
 
+import { uiText } from '../ui/interface-language.js';
+
 const STATS = { hp: 'HP', mp: 'MP', str: 'Strength', vit: 'Vitality', dex: 'Dexterity', agi: 'Agility', avd: 'Avoidance', int: 'Intelligence', mnd: 'Mind', res: 'Resistance', luk: 'Luck', atk: 'Attack', def: 'Defense', rt: 'Recovery Time' };
 const pending = {
   class: 'base_atk_attack base_def_defense atk_growth_10 def_growth_10 class_role height_size overwrite_female_sprite recruitable air earth lightning water fire ice light dark',
@@ -180,7 +182,7 @@ function familyHelp(kind, f) {
   if (kind === 'class' && /^(male|female)_(wallister|galgastan|bakram|xenobia|lodis|bolmocca|balboede)$/.test(k)) return `Chooses the large portrait used for this class’s ${f.label.toLowerCase()} variant when a character-specific portrait does not take priority. This does not change its small class-list icon.`;
   if (kind === 'class' && /^(human_male|human_female|winged|lizardman|lamia|orc|skeleton|ghost|faerie|gremlin|pumpkinhead|dragon|golem)$/.test(k)) return `Chooses this class’s class-list artwork for ${f.label}. This is shared class artwork, not an individual character’s face. The stock no-icon value is 255; the selected resource must exist.`;
   if (kind === 'template' && (k === 'single_portrait_or_palette_0_player' || /^palette_[1-6]_portrait_/.test(k))) return `Chooses this character template’s large portrait for ${k === 'single_portrait_or_palette_0_player' ? 'the player/default colour variant' : f.label.replace(/^Palette \d Portrait /, '')}. This is separate from the small face icon and battle sprite; the portrait resource must exist.`;
-  if (kind === 'shop') return `Sets the shop progression level from which this item may be sold at ${f.label}. Zero means it is not sold here. Recipe, character and story requirements still apply; this is not a stock quantity.`;
+  if (kind === 'shop') return `Sets the minimum shop level for ${f.label}. Zero disables this listing at that shop. Recipe, character and story requirements also apply.`;
   if (kind === 'effect') {
     const base = k.replace(/_[234]$/, '');
     const effect = f.offset >= 0x5E ? 3 : f.offset >= 0x44 ? 2 : 1;
@@ -289,6 +291,7 @@ export function battleFieldHelp(f) {
 // that selected value so it survives selection changes, including repeated slots.
 export function attachHelp(element, text) {
   if (!element) return element;
+  text = uiText(text);
   if (typeof element.setHelp === 'function') element.setHelp(text);
   else element.title = text;
   if (element.matches?.('input, select, textarea, button')) element.setAttribute('aria-description', text);

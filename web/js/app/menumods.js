@@ -1,5 +1,6 @@
 import {source}from '../game/source.js';
 import {createPicker} from '../ui/picker.js';
+import { uiText } from '../ui/interface-language.js';
 import {renderEnemyLevels} from './enemylevels.js';
 import {cardOptions} from '../game/buffcards.js';
 import {renderStartingStatuses, startingStatusDefaults, startingStatusesEnabled, startingStatusesChanged} from './startingstatus.js';
@@ -253,7 +254,7 @@ export class MenuMods{
   const disabled=!this.supported||!Object.hasOwn(this.value,'formationLimit')||this.saved?.error||ed.ctx.readOnly?.();
   const capDisabled=disabled||!this.info.project||!this.info.levelCap99Version;
   const limit=this.value.formationLimit??0;
-  detail.innerHTML=`<div class="data-head"><div><h1>Cheats</h1><p class="muted">Integrated mods · ${this.info.project?'Project settings':'Game settings'}</p></div></div>
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Cheats'))}</h1><p class="muted">Integrated mods · ${this.info.project?'Project settings':'Game settings'}</p></div></div>
    <label class="menu-mod-option"><input type="checkbox" data-level-cap-99 ${this.value.levelCap99?'checked':''} ${capDisabled?'disabled':''}>
     <span><b>Raise player level cap to 99</b><small>Bypasses the story level cap and extends the XP curve beyond level 51. ${this.info.project?'Level 99 starts at 194,040 total XP on the standard curve.':'Open a project to enable this cheat.'}</small></span></label>
    <label class="menu-mod-option">
@@ -285,7 +286,7 @@ export class MenuMods{
   const disabled=!supported||ed.ctx.readOnly?.();
   const expandedDisabled=disabled||!this.info.expandedBattlesSupported;
   const loadoutControls=options=>options.filter(([, , , version=2])=>this.info.hardModeVersion>=version).map(([key,title,help])=>`<label class="menu-mod-option"><input type="checkbox" data-enemy-loadout="${key}" ${this.value[key]?'checked':''} ${disabled?'disabled':''}><span><b>${title}</b><small>${help}</small></span></label>`).join('');
-  detail.innerHTML=`<div class="data-head"><div><h1>Hard Mode</h1><p class="muted">Integrated mods · Project settings</p></div></div>
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Hard Mode'))}</h1><p class="muted">Integrated mods · Project settings</p></div></div>
    ${supported?'':'<p class="hint">Open a project in the updated editor to configure Hard Mode.</p>'}
    <label class="menu-mod-option"><input type="checkbox" data-archer-range ${this.value.enemyArcherRange?'checked':''} ${disabled?'disabled':''}><span><b>Enemy archers use downhill range</b><small>Enemy AI can consider ordinary bow shots beyond effective range when the target is downhill and the projectile can reach its tile. The AI scores these shots alongside its other options.</small></span></label>
    <section data-enemy-levels></section>
@@ -551,10 +552,10 @@ export class MenuMods{
  render(detail,onChange,ed){
   const battleHint=!this.info.project?'Open a project to enable the expanded battle limit.':
    !this.info.expandedBattlesSupported?'Expanded Battle Limit requires Steam 1.0.8.0.':'';
-  detail.innerHTML=`<div class="data-head"><div><h1>Menu controls</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div><p class="hint">${this.info.project?'Use Save to store these choices in the project. Apply Project installs them for the next game launch.':'Use Save to install these settings for the next launch. Close the game before saving changes here.'}</p></div></div>
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Menu controls'))}</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div><p class="hint">${this.info.project?'Use Save to store these choices in the project. Apply Project installs them for the next game launch.':'Use Save to install these settings for the next launch. Close the game before saving changes here.'}</p></div></div>
    <div class="mod-details">
-    <section><h2>General controls</h2><div data-menu-options></div></section>
-    ${this.info.hardModeVersion>=10?`<section><h2>Large battles</h2>
+    <section><h2>${esc(uiText('General controls'))}</h2><div data-menu-options></div></section>
+    ${this.info.hardModeVersion>=10?`<section><h2>${esc(uiText('Large battles'))}</h2>
      ${battleOptionControl(battleLimitOption,this.value,!!battleHint||ed.ctx.readOnly?.())}
      ${battleHint?`<p class="hint">${battleHint}</p>`:''}
     </section>`:''}
@@ -572,15 +573,15 @@ export class MenuMods{
   this.renderOptions(detail.querySelector('[data-menu-options]'),onChange,ed,'menu');
  }
  renderBugFixes(detail,onChange,ed){
-  detail.innerHTML=`<div class="data-head"><div><h1>Bug Fixes</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Bug Fixes'))}</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'bug-fixes');
  }
  renderMisc(detail,onChange,ed){
-  detail.innerHTML=`<div class="data-head"><div><h1>Miscellaneous</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Miscellaneous'))}</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div></div></div><div class="mod-details"></div>`;
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'misc');
  }
  renderExpandedLoadout(detail,onChange,ed){
-  detail.innerHTML='<div class="data-head"><div><h1>Expand Skill &amp; Spell Slots</h1><div class="meta">Integrated mods</div><p class="mod-summary">Random enemy skills and spells can fill the extra slots when their Hard Mode options are enabled. The Save Editor can edit the extra slots after you apply the project.</p></div></div><div class="mod-details"></div>';
+  detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Expand Skill & Spell Slots'))}</h1><div class="meta">Integrated mods</div><p class="mod-summary">Random enemy skills and spells can fill the extra slots when their Hard Mode options are enabled. The Save Editor can edit the extra slots after you apply the project.</p></div></div><div class="mod-details"></div>`;
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'expanded-loadout');
  }
  renderOptions(detail,onChange,ed,scope){
@@ -595,7 +596,7 @@ export class MenuMods{
     if(!this.info.project)hint=' Open a project to enable this feature.';
     else if(!this.info.expandedBattlesSupported)hint=' Requires Tactics Ogre Reborn on Steam 1.0.8.';
    }
-   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${label}</b><small>${about}${hint}</small></span></label>`;
+   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${esc(uiText(label))}</b><small>${esc(uiText(about))}${hint}</small></span></label>`;
   };
   const choices=scopedOptions(scope);
   detail.innerHTML=`${!this.supported?'<p class="hint warn">Restart the editor server to enable runtime options.</p>':''}${this.saved?.error?`<p class="hint warn">${esc(this.saved.error)}</p>`:''}${choices.map(option).join('')}${resetLabel?`<div class="data-actions"><button data-native ${!choices.some(([key])=>this.value[key])||readOnly?'disabled':''}>${resetLabel}</button></div>`:''}<p class="hint">${this.dirtyIn(scope)?'Unsaved choices. Use the main Save button.':'Choices are saved.'} ${applyHint}</p>`;

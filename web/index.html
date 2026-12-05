@@ -45,14 +45,15 @@
           <button role="menuitem" data-act="restore" title="Put back every original file the editor has changed">Restore originals…</button>
         </div>
       </div>
-      <button id="save" class="primary" title="Save (Ctrl+S)" disabled>Saved</button>
+      <button id="save" class="primary" title="Save (Ctrl+S)" data-i18n-dynamic disabled>Saved</button>
       <button id="versus-btn" class="ghost" type="button" aria-haspopup="dialog" aria-controls="versus"
         title="Enable Versus Mode in Integrated Mods and save the project." disabled>Versus</button>
       <button id="integrated-mods-btn" class="ghost" type="button" data-mode="mods" aria-controls="data-layout">Integrated Mods</button>
       <div class="settings">
         <button id="settings-btn" class="ghost" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu" title="Settings">⚙ Settings</button>
         <div id="settings-menu" class="settings-menu" role="dialog" aria-label="Settings" hidden>
-          <label class="setting">Text language <select id="lang"></select></label>
+          <label class="setting">Editor and game text language <select id="lang"></select></label>
+          <p class="hint">Untranslated editor text appears in English.</p>
           <label class="setting check"><input type="checkbox" id="hide-unknown"> Hide unknown values</label>
           <p class="hint">Hides fields nobody has worked out yet (names starting with "?" or marked &lt;unused&gt;) and a unit's raw bytes.</p>
           <label class="setting check"><input type="checkbox" id="hide-psp-fields" checked> Hide PSP fields</label>

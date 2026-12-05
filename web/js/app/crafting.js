@@ -6,6 +6,7 @@
 import { view } from '../lib/pakd.js';
 import { attachHelp } from './fieldhelp.js';
 import { createPicker } from '../ui/picker.js';
+import { uiText } from '../ui/interface-language.js';
 import { ITEM_BASE } from './classmarks.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -108,10 +109,10 @@ export class CraftingEditor {
         <p class="hint">Crafted with the recipe book below and up to four ingredients (pick “Nothing” for an empty slot). With no book and no ingredients the entry can't be crafted. The same fields are under “Acquisition” in the ${e.kind === 'armament' ? 'Equipment' : 'Items'} tab.</p>
       </div></div>
       <div class="field-grid crafting-fields">
-        <label class="field" data-off="${r.book}"><span class="field-label">Recipe book</span></label>
-        ${r.parts.map((off, k) => `<label class="field" data-off="${off}"><span class="field-label">Ingredient ${k + 1}</span></label>`).join('')}
+        <label class="field" data-off="${r.book}"><span class="field-label">${esc(uiText('Recipe book'))}</span></label>
+        ${r.parts.map((off, k) => `<label class="field" data-off="${off}"><span class="field-label">${esc(uiText('Ingredient {number}', { number: k + 1 }))}</span></label>`).join('')}
       </div>
-      <div class="data-actions"><button class="ghost craft-clear" ${readOnly || !this.craftable(kind, i) ? 'disabled' : ''}>Not craftable</button><button class="ghost craft-revert" ${readOnly || original === null || !this.changed(kind, i) ? 'disabled' : ''}>Revert recipe</button></div>`;
+      <div class="data-actions"><button class="ghost craft-clear" ${readOnly || !this.craftable(kind, i) ? 'disabled' : ''}>${esc(uiText('Not craftable'))}</button><button class="ghost craft-revert" ${readOnly || original === null || !this.changed(kind, i) ? 'disabled' : ''}>${esc(uiText('Revert recipe'))}</button></div>`;
     const picture = detail.querySelector('.data-pics');
     this.ed.picture(kind, i, true).then((art) => {
       if (art && picture.isConnected) picture.append(art);
@@ -129,7 +130,7 @@ export class CraftingEditor {
         ? 'Chooses the recipe book needed to craft this entry. Ingredients are configured separately. With no book and no ingredients the entry is not craftable.'
         : 'Chooses one ingredient required by this recipe. Nothing leaves this slot empty. This selects an ingredient ID, not a quantity.';
       const picker = createPicker({ options: books ? recipeBooks : ingredients, value: this.get(e.kind, e.i, off),
-        allowRaw: false, emptyLabel: 'Nothing', onChange: (value) => {
+        allowRaw: false, emptyLabel: uiText('Nothing'), onChange: (value) => {
         if (!write(off, Number(value))) return;
         onChange();
       } });

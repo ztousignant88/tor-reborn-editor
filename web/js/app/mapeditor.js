@@ -12,6 +12,7 @@ import { atlases, importLook, releaseUnusedLooks } from '../game/lookimport.js';
 import { MAX_HEIGHT, MapFile } from '../game/mapfile.js';
 import { loadMapTable } from '../game/maptable.js';
 import { MapView3D } from '../ui/mapview3d.js';
+import { bindInterfaceMarkup, uiText } from '../ui/interface-language.js';
 import { SceneView } from '../ui/scene3d.js';
 import { textureCanvas } from '../ui/texcanvas.js';
 import { MAX_OBJECT_PICTURES, MapPalette, spriteTexture } from './mappalette.js';
@@ -96,6 +97,7 @@ export class MapEditor {
         <div id="mp-inspector" class="mp-pane"></div>
         <div id="mp-palette" class="mp-pane mp-palette" hidden></div>
       </aside>`;
+    this.refreshInterfaceLanguage = bindInterfaceMarkup(this.root);
     const $ = (s) => this.root.querySelector(s);
     for (const b of this.root.querySelectorAll('.mp-tabs [data-tab]')) b.onclick = () => { this.tab = b.dataset.tab; this.renderSide(); };
     if (!SceneView.isSupported()) { $('.map-wrap').innerHTML = '<p class="muted pad">This browser has no WebGL2 with BC7 textures, which the map view needs.</p>'; return; }
@@ -194,7 +196,7 @@ export class MapEditor {
   renderHover(h) {
     const el = this.root.querySelector('#mp-hover');
     const t = h?.tile;
-    if (!t) { el.textContent = 'Click a tile to select it · Shift/Ctrl-click to add · drag to orbit · right-drag to pan · right-click for looks'; return; }
+    if (!t) { el.textContent = uiText('Click a tile to select it · Shift/Ctrl-click to add · drag to orbit · right-drag to pan · right-click for looks'); return; }
     const o = this.map.originalTile(t.index);
     el.textContent = `Tile ${t.x}, ${t.y} · height ${t.height}${o.height !== t.height ? ` (was ${o.height})` : ''} · ${this.kindName(this.map.materials[t.surface]?.kind)} (terrain ${t.surface})${t.object !== null ? ` · object ${t.object}` : ''}`;
   }

@@ -1,4 +1,5 @@
 import { displayLabel, labelHelp } from '../ui/research-label.js';
+import { bindInterfaceMarkup, uiText } from '../ui/interface-language.js';
 import {MenuMods}from './menumods.js';
 import {PspSpells}from './pspspells.js';
 import{RestrictionPreferences}from'./restrictionpreferences.js';
@@ -10,7 +11,9 @@ import {projectArtOptions}from '../game/customcharacters.js';
 // Rows are edited in place (same sizes), so other mods' changes elsewhere in
 // the files are kept. Field layouts: data/schemas/*.json (see tools/build_schemas.py).
 
-import { processField, PSP_GROUP } from '../game/legacyfields.js';
+import { EFFECT_OPERATIONS, processField, PSP_GROUP } from '../game/legacyfields.js';
+import { activeSkillStateOptions } from '../game/rule-tables.js';
+import { mappedPicker, operationFormula } from './mappedpickers.js';
 import { extendMappedSchemas, actionObjectiveOptions } from '../game/mappedfields.js';
 import { buildPakd, isXlce, parsePakd, parseXlce, view } from '../lib/pakd.js';
 import { rebuildPakd } from '../lib/artrebuild.js';
@@ -738,6 +741,7 @@ export class DataEditor {
         <div id="data-list" class="data-list"></div>
       </aside>
       <section class="data-detail" id="data-detail"></section>`;
+    this.refreshInterfaceMarkup = bindInterfaceMarkup(this.root);
     for (const b of this.root.querySelectorAll('.tabs button')) {
       b.onclick = () => {
         this.kind = TABS.find((k) => k.key === b.dataset.kind);
@@ -749,6 +753,13 @@ export class DataEditor {
     }
     this.root.querySelector('#data-search').oninput = (e) => { this.filter = e.target.value; this.renderList(); };
     this.root.querySelector('#data-named').onchange = (e) => { this.namedOnly = e.target.checked; this.renderList(); };
+  }
+
+  async refreshLanguage(localize) {
+    this.localize = localize;
+    this.refreshInterfaceMarkup();
+    this.renderList();
+    await this.renderDetail();
   }
 
   renderList() {
@@ -1225,7 +1236,8 @@ export class DataEditor {
     const q = this.fieldFilter.trim().toLowerCase();
     for (const g of schema.groups) {
       const candidates = this.kind.key === 'effect' ? g.fields.map(f => processField(f, row)).filter(Boolean) : g.fields;
-      const matching = candidates.filter((f) => !q || g.label.toLowerCase().includes(q) || f.label.toLowerCase().includes(q) || f.key.includes(q));
+      const matches = label => label.toLowerCase().includes(q) || uiText(displayLabel(label)).toLowerCase().includes(q);
+      const matching = candidates.filter((f) => !q || matches(g.label) || matches(f.label) || f.key.includes(q));
       // Settings > Hide unknown values (on by default)
       const fields = settings.hideUnknown ? matching.filter((f) => !isUnknownField(f.label)) : matching;
       if (!fields.length) continue;
@@ -1235,8 +1247,8 @@ export class DataEditor {
       const legacy=g.label===PSP_GROUP;
       if(legacy)sec.dataset.pspSection='';
       sec.open = !legacy;
-      sec.innerHTML = `<summary>${esc(g.label)} <span class="muted">${fields.length}${hidden ? ` · ${hidden} unknown hidden` : ''}</span></summary><div class="group-body field-grid"></div>`;
-      if (g.help) { const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = g.help; sec.querySelector('summary').after(hint); }
+      sec.innerHTML = `<summary>${esc(uiText(g.label))} <span class="muted">${fields.length}${hidden ? ` · ${hidden} unknown hidden` : ''}</span></summary><div class="group-body field-grid"></div>`;
+      if (g.help) { const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = uiText(g.help); sec.querySelector('summary').after(hint); }
       const body = sec.querySelector('.field-grid');
       for (const f of fields) body.append(this.fieldControl(row, i, f));
       box.append(sec);
@@ -1281,16 +1293,25 @@ export class DataEditor {
   }
 
   fieldControl(row, i, f, kind = this.kind.key) {
+    const formula = f.ref === 'operationFormula' ? operationFormula(this, row, f.offset) : null;
+    if (f.ref === 'operationFormula') {
+      f = { ...f, label: formula?.label ?? 'Stored scaling selector', researchHelp: true, type: 'uint',
+        notes: formula
+          ? 'Selects the formula profile for this operation. Edit its weights in Others → Formulas.'
+          : 'This operation does not use a mapped formula profile for its current process and value type.' };
+    }
+    const set = f.ref === 'skillSet' ? this.panels.skillset : f.ref === 'spellSet' ? this.panels.spellset : null;
     const wrap = document.createElement('label');
     wrap.className = 'field';
     wrap.title = labelHelp(f.label, dataFieldHelp(kind, f));
-    const value = this.read(row, f);
+    const read = () => set ? set.groupFor(i) : this.read(row, f);
+    const value = read();
     const changed = this.fieldChanged(i, f, kind) ? '<span class="changed">●</span>' : '';
     const dropChance = kind === 'armament' && f.key === 'equip_drop_chance' ? document.createElement('small') : null;
-    wrap.innerHTML = `<span class="field-label">${esc(displayLabel(f.label))}${changed}</span>`;
+    wrap.innerHTML = `<span class="field-label">${esc(uiText(displayLabel(f.label)))}${changed}</span>`;
     let control;
     const commit = (val) => {
-      if (this.write(row, f, val)) {
+      if (set ? set.assign(i, Number(val)) : this.write(row, f, val)) {
         if (dropChance) dropChance.textContent = formatDropChance(this.read(row, f));
         this.ctx.onChange();
         if (kind === 'skill' && f.ref === 'effect') {
@@ -1301,27 +1322,42 @@ export class DataEditor {
         if (this.fieldChanged(i, f, kind) && !label.querySelector('.changed')) label.insertAdjacentHTML('beforeend', '<span class="changed">●</span>');
         this.refreshListItem(i);
         if(['effect','commodity','armament'].includes(kind))this.refreshEffectPreview(i,row);
-        if ((kind === 'effect' && [0x2a, 0x44, 0x5e].includes(f.offset)) || f.ref?.startsWith('name') || /icon|sprite|palette/.test(f.key)) this.renderDetail();
+        if (set || (kind === 'effect' && EFFECT_OPERATIONS.some(offset => f.offset === offset || f.offset === offset + 8))
+            || f.ref === 'skillState' || f.ref?.startsWith('name') || /icon|sprite|palette/.test(f.key)) this.renderDetail();
       } else {
-        control.value = this.read(row, f);
+        if (control.setValue) control.setValue(read());
+        else control.value = read();
       }
     };
     const isRecipe = ['crafting_recipe', 'crafting_recipe_obtained'].includes(f.key);
     const isInventory = isRecipe || f.key.startsWith('craft_ingriedient_') || f.key === 'reagent' || kind === 'shop' && f.key === 'item';
-    if (f.ref === 'actionObjective') {
+    const mapped = formula ?? mappedPicker(this, f, row, value);
+    if (set) {
+      const ids = Array.from({length: 64}, (_, id) => id);
+      if (set.expandedEnabled || set.installedExpanded) ids.push(...set.expanded.map(row => row.id));
+      const options = [...new Set(ids)].map(id => ({id, name: set.label(id)}));
+      control = createPicker({ options, value, onChange: commit, allowRaw: false });
+      control.disabled = this.ctx.readOnly() || !!set.installedExpanded;
+    } else if (mapped) {
+      control = createPicker({ allowRaw: false, ...mapped, value, onChange: commit });
+      control.disabled = this.ctx.readOnly();
+    } else if (f.ref === 'skillState') {
+      const options = activeSkillStateOptions(this, row[f.offset - 2]);
+      control = createPicker({ options, value, onChange: commit, allowRaw: false });
+      control.disabled = this.ctx.readOnly();
+    } else if (f.ref === 'actionObjective') {
       control = createPicker({ options: actionObjectiveOptions(this, value), value, onChange: commit, allowRaw: false });
       control.disabled = this.ctx.readOnly();
     } else if (f.type === 'enum' && isInventory) {
       control = createPicker({ options: this.itemOptions({ books: isRecipe }), value, onChange: commit, allowRaw: false });
     } else if (f.ref === 'effect' || f.ref === 'skill') {
       const ref = f.ref;
-      const options = this.ctx.tables().lists[ref].map(option => option.id ? {
+      const limit = 2 ** (8 * f.size) - 1;
+      const options = this.ctx.tables().lists[ref].filter(option => option.id <= limit).map(option => option.id ? {
         ...option, art: () => this.picture(ref, option.id, false),
       } : option);
-      control = createPicker({ options, value, onChange: commit });
+      control = createPicker({ options, value, onChange: commit, allowRaw: f.size > 1 });
       control.disabled = this.ctx.readOnly();
-    } else if (f.type === 'enum' && kind === 'shop' && f.key === 'character_recruited') {
-      control = createPicker({ options: this.ctx.tables().lists.unitName, value, onChange: commit, allowRaw: false });
     } else if (f.type === 'enum' && kind === 'class' && f.offset >= 0x98 && f.offset <= 0xa4) {
       const options = f.options.map(([id, name]) => ({ id, name }));
       if (value < 255) {
@@ -1355,7 +1391,7 @@ export class DataEditor {
       dropChance.textContent = formatDropChance(value);
       wrap.append(dropChance);
     }
-    if (f.ref) {
+    if (f.ref && !mapped && !set && f.ref !== 'skillState' && f.ref !== 'operationFormula') {
       const hint = document.createElement('span');
       hint.className = 'hint';
       hint.textContent = this.refLabel(f.ref, value);
