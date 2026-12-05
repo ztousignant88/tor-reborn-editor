@@ -9,7 +9,7 @@
 
 enum {
     CHARMED = 5, BEWITCHED = 6, SPENDTHRIFT = 7, PARANOIA = 8,
-    BOUND = 12, SHACKLED = 13, POISONED = 15, ENVENOMED = 16,
+    BOUND = 12, SHACKLED = 13, POISONED = 15, ENVENOMED = 16, PAIN_AURA = 34,
     SPENDTHRIFT_GOTH_LOSS = 100,
     AUTO_CONTROL = 0x342670, TURN_METHOD = 0x3b3470,
     TURN_VTABLE_SLOT = 0x68c860, EFFECT = 0x44e9f0,
@@ -27,7 +27,10 @@ enum {
     PLAYER_ACTION = 0x36cbd0, AI_ACTIONS = 0x3c20a0,
     COMPACT_MENU_ENTRY = 0x4db182, STANDARD_MENU_ENTRY = 0x4dd6fe,
     STANDARD_MENU_GROW = 0x4dd755, NO_PLAYER_COMMAND = 0x1d,
-    COMMAND_MOVE = 2, COMMAND_ACT = 23, COMMAND_SKILLS = 5
+    COMMAND_MOVE = 2, COMMAND_ACT = 23, COMMAND_SKILLS = 5,
+    REFLECTION_JOIN = 0x44e2bc, UPDATE_BATTLE_HP = 0x453c10,
+    IS_PHYSICAL_ACTION = 0x3c1290, IS_MAGICAL_ACTION = 0x3c11e0,
+    PAIN_AURA_REFLECT_PERCENT = 10
 };
 
 // Each pair is the RIP-relative address of the first entry and the end.
@@ -50,6 +53,7 @@ static const unsigned player_action_sites[] = {0x3690ef, 0x369613, 0x36a3ab};
 static const unsigned ai_action_sites[] = {0x2f73d0};
 static const uint8_t compact_menu_original[] = {0x48, 0x8b, 0x4c, 0x24, 0x38};
 static const uint8_t standard_menu_original[] = {0x4d, 0x3b, 0xfe, 0x74, 0x52};
+static const uint8_t reflection_original[] = {0x48, 0x8b, 0x44, 0x24, 0x70};
 
 typedef uint8_t (*AutoControl)(const uint8_t *);
 typedef uint8_t (*TurnMethod)(const uint8_t *);
@@ -158,6 +162,47 @@ static int ai_actions(const uint8_t *context, uint8_t *actions) {
     }
     typedef int (*Actions)(const uint8_t *, uint8_t *);
     return ((Actions)(image + AI_ACTIONS))(context, actions);
+}
+
+static void reflect_pain_aura(uint8_t *result, const uint8_t *damage,
+                              const uint8_t *attacker, const uint8_t *defender,
+                              void *report, uint8_t *simulation,
+                              const uint8_t *effect_row, const uint8_t *action) {
+    if (!attacker || attacker == defender || !has_status(defender, PAIN_AURA) || effect_row[0x15])
+        return;
+    int32_t hp_delta;
+    memcpy(&hp_delta, damage + 0x0c, sizeof hp_delta);
+    if (hp_delta >= 0) return;
+    const uint8_t *hp_records = pointer(simulation + 0x10);
+    if (!hp_records) return;
+    const unsigned defender_slot = defender[0x2fc];
+    const unsigned attacker_slot = attacker[0x2fc];
+    if (defender_slot == attacker_slot) return;
+    const uint16_t defender_hp = word(hp_records + defender_slot * 72 + 0x0c);
+    const uint16_t attacker_hp = word(hp_records + attacker_slot * 72 + 0x0c);
+    if (!defender_hp || !attacker_hp) return;
+    typedef uint8_t (*IsPhysical)(const uint8_t *, uint8_t);
+    typedef uint8_t (*IsMagical)(const uint8_t *);
+    if (!((IsPhysical)(image + IS_PHYSICAL_ACTION))(action, 0) &&
+        !((IsMagical)(image + IS_MAGICAL_ACTION))(action)) return;
+
+    // Use damage the defender can actually take, capped like the stock HP
+    // result. Start at the low end of Phantom Pain's documented PSP range.
+    unsigned taken = hp_delta < -9999 ? 9999u : (unsigned)-hp_delta;
+    if (taken > defender_hp) taken = defender_hp;
+    unsigned returned = taken * PAIN_AURA_REFLECT_PERCENT / 100;
+    if (!returned) returned = 1;
+    typedef int32_t (*UpdateHp)(void *, uint8_t *, const uint8_t *, const uint8_t *, int32_t);
+    const int32_t reflected = ((UpdateHp)(image + UPDATE_BATTLE_HP))(
+        report, simulation, attacker, defender, -(int32_t)returned);
+    if (reflected >= 0) return;
+    int32_t total;
+    memcpy(&total, result + 0x44, sizeof total);
+    total += reflected;
+    const uint32_t show_hp_change = 1;
+    memcpy(result + 0x3c, &show_hp_change, sizeof show_hp_change);
+    result[0x41] = 1;
+    memcpy(result + 0x44, &total, sizeof total);
 }
 
 static uint8_t charm_targeting(const uint8_t *unit, uint16_t id) {
@@ -359,6 +404,33 @@ static void absolute_jump(uint8_t *slot, const void *target) {
     memcpy(slot + 6, &target, sizeof target);
 }
 
+static void reflection_relay(uint8_t *relay) {
+    // This frame has completed the native weapon/magic reflection branches.
+    // Pass the same actors, damage result and forecast state to the helper.
+    const uint8_t call[] = {
+        0x48, 0x83, 0xec, 0x40,                         // reserve shadow space and four arguments
+        0x48, 0x89, 0xf1,                               // rcx = result
+        0x48, 0x89, 0xfa,                               // rdx = damage
+        0x4d, 0x89, 0xf8,                               // r8 = attacker
+        0x4d, 0x89, 0xf1,                               // r9 = defender
+        0x4c, 0x89, 0x6c, 0x24, 0x20,                   // report
+        0x48, 0x8b, 0x84, 0x24, 0x80, 0, 0, 0,         // simulation from original rsp+0x40
+        0x48, 0x89, 0x44, 0x24, 0x28,
+        0x48, 0x8b, 0x84, 0x24, 0x88, 0, 0, 0,         // effect row from original rsp+0x48
+        0x48, 0x89, 0x44, 0x24, 0x30,
+        0x4c, 0x89, 0x64, 0x24, 0x38,                   // action
+        0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0,            // mov rax, helper
+        0xff, 0xd0,                                     // call rax
+        0x48, 0x83, 0xc4, 0x40
+    };
+    const uintptr_t function = (uintptr_t)reflect_pain_aura;
+    memcpy(relay, call, sizeof call);
+    memcpy(relay + sizeof call - 14, &function, sizeof function);
+    memcpy(relay + sizeof call, reflection_original, sizeof reflection_original);
+    absolute_jump(relay + sizeof call + sizeof reflection_original,
+                  image + REFLECTION_JOIN + sizeof reflection_original);
+}
+
 static uint8_t *restrict_menu_entry(uint8_t *relay, uint32_t unit_offset,
                                     uint8_t command_offset, uint8_t enabled_offset) {
     // The two native main-menu builders have already selected the row to
@@ -504,6 +576,7 @@ static int install_hooks(void) {
         !verify_calls(ai_action_sites, sizeof ai_action_sites / sizeof ai_action_sites[0], AI_ACTIONS) ||
         memcmp(image + COMPACT_MENU_ENTRY, compact_menu_original, sizeof compact_menu_original) ||
         memcmp(image + STANDARD_MENU_ENTRY, standard_menu_original, sizeof standard_menu_original) ||
+        memcmp(image + REFLECTION_JOIN, reflection_original, sizeof reflection_original) ||
         memcmp(image + TOAST_OPEN, toast_signature, sizeof toast_signature) ||
         memcmp(poison_check, poison_original, sizeof poison_original) ||
         memcmp(image + ADJUST_LOYALTY, loyalty_signature, sizeof loyalty_signature) ||
@@ -535,14 +608,16 @@ static int install_hooks(void) {
     uint8_t *ai_action_hook = relay + 272;
     uint8_t *compact_menu_hook = relay + 288;
     uint8_t *standard_menu_hook = relay + 384;
+    uint8_t *reflection_hook = relay + 480;
     absolute_jump(player_move_hook, player_move_range);
     absolute_jump(ai_move_hook, ai_move_range);
     absolute_jump(player_action_hook, player_action);
     absolute_jump(ai_action_hook, ai_actions);
     command_menu_relays(compact_menu_hook, standard_menu_hook);
+    reflection_relay(reflection_hook);
     memcpy(relay + 32, auto_original, sizeof auto_original);
     absolute_jump(relay + 32 + sizeof auto_original, auto_entry + sizeof auto_original);
-    FlushInstructionCache(GetCurrentProcess(), relay, 474);
+    FlushInstructionCache(GetCurrentProcess(), relay, 576);
     original_auto = (AutoControl)(relay + 32);
     original_effect = (EffectMethod)(image + EFFECT);
     original_turn = (TurnMethod)pointer(turn_slot);
@@ -557,7 +632,7 @@ static int install_hooks(void) {
     const size_t ai_move_calls = sizeof ai_move_sites / sizeof ai_move_sites[0];
     const size_t player_action_calls = sizeof player_action_sites / sizeof player_action_sites[0];
     const size_t ai_action_calls = sizeof ai_action_sites / sizeof ai_action_sites[0];
-    HookWrite writes[7 + 2 * sizeof charm_list_sites / sizeof charm_list_sites[0]
+    HookWrite writes[8 + 2 * sizeof charm_list_sites / sizeof charm_list_sites[0]
                        + sizeof charm_target_sites / sizeof charm_target_sites[0]
                        + sizeof effect_call_sites / sizeof effect_call_sites[0]
                        + sizeof player_move_sites / sizeof player_move_sites[0]
@@ -595,6 +670,9 @@ static int install_hooks(void) {
     relay_code(image + STANDARD_MENU_ENTRY, standard_menu_hook, sizeof standard_menu_patch, standard_menu_patch);
     hook_write(&writes[count++], image + COMPACT_MENU_ENTRY, compact_menu_patch, sizeof compact_menu_patch);
     hook_write(&writes[count++], image + STANDARD_MENU_ENTRY, standard_menu_patch, sizeof standard_menu_patch);
+    uint8_t reflection_patch[sizeof reflection_original];
+    relay_code(image + REFLECTION_JOIN, reflection_hook, sizeof reflection_patch, reflection_patch);
+    hook_write(&writes[count++], image + REFLECTION_JOIN, reflection_patch, sizeof reflection_patch);
     unsigned applied = 0;
     while (applied < count && patch(writes[applied].where, writes[applied].after, writes[applied].size)) ++applied;
     if (applied == count) return 1;
