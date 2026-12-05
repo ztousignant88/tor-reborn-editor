@@ -26,6 +26,13 @@ export async function itemIcon(icon,palette,lang='en-us'){
   return {texture:texture??bank.get('item_icon_0999_00'),missing:!texture};
 }
 
+export async function statusIcon(glyph, lang='en-us') {
+  if (!glyph) return null;
+  const name = 'st_icon01_' + padded(glyph) + '_00';
+  const small = await loadIconArchive('st_icon_48', lang);
+  return small.get(name + '_s') ?? (await loadIconArchive('st_icon', lang)).get(name) ?? null;
+}
+
 /** Match native icon IDs; retain numbered ranks and share only equivalent variants. */
 export async function abilityIcon(kind,id,tables,lang='en-us'){
   const [spells,finishers,skills,statuses]=await Promise.all(['spell_icon','finishblow_icon','skill_icon','st_icon_48'].map(name=>loadIconArchive(name,lang)));

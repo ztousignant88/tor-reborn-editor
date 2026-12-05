@@ -1,6 +1,10 @@
 import { displayLabel, labelHelp } from '../ui/research-label.js';
-import { TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds } from '../game/rule-tables.js';
+import { TABLE_PAGES, mappedTable, mappedValue, changeMappedRow, recordIds, skillsByActiveState, statusGlyph } from '../game/rule-tables.js';
 import { touchBattleData } from '../game/battledata.js';
+import { abilityIcon, statusIcon } from '../game/icons.js';
+import { itemOptionArt, missingIcon } from '../ui/iconart.js';
+import { textureCanvas } from '../ui/texcanvas.js';
+import { view } from '../lib/pakd.js';
 
 const FIRST = 40000;
 const STRIDE = 1000;
@@ -24,6 +28,25 @@ function node(tag,text,css) {
   return el;
 }
 
+async function rowArt(ed, kind, id, row, skills) {
+  const lang = ed.ctx.lang?.();
+  if (kind === 'item') {
+    const item = view(row).getUint16(0, true);
+    return item ? itemOptionArt(ed.ctx.tables(), item, lang) : null;
+  }
+  if (kind === 'status') {
+    const texture = await statusIcon(statusGlyph(id, row), lang);
+    return texture ? textureCanvas(texture, 0.5) : null;
+  }
+  for (const skill of skills ?? []) {
+    const texture = await abilityIcon('skill', skill, ed.ctx.tables(), lang);
+    if (texture) return textureCanvas(texture, 0.5);
+  }
+  const fallback = missingIcon();
+  fallback.title = 'No native skill icon is available for this state.';
+  return fallback;
+}
+
 export function mappedList(ed,list,selection,filter,onSelect) {
   const selected=pageFor(selection);
   if (!selected) return false;
@@ -33,11 +56,22 @@ export function mappedList(ed,list,selection,filter,onSelect) {
     const query=filter.trim().toLowerCase();
     let matches=0;
     const names=page.names?.(ed,table);
+    const stateSkills = page.art === 'skill-state' ? skillsByActiveState(ed.tables) : null;
     for (const index of recordIds(page,table)) {
-      const name=page.name(ed,index,page.ids ? undefined : table.row(index),names);
+      const row=page.ids ? undefined : table.row(index);
+      const name=page.name(ed,index,row,names);
       if (query && !name.toLowerCase().includes(query) && query!==String(index) && query!=='#'+index) continue;
       const button=node('button',undefined,'data-item others-entry rule-entry'+(index===id?' active':''));
       button.type='button'; button.dataset.index=String(base+index+1);
+      if (page.art) {
+        button.classList.add('with-art');
+        const art=node('span',undefined,'thumb');
+        art.setAttribute('aria-hidden','true');
+        button.append(art);
+        rowArt(ed,page.art,index,row,stateSkills?.get(index)).then(canvas=>{
+          if (canvas && art.isConnected) art.append(canvas);
+        }).catch(()=>{});
+      }
       button.append(node('span',name,'data-name'),node('span','#'+index,'picker-id'));
       button.onclick=()=>onSelect(base+index+1);
       list.append(button); matches++;

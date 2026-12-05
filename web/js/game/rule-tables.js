@@ -17,8 +17,36 @@ const skillStateName = (ed, id, row) => {
   return ed.editText('SKILLSTATUSTEXT_LC_STATUS_' + String(stockText).padStart(3,'0') + '_NAME') || 'Action state ' + id;
 };
 
+// These rows lost their glyph assignments in Reborn. The PSP status table
+// identifies the original glyphs, which still ship in Reborn's icon banks.
+const LEGACY_STATUS_GLYPHS = new Map([
+  [6, 88], [7, 89], [8, 90], [12, 14], [13, 15],
+  [16, 18], [19, 21], [20, 22], [25, 27], [34, 36],
+]);
+
+export function statusGlyph(id, row) {
+  return row[0x73] || LEGACY_STATUS_GLYPHS.get(id) || 0;
+}
+
+export function skillsByActiveState(tables) {
+  const byState = new Map();
+  const { skill, effect } = tables;
+  for (let id = 1; id < skill.count; id++) {
+    const effectId = view(skill.row(id)).getUint16(4, true);
+    if (!effectId || effectId >= effect.count) continue;
+    const row = effect.row(effectId);
+    for (const offset of [0x2a, 0x44, 0x5e]) {
+      if (row[offset] !== 20 || !row[offset + 2]) continue; // Add Skill Condition
+      const state = row[offset + 2];
+      if (!byState.has(state)) byState.set(state, new Set());
+      byState.get(state).add(id);
+    }
+  }
+  return byState;
+}
+
 export const TABLE_PAGES = [
-  { title: 'Status effects', entry: 26, width: 126, first: 1, name: (_, id) => STATUS_NAMES[id] || 'Status ' + id,
+  { title: 'Status effects', entry: 26, width: 126, first: 1, art: 'status', name: (_, id) => STATUS_NAMES[id] || 'Status ' + id,
     about: 'These settings affect every source of the status. Statuses using the same timer slot share its timer.',
     fields: (id, row) => [
       number(0, 'Duration clock', { choices: names(['No timer', 'Unit turns', 'Elapsed battle time']) }),
@@ -37,7 +65,7 @@ export const TABLE_PAGES = [
       ...['Aquatic accuracy', 'Aquatic evasion', 'Lava accuracy', 'Lava evasion'].map((label, i) => number(23+i, label, { signed: true })),
       number(29, 'Standing hazard', { choices: [[0, 'None'], [86, 'Mold'], [87, 'Lava']] }),
     ] },
-  { title: 'Active skill states', entry: 39, width: 46, first: 1, name: skillStateName,
+  { title: 'Active skill states', entry: 39, width: 46, first: 1, art: 'skill-state', name: skillStateName,
     about: 'Each state sets which actions can benefit and when the effect expires.',
     fields: () => [
       ...weaponTypes.flatMap((name, i) => name ? [toggle(i+2, name)] : []),
@@ -60,7 +88,7 @@ export const TABLE_PAGES = [
     about: 'At a weather update the intensity can move one step in either direction. Rule #6 sets the interval.',
     fields: () => [number(0,'Chance to weaken (%)',{max:100}),number(1,'Chance to strengthen (%)',{max:100})],
     validate(table,id,values) { if (values[0]+values[1]>100) throw new Error('The two weather chances cannot exceed 100% in total.'); } },
-  { title: 'Auction rewards', file: 'menu', entry: 29, width: 22, first: 2,
+  { title: 'Auction rewards', file: 'menu', entry: 29, width: 22, first: 2, art: 'item',
     name: (ed,id,row) => ed.ctx.tables().itemName(view(row).getUint16(0,true)) || 'Auction item ' + id,
     about: 'Each quantity is added to shop stock when that monster is auctioned. Zero excludes the reward for that monster.',
     fields: () => monsters.map((label,i) => number(3+i,label,{max:99})) },

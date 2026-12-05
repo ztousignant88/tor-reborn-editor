@@ -62,7 +62,7 @@ export class EquipmentPermissionsEditor {
   for(let n=0;n<classes.count;n++){
    if((this.customFor(n)?.id??classes.row(n)[0x60])===group)shared.push(ed.name('class',n)||`Class ${n}`);
   }
-  detail.innerHTML=`<div class="data-head"><div><h1>${esc(ed.name('class',id)||`Class ${id}`)}</h1>
+  detail.innerHTML=`<div class="data-head"><span class="permission-art" data-class-art aria-hidden="true"></span><div><h1>${esc(ed.name('class',id)||`Class ${id}`)}</h1>
     <p>Equipment permissions · ${custom?`${esc(custom.name)} (#${group})`:`group ${group}`}</p></div></div>
    <p class="hint">Check a type to change all its listed equipment, or expand it to select individual pieces.</p>
    <p class="muted">Shared by: ${esc(shared.join(', '))}. Proficiency II can grant weapon access where its normal rule applies.</p>
@@ -75,6 +75,10 @@ export class EquipmentPermissionsEditor {
      ${custom?`<label class="field">Group name <input data-group-name value="${esc(custom.name)}" maxlength="80"></label>
        <button data-remove class="ghost" type="button">Remove this expanded group</button>`:''}
    </fieldset>`:''}`;
+  const classArt=detail.querySelector('[data-class-art]');
+  ed.picture('class',id,false).then(canvas=>{
+   if(canvas&&classArt.isConnected)classArt.append(canvas);
+  }).catch(()=>{});
   const picker=detail.querySelector('[data-group]');
   if(picker){
    picker.onchange=()=>{if(this.assign(id,Number(picker.value)))onChange();};
@@ -151,17 +155,28 @@ export class EquipmentPermissionsEditor {
     };
     check.onclick=e=>e.stopPropagation();
     check.onchange=()=>{commit(items.map(x=>[x.id,check.checked]));update();};
+    const itemArt=[];
     for(const x of visible){
      const label=document.createElement('label');
      label.className='permission-item';
-     label.innerHTML=`<input type="checkbox" aria-label="Allow ${esc(x.name)}"><span>${esc(x.name)} <small class="muted">#${x.id}</small></span>`;
+     label.innerHTML=`<input type="checkbox" aria-label="Allow ${esc(x.name)}"><span class="permission-art" aria-hidden="true"></span><span>${esc(x.name)} <small class="muted">#${x.id}</small></span>`;
      const input=label.querySelector('input');
      visibleChecks.set(x.id,input);
      input.onchange=()=>{commit([[x.id,input.checked]]);update();};
+     itemArt.push([x.id,label.querySelector('.permission-art')]);
      section.querySelector('[data-items]').append(label);
     }
     update();
     host.append(section);
+    const loadArt=()=>{
+     if(!section.open)return;
+     section.removeEventListener('toggle',loadArt);
+     for(const [id,art] of itemArt)ed.picture('armament',id,false).then(canvas=>{
+      if(canvas&&art.isConnected)art.append(canvas);
+     }).catch(()=>{});
+    };
+    section.addEventListener('toggle',loadArt);
+    loadArt();
    }
   };
   draw();
