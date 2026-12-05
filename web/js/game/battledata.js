@@ -8,6 +8,7 @@
 // can be added without increasing the number of units on the field.
 
 import { encodeDat, loadDat } from './datfile.js';
+import { stageValue, treasureFields } from './stagefields.js';
 import { buildPakd, isXlce, parsePakd, parseXlce } from '../lib/pakd.js';
 
 export const BATTLE_DATA = 'battle/battle_data_release.dat';
@@ -63,6 +64,15 @@ function stageRow(dat, stage) {
   const t = parseXlce(e.data);
   if (t.rowSize !== STAGE_ROW || stage < 1 || stage >= t.count) throw new Error(`no stage ${stage}`);
   return t.row(stage);
+}
+
+/** Active buried treasure records on a battle stage. Loot set zero disables a spot. */
+export async function stageTreasures(stage) {
+  const row = stageRow((await battleData()).dat, stage);
+  return treasureFields.flatMap((fields,index) => {
+    const [x,y,covered,lootSet]=fields.map(field=>stageValue(row,field));
+    return lootSet ? [{x,y,covered:!!covered,lootSet,slot:index+1}] : [];
+  });
 }
 
 /** A stage's player deployment slots and preassigned unit counts. */

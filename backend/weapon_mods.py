@@ -335,7 +335,8 @@ def assert_can_remove(previous, value):
                 continue
             if remove_rogues and main[unit+0x88]==ROGUE_CLASS:
                 raise ValueError(f"{path.name} still has a unit in the Rogue class")
-            if any(struct.unpack_from("<H",main,unit+0xf0+6*j)[0] in skills for j in range(4)):
+            slots = 8 if main[unit+0x128:unit+0x12c] == b"TO8\x01" else 4
+            if any(struct.unpack_from("<H",main,unit+0xf0+6*j)[0] in skills for j in range(slots)):
                 raise ValueError(f"{path.name} still has a skill equipped from a weapon mod being removed")
             if remove_throw and any(591<=item<=606 for item in struct.unpack_from("<7H",main,unit+0x93)):
                 raise ValueError(f"{path.name} still has a throwing weapon equipped")

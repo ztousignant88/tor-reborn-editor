@@ -18,9 +18,9 @@ import { Inspector } from './ui/inspector.js';
 import { CutsceneEditor } from './app/cutscenes.js';
 import {populateBattleRoles} from './game/battleroles.js';
 import { BattleSync, SIDES, fieldCounts } from './app/battlesync.js';
-import { ALLY_TEAM, STAGE_SIDES, battleDataFile, battleDataSaved, changeStageCount, countsChanged, stageCounts } from './game/battledata.js';
+import { ALLY_TEAM, STAGE_SIDES, battleDataFile, battleDataSaved, changeStageCount, countsChanged, stageCounts, stageTreasures } from './game/battledata.js';
 import { saveDataFiles, SaveCancelled } from './app/savefiles.js';
-import { setHideUnknown, settings } from './app/settings.js';
+import { setHidePspFields, setHideUnknown, settings } from './app/settings.js';
 import { Projects } from './app/projects.js';
 import { renderPreferences,setRenderPreferences } from './ui/renderpreferences.js';
 import {genericRoster,makeGeneric} from './game/genericroster.js';
@@ -311,6 +311,8 @@ async function openBattle(doc) {
 let mapLoadRevision = 0;
 async function loadMapFor(doc) {
   deploymentPanel.clear();
+  treasureRevision++;
+  showTreasureTiles([]);
   const revision = ++mapLoadRevision;
   const mapId = catalog.chosenMap(doc);
   state.grid = null;
@@ -332,6 +334,7 @@ async function loadMapFor(doc) {
   if (revision !== mapLoadRevision || state.doc !== doc) return;
   showActiveView();
   renderMapHeader();
+  void refreshTreasureTiles();
 }
 
 async function load3D(mapId) {
@@ -749,6 +752,35 @@ function showStartTiles() {
   const tiles = $('#toggle-start-tiles').checked && recorded ? [...deploymentPanel.tiles,...playerStartTiles(state.doc)] : [];
   activeView().setStartTiles(tiles);
 }
+let treasureRevision=0;
+let treasureTiles=[];
+function showTreasureTiles(tiles) {
+  treasureTiles=tiles;
+  mapView.setTreasureTiles(tiles);
+  mapView3d?.setTreasureTiles(tiles);
+}
+
+async function refreshTreasureTiles() {
+  const revision=++treasureRevision;
+  const {doc,grid}=state;
+  const context=doc && catalog.activeContext(doc);
+  const toggle=$('#toggle-treasures');
+  let tiles=[];
+  if(toggle.checked && grid && context?.stage>0 && catalog.chosenMap(doc)===context.map){
+    try {
+      tiles=(await stageTreasures(context.stage)).filter(tile=>grid.tileAt(tile.x,tile.y));
+    } catch(error) {
+      if(revision===treasureRevision)toast('Treasure locations unavailable. '+error.message,true);
+    }
+  }
+  if(revision!==treasureRevision)return;
+  showTreasureTiles(tiles);
+  const view=activeView();
+  if(view===mapView3d)view.drawOverlay();
+  else view.render();
+  renderHover(view.hover);
+}
+
 function renderAll() {
   if (!state.doc) return;
   const slots = state.doc.unitSlots();
@@ -878,14 +910,17 @@ async function countWarnings(doc) {
 function renderHover(hover) {
   const el = $('#hover-info');
   if (!hover || (!hover.tile && !hover.unit)) { el.textContent = 'Hover a tile or unit · drag units to move · scroll to zoom · drag to pan'; return; }
+  const location=hover.unit??hover.tile;
+  const treasure=treasureTiles.filter(t=>t.x===location.x&&t.y===location.y)
+    .map(t=>` · Treasure ${t.slot} (loot set ${t.lootSet}${t.covered?', covered':''})`).join('');
   if (hover.unit) {
     const u = hover.unit;
-    el.textContent = `${u.label} · slot ${u.slot} · tile ${u.x}, ${u.y}`;
+    el.textContent = `${u.label} · slot ${u.slot} · tile ${u.x}, ${u.y}${treasure}`;
     return;
   }
   const t = hover.tile;
   if (mapView.grid?.synthetic) { el.textContent = `Tile ${t.x}, ${t.y} · no map selected`; return; }
-  el.textContent = `Tile ${t.x}, ${t.y} · height ${displayHeight(t)} (raw ${t.height}) · surface #${t.surface}${t.object !== null ? ` · object #${t.object}` : ''}`;
+  el.textContent = `Tile ${t.x}, ${t.y} · height ${displayHeight(t)} (raw ${t.height}) · surface #${t.surface}${t.object !== null ? ` · object #${t.object}` : ''}${treasure}`;
 }
 
 // ---- modes -------------------------------------------------------------
@@ -940,6 +975,7 @@ for (const b of modeButtons) {
 
 // Classes & items editor (built separately; see ui/dataeditor.js)
 $('#toggle-start-tiles').onchange = () => renderAll();
+$('#toggle-treasures').onchange = () => void refreshTreasureTiles();
 $('#toggle-unit-walking').onchange=e=>{if(mapView3d){mapView3d.handlers.walkInPlace=e.target.checked;mapView3d.updateBillboards();}};
 $('#toggle-unit-icons').onchange=e=>{if(mapView3d){mapView3d.showUnitMarkers=!e.target.checked;mapView3d.drawOverlay();}};
 $('#battle-dialogue').onclick = async () => {
@@ -959,7 +995,7 @@ let dataEditor = null;
 let openingDataEditor = null;
 const battleConditions = new BattleConditionsPanel({
   catalog, battleLimit, tables:()=>state.tables, doc:()=>state.doc, readOnly:()=>!!state.info?.readOnly,
-  toast, chapterChanged:chapter=>{ensureCutscenes().chapterFiles.add(chapter);updateToolbar();}, onChange:()=>{if(dataEditor?.dat)dataEditor.refreshBattleData();updateToolbar();},
+  toast, chapterChanged:chapter=>{ensureCutscenes().chapterFiles.add(chapter);updateToolbar();}, onChange:()=>{if(dataEditor?.dat)dataEditor.refreshBattleData();updateToolbar();void refreshTreasureTiles();},
 });
 $('#battle-conditions').onclick=()=>battleConditions.open();
 function openDataEditor() {
@@ -1227,6 +1263,16 @@ $('#hide-unknown').onchange = (e) => {
   setHideUnknown(e.target.checked);
   renderAll();
   if (dataEditor?.dat) dataEditor.renderDetail();
+};
+
+const hidePspFields=$('#hide-psp-fields');
+hidePspFields.checked=settings.hidePspFields;
+document.documentElement.toggleAttribute('data-show-psp-fields',!settings.hidePspFields);
+hidePspFields.onchange=e=>{
+  const hide=e.target.checked;
+  setHidePspFields(hide);
+  document.documentElement.toggleAttribute('data-show-psp-fields',!hide);
+  if(hide)for(const section of document.querySelectorAll('details[data-psp-section]'))section.open=false;
 };
 
 document.addEventListener('keydown', (e) => {

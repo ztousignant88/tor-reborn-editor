@@ -41,7 +41,7 @@ const options=[
  ["lamiaAgile", "Lamias are Agile 3/4", "Every lamia (Gorgons included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
  ["orcAgile", "Orcs are Agile 3/4", "Every orc (Uruks included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
  ["skeletonAgile", "Skeletons are Agile 3/4", "Every skeleton (Wights included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
- ["dorgaluaXLFix", "XL Dorgalua fix", "Prevents recruited XL Dorgalua from crashing the game on load and gives him access to Umbra, Exhalatio and Deathproof. Axe counterattacks use his native punch animation."],
+ ["dorgaluaXLFix", "XL Dorgalua fix", "Prevents recruited XL Dorgalua from crashing the game on load and gives him access to Umbra, Exhalatio and Deathproof. Uses his native punch as a fallback for armed counterattacks to prevent the battle from freezing."],
 ];
 const aiKeys=new Set(['aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights']);
 const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix','genericClassBodies']);
@@ -368,8 +368,7 @@ export class MenuMods{
   const rogue=key==='rougesReborn';
   const supported=this.info.weaponModsVersion>=(rogue?2:1)&&!!this.info.project;
   const proficiency=key==='proficiencyII';
-  const blocked=proficiency&&this.value.expandedLoadout&&!this.value[key];
-  const disabled=!supported||ed.ctx.readOnly?.()||blocked;
+  const disabled=!supported||ed.ctx.readOnly?.();
   const about=rogue
     ?'Restores the playable Rogue and its Bandit’s Mark. Rogues learn Gold, Loot, random Steal and directed equipment theft as they level, with Booby Trap, Detect and Disarm.'
     :proficiency
@@ -380,7 +379,6 @@ export class MenuMods{
     :(this.value.proficiencyII?'Proficiency II is enabled, so Thrown II is included.':'Enable Proficiency II in this project to include Thrown II.');
   detail.innerHTML=`<div class="data-head"><div><h1>${title}</h1><p class="muted">Integrated mods · Project settings</p></div></div>
    ${!supported?'<p class="hint">Open a project in the updated editor to configure this mod.</p>':''}
-   ${blocked?'<p class="hint warn">Disable Expand Skill &amp; Spell Slots to enable Proficiency II.</p>':''}
    <label class="menu-mod-option"><input type="checkbox" data-weapon-mod ${this.value[key]?'checked':''} ${disabled?'disabled':''}><span><b>Enable ${title}</b><small>${about}</small></span></label>
    ${rogue?'':`<p class="hint">${thrownII}</p>`}
    <p class="hint">Use Save to keep this choice with the project, then Apply Project to build the game files.</p>`;
@@ -596,7 +594,6 @@ export class MenuMods{
    if(loadout){
     if(!this.info.project)hint=' Open a project to enable this feature.';
     else if(!this.info.expandedBattlesSupported)hint=' Requires Tactics Ogre Reborn on Steam 1.0.8.';
-    else if(this.value.proficiencyII&&!this.value.expandedLoadout)hint=' Disable Proficiency II to enable these slots.';
    }
    return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${label}</b><small>${about}${hint}</small></span></label>`;
   };

@@ -118,7 +118,12 @@ static uint8_t loadout_picker_matches(uint8_t *dialog, uint32_t id) {
     const unsigned category = loadout_picker_category(dialog);
     if (category != 2 && category != 3) return ((Matches)(mm_base + 0x51be60))(dialog, id);
     if (category == 2 && id && id <= UINT16_MAX) {
-        return loadout_skill_family_at(loadout_picker_unit(dialog), dialog[0x7c0]) == loadout_skill_family((uint16_t)id);
+        const uint8_t *unit=loadout_picker_unit(dialog);
+        const unsigned slot=dialog[0x7c0];
+        const uint8_t *record=unit?loadout_skill_at(unit,slot):NULL;
+        const uint16_t equipped=record?loadout_word(record):0;
+        if(equipped!=(uint16_t)id&&eq_loadout_same_proficiency(equipped,(uint16_t)id))return 0;
+        return loadout_skill_family(equipped)==loadout_skill_family((uint16_t)id);
     }
     return !id || loadout_picker_current(dialog) == id;
 }
@@ -150,6 +155,10 @@ static uint8_t loadout_picker_knows_skill(const uint8_t *dialog, uint16_t id) {
 
 static void loadout_remove_skill(uint8_t *unit, unsigned slot) {
     loadout_equip_skill(unit, slot, 0);
+}
+
+static void loadout_preview_remove_skill(uint8_t *unit, unsigned slot) {
+    loadout_preview_equip_skill(unit, slot, 0);
 }
 
 typedef struct {

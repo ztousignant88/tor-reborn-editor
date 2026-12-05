@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**November 25, 2026**
+**December 4, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 

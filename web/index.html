@@ -55,6 +55,7 @@
           <label class="setting">Text language <select id="lang"></select></label>
           <label class="setting check"><input type="checkbox" id="hide-unknown"> Hide unknown values</label>
           <p class="hint">Hides fields nobody has worked out yet (names starting with "?" or marked &lt;unused&gt;) and a unit's raw bytes.</p>
+          <label class="setting check"><input type="checkbox" id="hide-psp-fields" checked> Hide PSP fields</label>
           <label class="setting check"><input id="toggle-light" type="checkbox" checked> Map lighting</label>
           <label class="setting check"><input id="toggle-animated-tiles" type="checkbox" checked> Animated map tiles</label>
           <label class="setting check"><input id="toggle-sprites-over-terrain" type="checkbox" checked> Sprites over terrain</label>
@@ -189,6 +190,7 @@
           <label class="toggle only-2d"><input id="toggle-ontop" type="checkbox" checked> Units on top</label>
           <label class="toggle only-3d" title="Draw units with their in-game sprites (off: plain tokens)"><input id="toggle-sprites" type="checkbox" checked> Sprites</label>
           <label class="toggle" title="Outline the player deployment area in green and fixed friendly starts in cyan."><input id="toggle-start-tiles" type="checkbox" checked> Starting tiles</label>
+          <label class="toggle" title="Show buried treasure on the recorded battle map with gold tile outlines."><input id="toggle-treasures" type="checkbox"> Treasures</label>
           <label class="toggle only-3d" title="Animate units walking in place using their original sprite frames"><input id="toggle-unit-walking" type="checkbox" checked> Walking</label>
           <label class="toggle only-3d" title="Hide overhead unit markers and the coloured circles at their feet"><input id="toggle-unit-icons" type="checkbox"> Hide icons</label>
         </div>

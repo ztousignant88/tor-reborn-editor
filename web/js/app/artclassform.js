@@ -1,6 +1,5 @@
 import { CHARACTER_TYPES } from '../game/artnewcharacter.js';
 import { source } from '../game/source.js';
-import { artFiles } from '../game/artassets.js';
 
 function option(select, value, label) {
   select.add(new Option(label, value));
@@ -38,25 +37,20 @@ export async function classForm(importer, host) {
   $('[data-class-look] option[value=saved]').disabled = !saved.length;
   for (const t of CHARACTER_TYPES) option(type, t.id, t.label);
   tables.palettes.forEach((p, i) => option($('[data-palette]'), i, i ? 'Palette ' + i : 'Player palette'));
-  let files;
   const updateBody = async () => {
     const layout = CHARACTER_TYPES.find(t => t.id === type.value);
     $('[data-other-appearance]').hidden = !!layout.actor;
-    if (layout.actor) actors.value = layout.actor;
-    await importer.loadNewCharacterArt(files);
+    await importer.loadNewCharacterArt();
   };
   const updateMode = async () => {
     importer.invalidate();
     const mode = $('[data-class-look]').value;
     $('[data-saved-look]').hidden = mode !== 'saved';
     $('[data-upload-look]').hidden = mode !== 'import';
-    if (mode !== 'import') return;
-    if (!files) {
-      files = await artFiles('characters');
-      for (const f of files.filter(f => !/\d\d\.dat$/i.test(f.path))) {
-        const actor = f.path.split('/').pop().replace(/\.dat$/i, '');
-        option(actors, actor, actor.replace(/_/g, ' '));
-      }
+    if (mode !== 'import') {
+      importer.characterGeneration++;
+      $('[data-build]').disabled = false;
+      return;
     }
     await updateBody();
   };
@@ -66,7 +60,7 @@ export async function classForm(importer, host) {
   const run = fn => async () => { try { await fn(); } catch (e) { importer.status(e.message, true); } };
   $('[data-class-look]').onchange = run(updateMode);
   type.onchange = run(updateBody);
-  actors.onchange = run(() => importer.loadNewCharacterArt(files));
+  actors.onchange = run(() => importer.loadNewCharacterArt());
   $('[data-build]').onclick = () => importer.build();
   importer.status('Choose a base class, enter the in-game text and preview the result.');
 }

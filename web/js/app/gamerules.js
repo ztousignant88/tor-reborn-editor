@@ -1,6 +1,8 @@
 import { GAME_RULES, cardOwner, gameRulesModel, searchRules } from '../game/gamerules.js';
 import { touchBattleData } from '../game/battledata.js';
 import { BUFF_CARD_CATEGORY } from './buffcards.js';
+import { PSP_GROUP, PSP_HELP } from '../game/legacyfields.js';
+import { pspSection } from '../ui/research-label.js';
 
 export const GAME_RULE_CATEGORY = 35000;
 export const AI_HEALING_TOPIC = 'AI healing thresholds';
@@ -19,13 +21,10 @@ export class GameRulesEditor {
     try { model = gameRulesModel(this.editor.dat); }
     catch (error) { list.append(element('p', error.message, 'error')); return; }
     const matches = searchRules(filter).filter(rule => (rule.topic === AI_HEALING_TOPIC) === aiHealing);
+    const legacy=matches.filter(rule=>rule.topic===PSP_GROUP);
+    const regular=matches.filter(rule=>rule.topic!==PSP_GROUP);
     if (!matches.length) list.append(element('p', 'No matching game rules.', 'muted'));
-    let topic;
-    for (const rule of matches) {
-      if (rule.topic !== topic) {
-        topic = rule.topic;
-        list.append(element('h3', topic, 'rule-topic'));
-      }
+    const appendRule=(parent,rule)=>{
       const current = model.read(rule.id);
       const local = rule.id + 1;
       const button = element('button', undefined, 'data-item others-entry rule-entry' + (selected === local ? ' active' : ''));
@@ -34,7 +33,25 @@ export class GameRulesEditor {
       button.append(element('span', rule.name, 'data-name'), element('span', String(current), 'picker-id'));
       button.title = 'Rule #' + rule.id + ' · Stock ' + rule.stock + ' · ' + rule.confidence;
       button.onclick = () => onSelect(local);
-      list.append(button);
+      parent.append(button);
+    };
+    let topic;
+    for(const rule of regular){
+      if(rule.topic!==topic){
+        topic=rule.topic;
+        list.append(element('h3',topic,'rule-topic'));
+      }
+      appendRule(list,rule);
+    }
+    if(legacy.length){
+      if(!regular.length){
+        const hint=element('p','Matching PSP rules are hidden in Settings.','muted');
+        hint.dataset.pspHiddenMessage='';
+        list.append(hint);
+      }
+      const section=pspSection();
+      for(const rule of legacy)appendRule(section,rule);
+      list.append(section);
     }
   }
 
@@ -44,6 +61,12 @@ export class GameRulesEditor {
     if (!rule) {
       detail.append(element('h1', 'Game Rules'), element('p', 'Browse the rules by topic on the left, or search by name, topic or rule number. The number beside each rule is its current project value.'));
       return;
+    }
+    if(rule.topic===PSP_GROUP){
+      const section=element('div');
+      section.dataset.pspSection='';
+      detail.append(section);
+      detail=section;
     }
     let model;
     try { model = gameRulesModel(this.editor.dat); }
@@ -57,7 +80,7 @@ export class GameRulesEditor {
     const bounds = model.bounds(rule.id);
     const values = element('p', 'Stock value ' + rule.stock + ' · Project value ' + current);
     detail.append(values);
-    if (rule.topic === 'Used in PSP version') detail.append(element('p', 'Stock Reborn does not use this value. Mods restoring PSP behavior can read it here.'));
+    if(rule.topic===PSP_GROUP)detail.append(element('p',PSP_HELP));
     if (rule.id === 259) {
       const cap99 = !!this.editor.menuMods?.value?.levelCap99;
       detail.append(element('p', 'Integrated Mods → Cheats → Raise player level cap to 99 controls this rule and its experience curve.' + (cap99 ? ' Enabled in this project.' : '')));

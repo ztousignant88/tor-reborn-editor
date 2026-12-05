@@ -63,17 +63,16 @@ export class ArtImporter{
   }
  }
  async newCharacterOptions(options){
-  this.status('Reading saved appearances…');try{
-   const files=await artFiles('characters'),bases=files.filter(f=>!/[0-9]{2}\.dat$/i.test(f.path)),tables=this.viewer.ctx.tables();
-   options.innerHTML=`<div class="art-import-fields"><label>Character name<input data-character-name aria-label="New character name" maxlength="80" value="New character"></label><label>Character type<select data-character-type aria-label="New character type">${CHARACTER_TYPES.map(t=>`<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label><label data-other-appearance style="display:none">Copy saved appearance<select data-actor aria-label="New character base appearance">${bases.map(f=>`<option value="${esc(stem(f.path))}">${esc(stem(f.path).replace(/_/g,' '))}</option>`).join('')}</select></label><input type="hidden" data-template value="160"><label>Starting class<select data-class aria-label="New character starting class">${tables.lists.class.filter(c=>c.id>0).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label>Palette<select data-palette aria-label="New character palette">${tables.palettes.map((_,i)=>`<option value="${i}">${i===0?'Normal class / faction colours':'Palette '+i}</option>`).join('')}</select></label></div><p class="hint">Pick the type of character you are making. The type sets the body layout your PNGs are drawn for (body sheet sizes below) and the game’s own character sheet for that body: race, movement such as flight, animation type and base stats. Other copies any saved appearance with its own sheet. The name is saved with the project for editor lists; battle names still use the game’s name settings. After loading the new project, Import character can change this entry’s PNGs and generate its helpers.</p><p class="hint">The existing class keeps its class-change and hiring picture. This creates a character appearance, not a new class or hiring rule.</p><button data-build>Build new character preview</button>`;
-   const current=stem(this.viewer.archive?.path??'');const known=CHARACTER_TYPES.find(t=>t.actor&&t.actor.toLowerCase()===current.toLowerCase());this.$('[data-character-type]').value=known?.id??'human_m';this.$('[data-actor]').value=known?.actor??'Warrior_m';this.$('[data-class]').value='1';
+  this.status('Reading body sheets…');try{
+   const tables=this.viewer.ctx.tables();
+   options.innerHTML=`<div class="art-import-fields"><label>Character name<input data-character-name aria-label="New character name" maxlength="80" value="New character"></label><label>Character type<select data-character-type aria-label="New character type">${CHARACTER_TYPES.map(t=>`<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></label><label data-other-appearance style="display:none">Copy saved appearance<select data-actor aria-label="New character base appearance"></select></label><input type="hidden" data-template value="160"><label>Starting class<select data-class aria-label="New character starting class">${tables.lists.class.filter(c=>c.id>0).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label>Palette<select data-palette aria-label="New character palette">${tables.palettes.map((_,i)=>`<option value="${i}">${i===0?'Normal class / faction colours':'Palette '+i}</option>`).join('')}</select></label></div><p class="hint">Pick the type of character you are making. The type sets the body layout your PNGs are drawn for (body sheet sizes below) and the game’s own character sheet for that body: race, movement such as flight, animation type and base stats. Other copies any saved appearance with its own sheet. The name is saved with the project for editor lists; battle names still use the game’s name settings. After loading the new project, Import character can change this entry’s PNGs and generate its helpers.</p><p class="hint">The existing class keeps its class-change and hiring picture. This creates a character appearance, not a new class or hiring rule.</p><button data-build>Build new character preview</button>`;
+   const current=stem(this.viewer.archive?.path??'');const known=CHARACTER_TYPES.find(t=>t.actor&&t.actor.toLowerCase()===current.toLowerCase());this.$('[data-character-type]').value=known?.id??'human_m';this.$('[data-class]').value='1';
    // optional: start with your own art (body sheets sized for the chosen base, portrait, colours)
    const art=document.createElement('details');art.className='new-character-art';art.open=true;art.innerHTML=`<summary>Start with your own art (optional)</summary><p class="hint">Pick PNGs here and the new character is created with them straight away, through the same checks as Import character. Leave empty to copy the base appearance as it is.</p><div data-new-art-inputs></div>`;options.append(art);
    this.$('[data-build]').onclick=()=>this.build();for(const input of options.querySelectorAll('input,select'))input.onchange=()=>this.invalidate();
    const type=this.$('[data-character-type]'),other=this.$('[data-other-appearance]');
-   type.onchange=()=>{const t=CHARACTER_TYPES.find(x=>x.id===type.value);other.style.display=t.actor?'none':'';if(t.actor)this.$('[data-actor]').value=t.actor;this.typeClass=t.cls??null;this.invalidate();this.loadNewCharacterArt(files);};
-   this.$('[data-actor]').onchange=()=>{this.invalidate();this.loadNewCharacterArt(files);};await this.loadNewCharacterArt(files);
-   this.status('Choose a name and the type of character, then build the preview.');
+   type.onchange=()=>{const t=CHARACTER_TYPES.find(x=>x.id===type.value);other.style.display=t.actor?'none':'';this.invalidate();this.loadNewCharacterArt();};
+   this.$('[data-actor]').onchange=()=>{this.invalidate();this.loadNewCharacterArt();};await this.loadNewCharacterArt();
   }catch(e){this.status(e.message,true);}
  }
  helperSheetInputs(profile) {
@@ -116,18 +115,40 @@ export class ArtImporter{
   if (!auraPNGs.some(Boolean) && !maskPNGs.some(Boolean)) throw new Error('Choose at least one custom aura or mask PNG, or turn off Use my own aura and mask sheets.');
   return {auraPNGs, maskPNGs, aura: false, masks: false};
  }
- async loadNewCharacterArt(files){this.faceBox=null;const gen=this.characterGeneration=(this.characterGeneration??0)+1,host=this.$('[data-new-art-inputs]');if(!host)return;host.replaceChildren();
-  try{const {poseGroup}=await import('../game/actorposes.js'),{NEW_CHARACTER_FAMILIES,LARGE_MONSTER_CLASS,appearanceSheets,CHARACTER_TYPES}=await import('../game/artnewcharacter.js'),actor=this.$('[data-actor]').value,family=poseGroup(actor);
-   // defaults that suit the body: its own character sheet, and the large-monster class for family 8
-   const sheets=await appearanceSheets(actor),tpl=this.$('[data-template]'),cls=this.$('[data-class]');if(gen!==this.characterGeneration)return;
-   const chosen=CHARACTER_TYPES.find(t=>t.id===this.$('[data-character-type]')?.value);tpl.value=String(chosen?.sheet??(sheets.length?sheets[sheets.length-1]:160));
+ async loadNewCharacterArt(){this.faceBox=null;const gen=this.characterGeneration=(this.characterGeneration??0)+1,host=this.$('[data-new-art-inputs]');if(!host)return;
+  const build=this.$('[data-build]'),actors=this.$('[data-actor]');
+  const chosen=CHARACTER_TYPES.find(t=>t.id===this.$('[data-character-type]').value);
+  const current=()=>gen===this.characterGeneration&&this.dialog.open;
+  let ready=false;
+  host.textContent=chosen.actor?'Reading body sheets…':'Reading saved appearances…';
+  build.disabled=true;
+  try{
+   let files;
+   if(chosen.actor){
+    actors.replaceChildren(new Option(chosen.actor,chosen.actor));
+    files=[{path:'object/'+chosen.actor+'.dat'}];
+   }else{
+    files=await artFiles('characters');
+    if(!current())return;
+    const previous=actors.value;
+    actors.replaceChildren(...files.filter(f=>!/[0-9]{2}\.dat$/i.test(f.path)).map(f=>new Option(stem(f.path).replace(/_/g,' '),stem(f.path))));
+    if([...actors.options].some(option=>option.value===previous))actors.value=previous;
+   }
+   const actor=actors.value,{poseGroup}=await import('../game/actorposes.js'),{NEW_CHARACTER_FAMILIES,LARGE_MONSTER_CLASS,appearanceSheets}=await import('../game/artnewcharacter.js');
+   const family=poseGroup(actor);
+   if(!(family in NEW_CHARACTER_FAMILIES))throw Error(`${actor} uses animation family ${family}. Choose a humanoid, large flying monster or large monster body.`);
+   const [profile,sheets]=await Promise.all([characterProfile(actor,{files}),chosen.sheet==null?appearanceSheets(actor):[]]);
+   if(!current())return;
+   this.$('[data-template]').value=String(chosen.sheet??sheets.at(-1)??160);
+   const cls=this.$('[data-class]');
    const typeCls=chosen?.cls;if(cls && this.mode!=='new-class')cls.value=typeCls!=null&&[...cls.options].some(o=>o.value===String(typeCls))?String(typeCls):family===8?String(LARGE_MONSTER_CLASS):(cls.value===String(LARGE_MONSTER_CLASS)?'1':cls.value);
-   if(!(family in NEW_CHARACTER_FAMILIES)){host.innerHTML=`<p class="hint warn">${esc(actor)} uses animation family ${family}. New characters can be humanoids or large monsters (Cyclops, golems).</p>`;return;}
-   const profile=await characterProfile(actor,{files});if(gen!==this.characterGeneration||!['new-character','new-class'].includes(this.mode))return;const palettes=this.viewer.ctx.tables()?.palettes??[];
+   const palettes=this.viewer.ctx.tables()?.palettes??[];
    host.innerHTML=`<p><b>${esc(profile.actor)}</b> · ${esc(NEW_CHARACTER_FAMILIES[family])} · ${profile.sheets.length} body sheets</p><div class="art-import-fields">${profile.sheets.map((a,i)=>`<label>Body sheet ${i+1} · ${a.width} × ${a.height}<input type="file" data-new-body="${i}" accept="image/png,.png" aria-label="New character body sheet ${i+1}"></label>`).join('')}${this.helperSheetInputs(profile)}<label>Dialogue portrait<input type="file" data-new-portrait accept="image/png,.png" aria-label="New character portrait"></label><label>Sprite colours<select data-new-colour-mode aria-label="New character sprite colours"><option value="remap">Map RGB / RGBA to native palette</option><option value="indexed">Native indexed palette slots</option></select></label><label>Match colours to palette<select data-new-art-palette aria-label="Palette the body colours are matched to">${palettes.map((_,i)=>`<option value="${i}">${i} · ${['Player','Bakram','Galgastan'][i]??'Palette'}</option>`).join('')}</select></label></div><label class="check"><input type="checkbox" data-new-faces checked> Generate small faces from the body</label> <label class="check"><input type="checkbox" data-new-aura checked> Generate aura silhouettes</label>${fitOptions}<p class="hint">Use the same number for the character's Palette above so the game shows the colours you matched to. Body sheets must be at the sizes shown, laid out like the base's exported sheets.</p>`;
    for(const el of host.querySelectorAll('input,select'))el.onchange=()=>this.invalidate();this.bindHelperInputs();
    const pal=this.$('[data-palette]'),artPal=this.$('[data-new-art-palette]');if(pal&&artPal){artPal.value=pal.value;artPal.onchange=()=>{pal.value=artPal.value;this.invalidate();};}
-  }catch(e){if(gen===this.characterGeneration)host.innerHTML=`<p class="hint warn">${esc(e.message)}</p>`;}
+   ready=true;this.status('Choose your PNGs and build the preview.');
+  }catch(e){if(current()){host.replaceChildren();this.status(e.message,true);}}
+  finally{if(current())build.disabled=!ready;}
  }
  async characterOptions(options){
   this.status('Reading character list…');try{const files=await artFiles('characters'),bases=files.filter(f=>!/[0-9]{2}\.dat$/i.test(f.path));

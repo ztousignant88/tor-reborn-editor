@@ -15,14 +15,20 @@ static uint16_t eq_variant_skill(uint16_t id){
 }
 static int eq_is_family(uint16_t id){return eq_variant_skill(id)!=0;}
 static int eq_same_family(uint16_t a,uint16_t b){return eq_is_family(a)&&eq_canonical_skill(a)==eq_canonical_skill(b);}
-static int eq_has_any_ii(const void *character){
-    for(unsigned i=0;i<4;i++){uint16_t id=eq_word(character,0xc0+6*i);if(eq_canonical_skill(id)!=id)return 1;}
+static int eq_has_any_ii_in(const void *records,unsigned count){
+    for(unsigned i=0;i<count;i++){uint16_t id=eq_word(records,6*i);if(eq_canonical_skill(id)!=id)return 1;}
     return 0;
 }
-static int eq_family_active(const void *character,uint16_t family){
+static int eq_family_active_in(const void *records,unsigned count,uint16_t family){
     uint16_t variant=eq_variant_skill(family);if(!variant)return 0;
-    for(unsigned i=0;i<4;i++)if(eq_word(character,0xc0+6*i)==variant)return 1;
+    for(unsigned i=0;i<count;i++)if(eq_word(records,6*i)==variant)return 1;
     return 0;
+}
+static inline int eq_has_any_ii(const void *character){
+    return eq_has_any_ii_in((const uint8_t*)character+0xc0,4);
+}
+static inline int eq_family_active(const void *character,uint16_t family){
+    return eq_family_active_in((const uint8_t*)character+0xc0,4,family);
 }
 static uint16_t eq_resolve_skill(const void *skills,uint16_t query){
     uint16_t variant=eq_variant_skill(query),base=eq_canonical_skill(query);if(!variant)return query;
@@ -33,10 +39,10 @@ static uint16_t eq_resolve_skill(const void *skills,uint16_t query){
 static int eq_preserve_initialized_progress(const void *bank,uint16_t skill){
     return bank&&eq_is_family(skill)&&((const uint8_t*)bank)[eq_canonical_skill(skill)*8]!=0;
 }
-static int eq_bonus(const void *character,const void *weapon){
+static inline int eq_bonus(const void *character,const void *weapon){
     return character&&weapon&&eq_family_active(character,((const uint8_t*)weapon)[2]);
 }
-static int eq_requires_removal(const void *character,const void *weapon,int native_allowed){
+static inline int eq_requires_removal(const void *character,const void *weapon,int native_allowed){
     return character&&weapon&&eq_is_family(((const uint8_t*)weapon)[2])&&!native_allowed&&!eq_bonus(character,weapon);
 }
 #endif

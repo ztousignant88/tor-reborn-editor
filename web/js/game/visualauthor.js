@@ -4,6 +4,7 @@ import {source} from './source.js';
 
 const view = bytes => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 const sequence = new Set([0x600, 0x610, 0x620]);
+export const VISUAL_CALL_LIMIT = 31;
 const magicKey = animation => 'm' + String(animation - 609).padStart(4, '0');
 export const visualPath = animation => animation < 609 ? 'effect/global/common/c_all.efz' : 'effect/global/magic/' + magicKey(animation) + '.efz';
 export const bindingAt = (row, at = 0x84) => ({animation: view(row).getUint16(at, true), variant: row[at + 2]});
@@ -86,14 +87,25 @@ export function cloneVisual(raw, from, id, edits = new Map()) {
   const chunks = records(raw), own = chunks.filter(c=>sequence.has(c.op) && c.owner===from);
   if (own.filter(c=>c.op===0x600).length!==1 || chunks.some(c=>sequence.has(c.op)&&c.owner===id)) throw Error('Missing donor or occupied sequence ID');
   const copies=[];
+  const beforeCalls=new Map(), afterCalls=new Map();
   for (const c of own) {
     let chunk=raw.slice(c.at,c.at+c.size), dv=view(chunk);
     dv.setUint16(12,id,true);
     if (c.op===0x620 && chunk[16]===2) {
-      const key=chunk[14]+'/'+chunk[15], changes=edits.get(key);
+      const page=chunk[14], key=page+'/'+chunk[15], changes=edits.get(key);
+      const count=chunk[44], end=48+20*count;
+      if (end>chunk.length) throw Error('Unsupported command track layout');
+      let originalCalls=0, editedCalls=0;
+      for (let i=0;i<count;i++) {
+        if (chunk[48+i*20]!==13) continue;
+        originalCalls++;
+        editedCalls+=changes?.has(i)?changes.get(i).length:1;
+      }
+      beforeCalls.set(page,(beforeCalls.get(page)??0)+originalCalls);
+      afterCalls.set(page,(afterCalls.get(page)??0)+editedCalls);
       if (changes) {
-        const count=chunk[44], end=48+20*count, events=[];
-        if (end>chunk.length || dv.getUint32(8,true)!==chunk.length-16) throw Error('Unsupported command track layout');
+        const events=[];
+        if (dv.getUint32(8,true)!==chunk.length-16) throw Error('Unsupported command track layout');
         for(let i=0;i<count;i++) {
           const event=chunk.slice(48+i*20,68+i*20);
           if (!changes.has(i)) {events.push(event); continue;}
@@ -122,6 +134,11 @@ export function cloneVisual(raw, from, id, edits = new Map()) {
       }
     }
     copies.push(chunk);
+  }
+  for (const [page,count] of afterCalls) {
+    if (count>Math.max(VISUAL_CALL_LIMIT,beforeCalls.get(page))) {
+      throw Error(`Animation page ${page} supports up to ${VISUAL_CALL_LIMIT} visual calls. Remove a component before adding another.`);
+    }
   }
   const last=chunks.filter(c=>sequence.has(c.op)).at(-1), at=last.at+last.size;
   const added=copies.reduce((sum,c)=>sum+c.length,0);

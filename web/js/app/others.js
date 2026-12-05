@@ -90,13 +90,41 @@ export class OthersEditor{
   detail.innerHTML=`<div class="data-head"><div><h1>Bonus reward #${id}</h1><p>${esc(data.rewardText(id,ed.ctx.tables()))}</p><p class="muted">Others · used by ${refs} bonus-task definitions</p></div></div><p class="hint">Presets are shared: editing one changes every bonus that uses it. Duplicate a preset to create a separate reward, then select its new number in the battle’s Pre-battle conditions panel. Unit finishers are assigned in Battles → Spells &amp; finishers.</p><fieldset class="others-settings" ${ed.ctx.readOnly?.()?'disabled':''}><label class="field"><span class="field-label">Reward rule</span><select data-rule aria-label="Bonus reward rule">${modeOptions.map((name,n)=>`<option value="${n}" ${n===draft.mode?'selected':''}>${name}</option>`).join('')}</select></label><div data-primary></div><div data-alternate></div><p data-error class="error" role="alert"></p><div class="data-actions"><button data-apply type="button">Apply reward preset</button><button data-duplicate type="button">Duplicate preset</button></div><p class="muted">Apply updates the open editor. Use Save to write it.</p></fieldset>`;
   const items=ed.itemOptions().filter(o=>o.id);
   const renderPart=(key,label)=>{const host=detail.querySelector(`[data-${key}]`),part=draft[key];host.innerHTML=`<h3>${label}</h3><label class="field"><span class="field-label">Reward type</span><select data-type aria-label="${label} type"><option value="0" ${part.type===0?'selected':''}>None</option><option value="1" ${part.type===1?'selected':''}>Item or equipment</option><option value="2" ${part.type===2?'selected':''}>Goth</option></select></label><div data-fields></div>`;
-   const fields=host.querySelector('[data-fields]');if(part.type===1){const picker=createPicker({options:items,value:part.item,allowRaw:false,onChange:v=>part.item=Number(v)});picker.setAttribute('aria-label',`${label} item`);fields.append(picker);const label=document.createElement('label');label.className='field';label.innerHTML=`<span class="field-label">Quantity</span><input type="number" min="1" max="65535" value="${part.quantity||1}" aria-label="${key==='primary'?'Primary':'Alternate'} reward quantity">`;part.quantity||=1;label.querySelector('input').oninput=e=>part.quantity=Number(e.target.value);fields.append(label);}else if(part.type===2){fields.innerHTML=`<label class="field"><span class="field-label">Goth</span><input type="number" min="0" max="65535" value="${part.amount}" aria-label="${key==='primary'?'Primary':'Alternate'} reward Goth"></label>`;fields.querySelector('input').oninput=e=>part.amount=Number(e.target.value);}
+   const fields=host.querySelector('[data-fields]');
+   if(part.type===1){
+    const picker=createPicker({options:items,value:part.item,allowRaw:false,onChange:v=>part.item=Number(v)});
+    picker.setAttribute('aria-label',`${label} item`);
+    const itemField=document.createElement('div');
+    itemField.className='field';
+    itemField.innerHTML='<span class="field-label">Item or equipment</span>';
+    itemField.append(picker);
+    const quantityField=document.createElement('label');
+    quantityField.className='field';
+    quantityField.innerHTML=`<span class="field-label">Quantity</span><input type="number" min="1" max="65535" value="${part.quantity||1}" aria-label="${label} quantity">`;
+    part.quantity||=1;
+    quantityField.querySelector('input').oninput=e=>part.quantity=Number(e.target.value);
+    fields.append(itemField,quantityField);
+   }else if(part.type===2){
+    fields.innerHTML=`<label class="field"><span class="field-label">Goth</span><input type="number" min="0" max="65535" value="${part.amount}" aria-label="${label} Goth"></label>`;
+    fields.querySelector('input').oninput=e=>part.amount=Number(e.target.value);
+   }
    host.querySelector('[data-type]').onchange=e=>{part.type=Number(e.target.value);if(part.type===1&&!items.some(x=>x.id===part.item))part.item=items[0]?.id??1001;renderPart(key,label);};
   };
   renderPart('primary','Primary reward');renderPart('alternate','Alternate reward');
   const guard=()=>!ed.ctx.readOnly?.(),error=msg=>detail.querySelector('[data-error]').textContent=msg;
   detail.querySelector('[data-rule]').onchange=e=>draft.mode=Number(e.target.value);
   detail.querySelector('[data-apply]').onclick=()=>{if(!guard())return;try{if(draft.mode===1&&draft.primary.type!==1)throw new Error('The ownership rule requires an item as the primary reward');const bytes=encodeBonusReward(rewardRow(ed.dat,id),draft);rewardRow(ed.dat,id).set(bytes);touchBattleData();onChange();ed.ctx.toast('Bonus reward preset updated. Use Save to write it.');}catch(e){error(e.message);}};
-  detail.querySelector('[data-duplicate]').onclick=()=>{if(!guard())return;try{const copy=duplicateBonusReward(ed.dat,id);ed.rebuildPack(70,copy.data);touchBattleData();ed.ctx.onChange();ed.renderList();ed.select(copy.id);ed.ctx.toast(`Created reward preset #${copy.id}. It is available in battle bonus rewards.`);}catch(e){error(e.message);}};
+  detail.querySelector('[data-duplicate]').onclick=async()=>{
+   if(!guard())return;
+   try{
+    const copy=duplicateBonusReward(ed.dat,id);
+    ed.rebuildPack(70,copy.data);
+    touchBattleData();
+    ed.ctx.onChange();
+    await ed.openOtherCategory(copy.id);
+    ed.root.querySelector('#data-list .active')?.scrollIntoView({block:'nearest'});
+    ed.ctx.toast(`Created reward preset #${copy.id}. It is available in battle bonus rewards.`);
+   }catch(e){error(e.message);}
+  };
  }
 }

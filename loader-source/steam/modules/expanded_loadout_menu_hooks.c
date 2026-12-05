@@ -62,8 +62,8 @@ static const LoadoutJump loadout_menu_jumps[] = {
     LOADOUT_CALL(0x4697d4, 0x447d10, loadout_clear_skills),
     LOADOUT_CALL(0x52661d, 0x469aa0, loadout_remove_skill),
     LOADOUT_CALL(0x51c6c9, 0x469aa0, loadout_remove_skill),
-    LOADOUT_CALL(0x51edac, 0x469aa0, loadout_remove_skill),
-    LOADOUT_CALL(0x51eded, 0x46a4b0, loadout_equip_skill),
+    LOADOUT_CALL(0x51edac, 0x469aa0, loadout_preview_remove_skill),
+    LOADOUT_CALL(0x51eded, 0x46a4b0, loadout_preview_equip_skill),
     /* Battle command paths with space for at least eight output IDs. */
     LOADOUT_CALL(0x422dff, 0x43f910, loadout_collect_spells),
     LOADOUT_CALL(0x423373, 0x3bfb20, loadout_collect_active_skills),
@@ -87,6 +87,11 @@ static const LoadoutJump loadout_menu_jumps[] = {
     LOADOUT_CALL(0x334636, 0x448200, loadout_skill_details),
     LOADOUT_CALL(0x330774, 0x448b30, loadout_recheck_weapon_skills),
     LOADOUT_CALL(0x3348bd, 0x447750, loadout_weapon_skill_rewards),
+    /* Attack resolution marks the equipped slot in a 16-bit XP mask. */
+    LOADOUT_CALL(0x33392b, 0x448690, loadout_find_skill_slot),
+    LOADOUT_CALL(0x44b992, 0x333690, loadout_skill_id_at),
+    LOADOUT_CALL(0x44b4e9, 0x448760, loadout_rank_at),
+    LOADOUT_CALL(0x441be9, 0x43f450, loadout_save_weapon_ranks),
     LOADOUT_CALL(0x330605, 0x447bb0, loadout_swap_skill_records),
     /* The class-change loop reads one raw record per iteration. */
     LOADOUT_CALL(0x4411f3, 0x43fb50, loadout_restrict_spellbooks),
@@ -135,6 +140,7 @@ static const struct {
     LOADOUT_BYTE_CHANGE(0x469a80, 4, 8),
     LOADOUT_BYTE_CHANGE(0x446ae7, 4, 8),
     LOADOUT_BYTE_CHANGE(0x3ccd2a, 4, 8),
+    LOADOUT_BYTE_CHANGE(0x44b9d0, LOADOUT_STOCK, LOADOUT_SLOTS),
     /* Unit Details' section dispatcher uses 20-byte routes separate from
      * each grid's row navigation. Keep the stock direction and column, and
      * put each link on the bottom row of the expanded section. */
@@ -161,7 +167,6 @@ static int loadout_install_menu_hooks(int equipment_sets_controls_commands) {
         BYTES = sizeof(loadout_menu_changeset) / sizeof(*loadout_menu_changeset),
         RELAY_SIZE = 64,
     };
-    _Static_assert(JUMPS * RELAY_SIZE <= 4096, "Expanded loadout relays exceed one page");
     uint8_t before[JUMPS][12];
     for (unsigned i = 0; i < JUMPS; ++i) {
         const LoadoutJump *jump = &loadout_menu_jumps[i];
@@ -175,7 +180,7 @@ static int loadout_install_menu_hooks(int equipment_sets_controls_commands) {
         if (memcmp(mm_base + loadout_menu_changeset[i].site, loadout_menu_changeset[i].before,
                    loadout_menu_changeset[i].size)) return 0;
     }
-    uint8_t *relays = mm_near_page();
+    uint8_t *relays = mm_near_alloc(JUMPS * RELAY_SIZE);
     if (!relays) return 0;
     for (unsigned i = 0; i < JUMPS; ++i) {
         const LoadoutJump *jump = &loadout_menu_jumps[i];

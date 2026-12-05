@@ -2,6 +2,7 @@
 // language lives in main.js (it reloads the game's names); this holds the rest.
 
 const HIDE_UNKNOWN_KEY = 'tor-editor:hide-unknown';
+const HIDE_PSP_FIELDS_KEY = 'tor-editor:hide-psp-fields';
 
 function stored(key, fallback) {
   try {
@@ -15,7 +16,13 @@ function stored(key, fallback) {
 export const settings = {
   /** Hide fields nobody has worked out yet. On unless turned off. */
   hideUnknown: stored(HIDE_UNKNOWN_KEY, true),
+  hidePspFields: stored(HIDE_PSP_FIELDS_KEY, true),
 };
+
+export function setHidePspFields(on) {
+  settings.hidePspFields = on;
+  try { localStorage.setItem(HIDE_PSP_FIELDS_KEY, on ? '1' : '0'); } catch { /* private window: this session only */ }
+}
 
 export function setHideUnknown(on) {
   settings.hideUnknown = on;

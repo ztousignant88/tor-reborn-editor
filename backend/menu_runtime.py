@@ -307,7 +307,6 @@ def validate_expanded_loadout(config,project,value):
  if value[loadout_controls.KEY]:
   if not project:raise ValueError('Open a project to use expanded spell and skill slots')
   if not battle_capacity_supported(config):raise ValueError('Expanded spell and skill slots require Steam 1.0.8.0')
-  if value['proficiencyII']:raise ValueError('Disable Proficiency II to use Expand Skill & Spell Slots. The two mods share equipment hooks.')
 
 def prepare(config,value,project=None,class_payload=None,custom_icons=False,read=None):
  v=settings(value)

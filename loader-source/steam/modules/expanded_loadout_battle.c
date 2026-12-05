@@ -104,6 +104,41 @@ static uint8_t *loadout_skill_details(const uint8_t *status, uint8_t *result, ui
     return get(extra, result, id, identity, roster_slot, learned);
 }
 
+static int8_t loadout_find_skill_slot(const uint8_t *status, uint16_t id,
+                                     const void *identity, int roster_slot, const void *learned) {
+    typedef int8_t (*Find)(const uint8_t *, uint16_t, const void *, int, const void *);
+    const Find find = (Find)(mm_base + 0x448690);
+    const int8_t stock = find(status, id, identity, roster_slot, learned);
+    const uint8_t *unit = status - LOADOUT_SKILL_HEADER;
+    if (stock >= 0 || !loadout_has_extension(unit)) return stock;
+
+    uint8_t extra[2 + LOADOUT_STOCK * LOADOUT_SKILL_SIZE];
+    memcpy(extra, status, 2);
+    memcpy(extra + 2, unit + LOADOUT_FIRST_EXTRA, sizeof(extra) - 2);
+    const int8_t found = find(extra, id, identity, roster_slot, learned);
+    return found < 0 ? found : (int8_t)(found + LOADOUT_STOCK);
+}
+
+static unsigned loadout_rank_at(const uint8_t *status, unsigned slot) {
+    typedef unsigned (*Get)(const uint8_t *, unsigned);
+    const Get get = (Get)(mm_base + 0x448760);
+    if (slot < LOADOUT_STOCK) return get(status, slot);
+    if (slot >= LOADOUT_SLOTS || !loadout_has_extension(status - LOADOUT_SKILL_HEADER)) return 0;
+    /* The native getter only reads the indexed record. Both banks are
+     * contiguous, and the XP writer already accepts a slot index above 3. */
+    return get(status + LOADOUT_STOCK * LOADOUT_SKILL_SIZE, slot - LOADOUT_STOCK);
+}
+
+static void loadout_save_weapon_ranks(void *rank_bank, const uint8_t *status) {
+    typedef void (*Save)(void *, const uint8_t *);
+    const Save save = (Save)(mm_base + 0x43f450);
+    save(rank_bank, status);
+    const uint8_t *unit = status - LOADOUT_SKILL_HEADER;
+    if (loadout_has_extension(unit)) {
+        save(rank_bank, status + LOADOUT_STOCK * LOADOUT_SKILL_SIZE);
+    }
+}
+
 static void loadout_recheck_weapon_skills(uint8_t *status, const void *equipment) {
     typedef void (*Recheck)(uint8_t *, const void *);
     const Recheck recheck = (Recheck)(mm_base + 0x448b30);

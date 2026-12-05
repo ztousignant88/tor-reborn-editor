@@ -100,12 +100,13 @@ static int mm_write(void *p,const void *data,size_t n){
     DWORD old;if(!VirtualProtect(p,n,PAGE_EXECUTE_READWRITE,&old))return 0;memcpy(p,data,n);FlushInstructionCache(GetCurrentProcess(),p,n);
     DWORD unused;return VirtualProtect(p,n,old,&unused)!=0;
 }
-static void *mm_near_page(void){
+static void *mm_near_alloc(size_t size){
     SYSTEM_INFO si;GetSystemInfo(&si);uintptr_t base=(uintptr_t)mm_base,gran=si.dwAllocationGranularity;
-    for(uintptr_t d=gran;d<0x70000000;d+=gran){void *p=VirtualAlloc((void*)((base+d)&~(gran-1)),4096,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);if(p)return p;
-        if(base>d){p=VirtualAlloc((void*)((base-d)&~(gran-1)),4096,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);if(p)return p;}}
+    for(uintptr_t d=gran;d<0x70000000;d+=gran){void *p=VirtualAlloc((void*)((base+d)&~(gran-1)),size,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);if(p)return p;
+        if(base>d){p=VirtualAlloc((void*)((base-d)&~(gran-1)),size,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);if(p)return p;}}
     return 0;
 }
+static void *mm_near_page(void){return mm_near_alloc(4096);}
 static int mm_prepare_clocks(void){
     HMODULE kernel=GetModuleHandleW(L"kernel32.dll");HMODULE winmm=LoadLibraryExW(L"winmm.dll",0,LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!kernel||!winmm)return 0;
@@ -263,7 +264,14 @@ static DWORD WINAPI mm_initialize(void *module){
         mm_log(psp_install_status(mm_base,mm_log) ?
             "PSP spell status hooks installed.\r\n" :
             "PSP spell status hooks could not be installed.\r\n");
-    eq_initialize(module,config);
+    if (!eq_initialize(module,config) &&
+        GetPrivateProfileIntW(L"ExpandedLoadout",L"Enabled",0,config) &&
+        GetPrivateProfileIntW(L"Proficiencies",L"Enabled",0,config)) {
+        mm_log("Expanded Loadout and Proficiency II: equipment hooks could not start.\r\n");
+        MessageBoxW(NULL,L"Expanded Loadout and Proficiency II could not start. Check equip-skill.log.",
+                    L"Tactics Ogre Reborn",MB_OK|MB_ICONERROR);
+        ExitProcess(ERROR_BAD_FORMAT);
+    }
     if(GetPrivateProfileIntW(L"HardMode",L"EnemyArcherRange",0,config))mm_install_archer_range();
     if(GetPrivateProfileIntW(L"BuffCardSpawns",L"Disabled",0,config))mm_disable_buff_card_spawns();
     mm_install_starting_status(config);

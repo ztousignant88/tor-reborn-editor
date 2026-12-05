@@ -10,7 +10,7 @@ import {projectArtOptions}from '../game/customcharacters.js';
 // Rows are edited in place (same sizes), so other mods' changes elsewhere in
 // the files are kept. Field layouts: data/schemas/*.json (see tools/build_schemas.py).
 
-import { processField } from '../game/legacyfields.js';
+import { processField, PSP_GROUP } from '../game/legacyfields.js';
 import { extendMappedSchemas, actionObjectiveOptions } from '../game/mappedfields.js';
 import { buildPakd, isXlce, parsePakd, parseXlce, view } from '../lib/pakd.js';
 import { rebuildPakd } from '../lib/artrebuild.js';
@@ -1232,7 +1232,9 @@ export class DataEditor {
       const hidden = matching.length - fields.length;
       const sec = document.createElement('details');
       sec.className = 'group';
-      sec.open = true;
+      const legacy=g.label===PSP_GROUP;
+      if(legacy)sec.dataset.pspSection='';
+      sec.open = !legacy;
       sec.innerHTML = `<summary>${esc(g.label)} <span class="muted">${fields.length}${hidden ? ` · ${hidden} unknown hidden` : ''}</span></summary><div class="group-body field-grid"></div>`;
       if (g.help) { const hint = document.createElement('p'); hint.className = 'hint'; hint.textContent = g.help; sec.querySelector('summary').after(hint); }
       const body = sec.querySelector('.field-grid');

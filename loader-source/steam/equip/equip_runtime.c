@@ -5,6 +5,7 @@
 #include <wchar.h>
 #include "equip_rules.h"
 #include "fingerprints.h"
+#include "../modules/expanded_loadout_storage.h"
 static unsigned char *base;
 static wchar_t log_path[32768];
 static volatile LONG grant_log_count;
@@ -18,7 +19,7 @@ enum { EQ_PERM_CLASSES=256, EQ_PERM_GROUPS=64,
        EQ_PERM_LEGACY_SIZE=EQ_PERM_HEADER+EQ_PERM_GROUPS*EQ_PERM_LEGACY_STRIDE };
 static unsigned permission_stride, permission_limit;
 static unsigned char permission_data[EQ_PERM_SIZE];
-static int expanded_permissions,proficiency_enabled;
+static int expanded_permissions,proficiency_enabled,expanded_skill_slots;
 static void log_text(const char *s){HANDLE f=CreateFileW(log_path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,0,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);if(f!=INVALID_HANDLE_VALUE){DWORD n;WriteFile(f,s,(DWORD)strlen(s),&n,0);CloseHandle(f);}}
 static int readable(const void *p,size_t n){uintptr_t a=(uintptr_t)p,end=a+n;if(!p||end<a)return 0;while(a<end){MEMORY_BASIC_INFORMATION m;if(!VirtualQuery((void*)a,&m,sizeof(m))||m.State!=MEM_COMMIT||(m.Protect&(PAGE_NOACCESS|PAGE_GUARD)))return 0;uintptr_t next=(uintptr_t)m.BaseAddress+m.RegionSize;if(next<=a)return 0;a=next;}return 1;}
 typedef void *(*ManagerFn)(void);
@@ -44,6 +45,10 @@ static unsigned char weapon_skill_hook(unsigned skill){
     if(eq_is_family((uint16_t)skill))return 1;
     return ((unsigned char(*)(unsigned))(base+0x3374a0))(skill);
 }
+static unsigned char ranked_skill_icon_hook(uint16_t skill){
+    // Classify the alias without changing the actual icon or equipped ID.
+    return ((unsigned char(*)(uint16_t))(base+0x4474f0))(eq_canonical_skill(skill));
+}
 typedef void (*InitializeRankFn)(void*,uint16_t);
 static InitializeRankFn initialize_rank_original;
 static volatile LONG preserve_log_count;
@@ -65,7 +70,22 @@ static unsigned char slot_hook(void *skills,uint16_t query,const void *info,int 
     return slot_original(skills,query,info,party,learned);
 }
 static void *arm_row(uint16_t id){if(!id||id>=EQ_PERM_ITEMS)return 0;return ((RowFn)(base+0x2e6ab0))(((ManagerFn)(base+0x2e6f20))(),id);}
-static int bonus(void *character,const void *row){return proficiency_enabled&&readable(character,0x1b8)&&readable(row,152)&&eq_bonus(character,row);}
+static unsigned equipped_skill_count(const uint8_t *unit){
+    return expanded_skill_slots&&loadout_has_extension(unit)?LOADOUT_SLOTS:LOADOUT_STOCK;
+}
+int eq_loadout_has_proficiency_ii(const uint8_t *unit){
+    return proficiency_enabled&&readable(unit,0x1b8)&&eq_has_any_ii_in(unit+LOADOUT_SKILL_AT,equipped_skill_count(unit));
+}
+int eq_loadout_same_proficiency(uint16_t a,uint16_t b){
+    return proficiency_enabled&&eq_same_family(a,b);
+}
+uint16_t eq_loadout_rank_skill(uint16_t skill){
+    return proficiency_enabled?eq_canonical_skill(skill):skill;
+}
+static int bonus(const uint8_t *character,const void *row){
+    return proficiency_enabled&&readable(character,0x1b8)&&readable(row,152)&&
+        eq_family_active_in(character+LOADOUT_SKILL_AT,equipped_skill_count(character),((const uint8_t*)row)[2]);
+}
 static int expanded_rule(uint16_t item,unsigned class_id) {
     if (!expanded_permissions||!item||item>=permission_limit||class_id>=EQ_PERM_CLASSES) return -1;
     unsigned group=permission_data[8+class_id];
@@ -165,7 +185,7 @@ static void remove_unsupported_weapons(void *owner,int preview){
             uint16_t item=eq_word(owner,0x54+2*slot);void *row=arm_row(item);
             if(!readable(row,152)||!eq_is_family(((uint8_t*)row)[2]))continue;
             unsigned class_id=((uint8_t*)owner)[0x49];
-            if(!eq_requires_removal(owner,row,base_permission(item,class_id)))continue;
+            if(base_permission(item,class_id)||bonus(owner,row))continue;
             unsigned char result=((UnequipFn)(base+0x4698c0))(owner,slot,(unsigned char)preview);
             if(!result){log_text("Sword removal helper returned no change.\r\n");return;}
             log_text(preview?"Preview: removed sword after skill permission lost; inventory untouched.\r\n":"Removed sword after skill permission lost through native unequip.\r\n");
@@ -174,23 +194,31 @@ static void remove_unsupported_weapons(void *owner,int preview){
         if(!found)break;
     }
 }
-static void change_skill(void *owner,unsigned slot,uint16_t skill,int preview){
-    int had=readable(owner,0x1b8)&&eq_has_any_ii(owner);
-    // I and II share a proficiency; replacing another slot removes the duplicate
-    // identity instead of awarding proficiency twice or consuming two slots.
-    if(readable(owner,0x1b8)&&slot<4&&eq_is_family(skill))for(unsigned i=0;i<4;i++){
-        uint16_t existing=eq_word(owner,0xc0+6*i);
-        if(i!=slot&&eq_same_family(existing,skill))((SkillClearFn)(base+0x469aa0))(owner,i);
-    }
-    ((SkillSetFn)(base+0x46a4b0))(owner,slot,skill);
+void eq_loadout_skill_changed(uint8_t *owner,int had,uint16_t skill,int preview){
+    if(!proficiency_enabled)return;
     if(had)remove_unsupported_weapons(owner,preview);
     if(readable(owner,0x1b8)&&(had||eq_is_family(skill)))((void(*)(void*))(base+0x334d20))(owner);
 }
+static void change_skill(void *owner,unsigned slot,uint16_t skill,int preview){
+    int had=eq_loadout_has_proficiency_ii(owner);
+    // I and II share a proficiency; replacing another slot removes the duplicate
+    // identity instead of awarding proficiency twice or consuming two slots.
+    if(readable(owner,0x1b8)&&slot<LOADOUT_STOCK&&eq_is_family(skill))for(unsigned i=0;i<equipped_skill_count(owner);i++){
+        uint16_t existing=eq_word(owner,LOADOUT_SKILL_AT+LOADOUT_SKILL_SIZE*i);
+        if(i==slot||!eq_same_family(existing,skill))continue;
+        if(i<LOADOUT_STOCK)((SkillClearFn)(base+0x469aa0))(owner,i);
+        else {
+            const uint8_t empty[LOADOUT_SKILL_SIZE]={0};
+            loadout_set_skill(owner,i,empty);
+        }
+    }
+    ((SkillSetFn)(base+0x46a4b0))(owner,slot,skill);
+    eq_loadout_skill_changed(owner,had,skill,preview);
+}
 static void clear_skill(void *owner,unsigned slot,int preview){
-    int had=readable(owner,0x1b8)&&eq_has_any_ii(owner);
+    int had=eq_loadout_has_proficiency_ii(owner);
     ((SkillClearFn)(base+0x469aa0))(owner,slot);
-    if(had)remove_unsupported_weapons(owner,preview);
-    if(had)((void(*)(void*))(base+0x334d20))(owner);
+    eq_loadout_skill_changed(owner,had,0,preview);
 }
 static void skill_set_hook(void *owner,unsigned slot,uint16_t skill){change_skill(owner,slot,skill,0);}
 static void skill_clear_hook(void *owner,unsigned slot){clear_skill(owner,slot,0);}
@@ -226,8 +254,10 @@ static int read_permissions(const wchar_t *config) {
     return 1;
 }
 
-static int install_equipment_rules(int proficiency,int expanded) {
+static int install_equipment_rules(int proficiency,int expanded,int extra_slots) {
     static const unsigned char fp_shield[]={0x48,0x8b,0x85,0xb8,0x39,0x00,0x00,0x0f,0xb6,0x48,0x60,0x48,0x8b,0x46,0x58,0x48,0x0f,0xa3,0xc8,0x73,0x57};
+    static const unsigned char fp_details_rank_icon[]={0xe8,0x33,0x13,0xf2,0xff};
+    static const unsigned char fp_picker_rank_icon[]={0xe8,0x15,0x9c,0xf2,0xff};
     const struct {unsigned rva,length;const unsigned char *original;void *target;unsigned char branch;} sites[]={
         {0x4446c0,sizeof(fp_select),fp_select,(void*)select_hook,0},
         {0x3a2050,sizeof(fp_clean),fp_clean,(void*)clean_hook,0},
@@ -246,11 +276,18 @@ static int install_equipment_rules(int proficiency,int expanded) {
         {0x44145a,5,fp_initialize_b,(void*)initialize_rank_hook,0xe8},
         {0x441aca,5,fp_initialize_c,(void*)initialize_rank_hook,0xe8},
         {0x333e4c,5,fp_weapon_skill,(void*)weapon_skill_hook,0xe8},
+        {0x5261b8,5,fp_details_rank_icon,(void*)ranked_skill_icon_hook,0xe8},
+        {0x51d8d6,5,fp_picker_rank_icon,(void*)ranked_skill_icon_hook,0xe8},
     };
     unsigned indices[sizeof(sites)/sizeof(sites[0])],count=0;
     indices[count++]=0;indices[count++]=1;
     if(expanded){indices[count++]=2;indices[count++]=3;}
-    if(proficiency)for(unsigned i=4;i<sizeof(sites)/sizeof(sites[0]);i++)indices[count++]=i;
+    if(proficiency)for(unsigned i=4;i<sizeof(sites)/sizeof(sites[0]);i++){
+        const unsigned rva=sites[i].rva;
+        // Expanded Loadout owns these call sites and invokes our cleanup after an eight-slot edit.
+        if(extra_slots&&(rva==0x51c6c9||rva==0x51eded||rva==0x51edac))continue;
+        indices[count++]=i;
+    }
     if(memcmp(base+0x336050,fp_allow,sizeof(fp_allow)))return 0;
     for(unsigned n=0;n<count;n++){
         unsigned i=indices[n];
@@ -273,6 +310,7 @@ static int install_equipment_rules(int proficiency,int expanded) {
     FlushInstructionCache(GetCurrentProcess(),relay,16*count);
     expanded_permissions=expanded;
     proficiency_enabled=proficiency;
+    expanded_skill_slots=extra_slots;
     for(unsigned n=0;n<count;n++){
         unsigned i=indices[n];
         unsigned char *site=base+sites[i].rva,patch[32];
@@ -288,7 +326,7 @@ static int install_equipment_rules(int proficiency,int expanded) {
                 i=indices[j-1];
                 protect_write(base+sites[i].rva,sites[i].original,sites[i].length);
             }
-            expanded_permissions=proficiency_enabled=0;
+            expanded_permissions=proficiency_enabled=expanded_skill_slots=0;
             return 0;
         }
     }
@@ -298,7 +336,8 @@ static int install_equipment_rules(int proficiency,int expanded) {
 DWORD WINAPI eq_initialize(void *module,const wchar_t *config){
     const int proficiency=GetPrivateProfileIntW(L"Proficiencies",L"Enabled",0,config)!=0;
     const int requested=GetPrivateProfileIntW(L"ModPreparationEquipmentPermissions",L"Enabled",0,config)!=0;
-    if(!proficiency&&!requested)return 0;
+    const int extra_slots=GetPrivateProfileIntW(L"ExpandedLoadout",L"Enabled",0,config)!=0;
+    if(!proficiency&&!requested)return 1;
     base=(unsigned char*)GetModuleHandleW(0);
     GetModuleFileNameW((HMODULE)module,log_path,32768);
     wchar_t *slash=wcsrchr(log_path,L'\\');if(!slash)return 0;wcscpy(slash+1,L"equip-skill.log");
@@ -309,11 +348,11 @@ DWORD WINAPI eq_initialize(void *module,const wchar_t *config){
     }
     const int expanded=requested&&read_permissions(config);
     if(requested&&!expanded)log_text("Equipment rules: invalid permission definitions. Native groups retained.\r\n");
-    if((proficiency||expanded)&&!install_equipment_rules(proficiency,expanded)){
+    if((proficiency||expanded)&&!install_equipment_rules(proficiency,expanded,extra_slots)){
         log_text("Equipment rules: hook validation or installation failed. Original checks retained.\r\n");
         return 0;
     }
     if(expanded)log_text("Equipment rules: expanded groups active.\r\n");
     if(proficiency)log_text("Equipment rules: Proficiency II active.\r\n");
-    return 0;
+    return 1;
 }

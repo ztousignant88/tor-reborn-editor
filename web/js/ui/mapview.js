@@ -65,6 +65,7 @@ export class MapView {
   }
 
   setStartTiles(tiles) { this.startTiles = new Map(tiles.map(t => [`${t.x},${t.y}`,t])); }
+  setTreasureTiles(tiles) { this.treasureTiles = new Set(tiles.map(t => `${t.x},${t.y}`)); }
 
   setUnits(units, selected) {
     this.units = units;
@@ -172,6 +173,11 @@ export class MapView {
         ctx.strokeStyle = area ? '#9be68a' : '#65e7f0';ctx.lineWidth = 2;ctx.stroke();
       }
       if (t.object !== null && t.object !== undefined) this.drawObject(ctx, p, hw, hh, hs);
+      if (this.treasureTiles?.has(`${t.x},${t.y}`)) {
+        poly(ctx,diamond(p,hw*0.85,hh*0.85));
+        ctx.fillStyle='rgba(255,194,55,0.25)';ctx.fill();
+        ctx.strokeStyle='#ffc237';ctx.lineWidth=2;ctx.stroke();
+      }
       if (this.showHeights && this.zoom >= 0.7) {
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.font = `${Math.round(9 * this.zoom + 2)}px system-ui, sans-serif`;

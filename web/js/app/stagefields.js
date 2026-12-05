@@ -1,4 +1,5 @@
-import { displayLabel, labelHelp } from '../ui/research-label.js';
+import { displayLabel, labelHelp, pspSection } from '../ui/research-label.js';
+import { PSP_GROUP } from '../game/legacyfields.js';
 import { lootSetModel } from '../game/lootsets.js';
 import { createPicker } from '../ui/picker.js';
 import { stageFieldGroups, reinforcementFields, treasureFields, stageValue } from '../game/stagefields.js';
@@ -48,7 +49,7 @@ export function stageFieldPanel(data, stage, tables, changes) {
     }
   }
 
-  function fieldRow(controls, title) {
+  function fieldRow(controls, title, parent=panel) {
     const grid = document.createElement('div');
     grid.className = title ? 'stage-point-row' : 'conditions-defeats';
     if (title) {
@@ -57,10 +58,11 @@ export function stageFieldPanel(data, stage, tables, changes) {
       grid.append(name);
     }
     grid.append(...controls);
-    panel.append(grid);
+    parent.append(grid);
   }
 
   for (const group of stageFieldGroups) {
+    if (group.title===PSP_GROUP) continue;
     section(group.title, group.help);
     fieldRow(group.fields.map(field => control(field)));
   }
@@ -88,5 +90,15 @@ export function stageFieldPanel(data, stage, tables, changes) {
     });
     fieldRow(controls, 'Spot ' + (i + 1));
   });
+  const legacy=stageFieldGroups.find(group=>group.title===PSP_GROUP);
+  if(legacy){
+    const section=pspSection();
+    const help=document.createElement('p');
+    help.className='muted';
+    help.textContent=legacy.help;
+    section.append(help);
+    fieldRow(legacy.fields.map(field=>control(field)),undefined,section);
+    panel.append(section);
+  }
   return panel;
 }

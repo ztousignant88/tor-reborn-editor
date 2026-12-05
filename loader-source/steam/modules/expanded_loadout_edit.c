@@ -1,6 +1,10 @@
 /* Stock equip conversions and class rules used by the eight-slot menus. */
 typedef int (*LoadoutResolveBooks)(const uint8_t *, uint16_t *, uint8_t);
 typedef uint8_t *(*LoadoutBuildSkillState)(uint8_t *, const uint16_t *);
+int eq_loadout_has_proficiency_ii(const uint8_t *unit);
+int eq_loadout_same_proficiency(uint16_t a,uint16_t b);
+uint16_t eq_loadout_rank_skill(uint16_t skill);
+void eq_loadout_skill_changed(uint8_t *owner,int had,uint16_t skill,int preview);
 
 static const uint8_t *loadout_spell_bank(const uint8_t *unit, unsigned slot) {
     if (slot < LOADOUT_STOCK) return unit + LOADOUT_SPELL_AT;
@@ -92,14 +96,14 @@ static void loadout_skill_rank_mask(const uint8_t *unit, uint8_t mask[3]) {
     typedef uint8_t *(*RankMask)(const uint16_t *, uint8_t *);
     const RankMask scan = (RankMask)(mm_base + 0x448320);
     uint16_t ids[LOADOUT_SLOTS];
-    for (unsigned slot = 0; slot < LOADOUT_SLOTS; ++slot) ids[slot] = loadout_skill_id_at(unit, slot);
+    for (unsigned slot = 0; slot < LOADOUT_SLOTS; ++slot) ids[slot] = eq_loadout_rank_skill(loadout_skill_id_at(unit, slot));
     uint8_t more[3];
     scan(ids, mask);
     scan(ids + LOADOUT_STOCK, more);
     for (unsigned i = 0; i < 3; ++i) mask[i] |= more[i];
 }
 
-static void loadout_equip_skill(uint8_t *unit, unsigned slot, uint16_t skill) {
+static void loadout_change_skill(uint8_t *unit, unsigned slot, uint16_t skill, int preview) {
     if (!unit || slot >= LOADOUT_SLOTS || (slot >= LOADOUT_STOCK && !loadout_can_extend(unit))) return;
     typedef uint8_t *(*PartyUnit)(uint8_t *, const uint8_t *);
     typedef uint8_t *(*LearnedSkillState)(const uint8_t *, uint8_t *, const uint16_t *);
@@ -109,6 +113,7 @@ static void loadout_equip_skill(uint8_t *unit, unsigned slot, uint16_t skill) {
 
     const uint8_t *selected = loadout_skill_at(unit, slot);
     if (!skill && (!selected || !loadout_word(selected))) return;
+    const int had_proficiency_ii = eq_loadout_has_proficiency_ii(unit);
     const uint16_t family = loadout_skill_family(skill);
     uint16_t raw[LOADOUT_SLOTS] = {0};
     uint8_t same_family[LOADOUT_SLOTS] = {0};
@@ -116,7 +121,8 @@ static void loadout_equip_skill(uint8_t *unit, unsigned slot, uint16_t skill) {
     for (unsigned index = 0; index < LOADOUT_SLOTS; ++index) {
         const uint8_t *record = loadout_skill_at(unit, index);
         if (record) raw[index] = loadout_word(record);
-        if (family && raw[index] && loadout_skill_family(raw[index]) == family) {
+        if (family && raw[index] && loadout_skill_family(raw[index]) == family &&
+            (raw[index] == skill || !eq_loadout_same_proficiency(raw[index], skill))) {
             same_family[index] = 1;
             ++matches;
             if (index == slot || source == LOADOUT_SLOTS) source = index;
@@ -147,14 +153,28 @@ static void loadout_equip_skill(uint8_t *unit, unsigned slot, uint16_t skill) {
         filter(filtered, skill);
         filter(filtered + LOADOUT_STOCK, skill);
         for (unsigned index = 0; index < LOADOUT_SLOTS; ++index) {
-            if (index != slot && index != source && raw[index] && (same_family[index] || !filtered[index])) {
+            if (index != slot && index != source && raw[index] &&
+                (same_family[index] || !filtered[index] || eq_loadout_same_proficiency(raw[index],skill))) {
                 const uint8_t empty[LOADOUT_SKILL_SIZE] = {0};
                 loadout_set_skill(unit, index, empty);
             }
         }
-        if (source < LOADOUT_SLOTS && source != slot) loadout_set_skill(unit, source, old);
+        if (source < LOADOUT_SLOTS && source != slot) {
+            // Moving II onto a slot containing I replaces I instead of swapping it back.
+            if(eq_loadout_same_proficiency(loadout_word(old),skill))memset(old,0,sizeof(old));
+            loadout_set_skill(unit, source, old);
+        }
     }
     loadout_set_skill(unit, slot, replacement);
     loadout_skill_rank_mask(unit, after);
     ((UpdateFinishers)(mm_base + 0x46b230))(unit, before, after);
+    eq_loadout_skill_changed(unit,had_proficiency_ii,skill,preview);
+}
+
+static void loadout_equip_skill(uint8_t *unit,unsigned slot,uint16_t skill) {
+    loadout_change_skill(unit,slot,skill,0);
+}
+
+static void loadout_preview_equip_skill(uint8_t *unit,unsigned slot,uint16_t skill) {
+    loadout_change_skill(unit,slot,skill,1);
 }

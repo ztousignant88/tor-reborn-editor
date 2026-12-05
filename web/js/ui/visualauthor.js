@@ -1,4 +1,4 @@
-import {bindingAt,bindVisual,rootOf,visualPath} from '../game/visualauthor.js';
+import {bindingAt,bindVisual,rootOf,visualPath,VISUAL_CALL_LIMIT} from '../game/visualauthor.js';
 import {loadSpellEffects} from '../game/spelleffects.js';
 
 function element(tag,text){
@@ -81,8 +81,23 @@ export async function openVisualAuthor(editor,host,id,row) {
   function draw(){
     timeline.replaceChildren();undo.disabled=!history.length;
     let count=0;
+    const pageCalls=new Map();
+    for(const s of meta.schedulers){
+      const track=s.page+'/'+s.id;
+      for(const [i,e] of (s.events??[]).entries()){
+        if(e.type!==13)continue;
+        const calls=edits.get(track)?.get(i)?.length??1;
+        pageCalls.set(s.page,(pageCalls.get(s.page)??0)+calls);
+      }
+    }
     for(const s of meta.schedulers){
       const track=s.page+'/'+s.id, trackBox=element('div');
+      const calls=pageCalls.get(s.page)??0;
+      const addButton=(label,click)=>{
+        const control=button(label,click);
+        control.disabled=calls>=VISUAL_CALL_LIMIT;
+        return control;
+      };
       for(const [i,e] of (s.events??[]).entries()){
         if(e.type!==13)continue;
         count++;
@@ -98,15 +113,16 @@ export async function openVisualAuthor(editor,host,id,row) {
           const replace=c=>list.map((v,k)=>k===j?c:v);
           opts.onchange=()=>{const [child,selector]=opts.value.split('/').map(Number);modify(track,i,replace({...call,child,selector}));};
           t.onchange=()=>{if(t.value===''||!t.reportValidity())return;modify(track,i,replace({...call,time:Number(t.value)}));};
-          line.append(labeled('Component',opts),labeled('Tick',t),button('Duplicate',()=>modify(track,i,[...list.slice(0,j+1),{...call},...list.slice(j+1)])),button('Remove',()=>modify(track,i,list.filter((_,k)=>k!==j))));
+          line.append(labeled('Component',opts),labeled('Tick',t),addButton('Duplicate',()=>modify(track,i,[...list.slice(0,j+1),{...call},...list.slice(j+1)])),button('Remove',()=>modify(track,i,list.filter((_,k)=>k!==j))));
           trackBox.append(line);
         }
       }
       const seed=s.events?.findIndex(e=>e.type===13)??-1;
       if(seed>=0){
         const e=s.events[seed], first={time:e.time,child:e.args[0],selector:e.args[2]};
-        trackBox.append(button('Add component',()=>modify(track,seed,[...(edits.get(track)?.get(seed)??[first]),{...first}])));
-        timeline.append(element('h3',phase(meta,s.page)+' · track '+s.id+' · starts at tick '+s.start),trackBox);
+        trackBox.append(addButton('Add component',()=>modify(track,seed,[...(edits.get(track)?.get(seed)??[first]),{...first}])));
+        timeline.append(element('h3',phase(meta,s.page)+' · track '+s.id+' · starts at tick '+s.start),
+          element('small',`${calls}/${VISUAL_CALL_LIMIT} visual calls on this page`),trackBox);
       }
     }
     if(!count)timeline.append(element('p','This sequence has no child cues. You can copy or assign its complete animation.'));

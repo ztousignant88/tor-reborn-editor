@@ -20,7 +20,7 @@ export class BattleRulesPanel{
   try{
    const chapter=await loadChapter(definition);if(token!==this.token||!host.isConnected)return;
    chapter.invocationBank();const rules=battleScriptRules(chapter,context),roster=battleRosterOptions(doc,ctx.tables());
-   host.innerHTML=`<h3>Actual chapter rules</h3>${contexts.length>1?`<label>Recorded use <select data-use aria-label="Script battle use">${contexts.map(c=>`<option value="${esc(c.id)}" ${c.id===context.id?'selected':''}>${esc(c.scene)} · ${c.chapter}</option>`).join('')}</select></label>`:''}<p class="muted">${esc(context.scene)} · changes below affect the script checks themselves. Existing closing scenes, story flags, rewards and recruitment links stay in place. Alternate branches are listed separately. The game’s built-in side-defeat and Denam checks still run alongside these scripts.</p><div data-outcomes></div><details data-other><summary>Other battle triggers (${rules.filter(r=>r.outcome==='event').length})</summary><p class="muted">These include dialogue, retreats and conditionally linked endings. Their checks are editable, but they are not automatically treated as wins or defeats.</p><div data-events></div></details><div class="new-defeat-rule"><b>Add defeat condition</b><p class="muted">Game over when this character falls, during this recorded battle use.</p><span data-protect></span><button data-add-defeat type="button">Add defeat condition</button></div><p data-rule-error class="error" role="alert"></p><hr>`;
+   host.innerHTML=`<h3>Actual chapter rules</h3>${contexts.length>1?`<label>Recorded use <select data-use aria-label="Script battle use">${contexts.map(c=>`<option value="${esc(c.id)}" ${c.id===context.id?'selected':''}>${esc(c.scene)} · ${c.chapter}</option>`).join('')}</select></label>`:''}<p class="muted">${esc(context.scene)} · changes below affect the script checks themselves. Existing closing scenes, story flags, rewards and recruitment links stay in place. Alternate branches are listed separately. The game’s built-in side-defeat and Denam checks still run alongside these scripts.</p><div data-outcomes></div><details data-other><summary>Other battle triggers (${rules.filter(r=>r.outcome==='event').length})</summary><p class="muted">These include dialogue, retreats and conditionally linked endings. Their checks are editable, but they are not automatically treated as wins or defeats.</p><div data-events></div></details><div class="new-defeat-rule"><button data-add-defeat type="button" aria-expanded="false">Add defeat condition</button><div data-defeat-draft hidden><p class="muted">Game over when the selected character falls during this recorded battle use.</p><span data-protect></span> <button data-confirm-defeat type="button" disabled>Add condition</button> <button data-cancel-defeat type="button" class="ghost">Cancel</button></div></div><p data-rule-error class="error" role="alert"></p><hr>`;
    const $=q=>host.querySelector(q);if($('[data-use]'))$('[data-use]').onchange=e=>{this.contextId=e.target.value;this.render(host,doc,stage);};
    const outcomeRules=rules.filter(r=>r.outcome!=='event');if(!outcomeRules.length)$('[data-outcomes]').innerHTML='<p class="muted">No direct scripted victory or defeat exit was found. This battle may use built-in resolution or one of the conditional triggers below.</p>';
    for(const rule of rules){
@@ -47,7 +47,36 @@ export class BattleRulesPanel{
      const changed=editBattleRule(chapter,context,rule,checks);if(changed){ctx.chapterChanged(chapter);ctx.toast('Chapter battle rule updated. Use Save to write it.');}this.render(host,doc,stage);}catch(e){card.querySelector('[data-error]').textContent=e.message;}};
     (rule.outcome==='event'?$('[data-events]'):$('[data-outcomes]')).append(card);
    }
-   let protectedId=roster[0]?.id;const protect=createPicker({options:roster,value:protectedId,allowRaw:false,onChange:id=>protectedId=Number(id)});protect.setAttribute('aria-label','Character whose fall causes defeat');$('[data-protect]').append(protect);$('[data-add-defeat]').disabled=!roster.length||!!ctx.readOnly();$('[data-add-defeat]').onclick=()=>{if(ctx.readOnly())return;try{addDefeatRule(chapter,context,protectedId);ctx.chapterChanged(chapter);ctx.toast('Defeat check added. Use Save to write it.');this.render(host,doc,stage);}catch(e){$('[data-rule-error]').textContent=e.message;}};
+   const start=$('[data-add-defeat]'),draft=$('[data-defeat-draft]'),target=$('[data-protect]');
+   const confirm=$('[data-confirm-defeat]'),cancel=$('[data-cancel-defeat]'),error=$('[data-rule-error]');
+   let protectedId=0;
+   start.disabled=!roster.length||!!ctx.readOnly();
+   start.onclick=()=>{
+    if(ctx.readOnly()||!roster.length)return;
+    const protect=createPicker({options:roster,value:0,emptyLabel:'Choose a character',allowRaw:false,onChange:id=>{
+     protectedId=Number(id);
+     confirm.disabled=!roster.some(entry=>entry.id===protectedId);
+    }});
+    protect.setAttribute('aria-label','Character whose fall causes defeat');
+    protect.querySelector('.picker-id').hidden=true;
+    target.replaceChildren(protect);
+    draft.hidden=false;start.hidden=true;start.setAttribute('aria-expanded','true');
+    protect.focus();
+   };
+   cancel.onclick=()=>{
+    protectedId=0;confirm.disabled=true;error.textContent='';
+    target.replaceChildren();draft.hidden=true;start.hidden=false;start.setAttribute('aria-expanded','false');
+    start.focus();
+   };
+   confirm.onclick=()=>{
+    if(ctx.readOnly()||!roster.some(entry=>entry.id===protectedId))return;
+    try{
+     addDefeatRule(chapter,context,protectedId);
+     ctx.chapterChanged(chapter);
+     ctx.toast('Defeat check added. Use Save to write it.');
+     this.render(host,doc,stage);
+    }catch(e){error.textContent=e.message;}
+   };
   }catch(e){host.innerHTML=`<h3>Actual chapter rules</h3><p class="error">${esc(e.message)}</p>`;}
  }
 }

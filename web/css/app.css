@@ -736,6 +736,11 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .others-category{grid-template-columns:minmax(0,1fr) auto;min-width:0}
 .data-item.rule-entry{grid-template-columns:minmax(0,1fr) auto;min-width:0}
 .rule-topic{font-size:1em;margin:12px 8px 2px}
+:root:not([data-show-psp-fields]) [data-psp-section] { display: none; }
+[data-show-psp-fields] [data-psp-hidden-message] { display: none; }
+details[data-psp-section] > summary { cursor: pointer; }
+.data-list details[data-psp-section] > summary { padding: 8px; }
+.data-list details[data-psp-section] > .data-item { width: 100%; }
 .others-category .data-name,.others-entry .data-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.4}
 .data-item.formula-entry { grid-template-columns: minmax(0, 1fr) auto; min-width: 0; }
 .data-item.formula-entry .data-name { min-width: 0; overflow-wrap: break-word; }

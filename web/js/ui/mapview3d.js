@@ -127,6 +127,7 @@ export class MapView3D {
   }
 
   setStartTiles(tiles) { this.startTiles = tiles; }
+  setTreasureTiles(tiles) { this.treasureTiles = tiles; }
 
   setUnits(units, selected) {
     this.units = units;
@@ -429,6 +430,12 @@ export class MapView3D {
       const poly = this.tilePolygon(t,vp);ctx.beginPath();
       poly.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y));ctx.closePath();
       ctx.fillStyle=p.deployment?'rgba(120,225,110,0.2)':'rgba(60,220,235,0.2)';ctx.fill();ctx.strokeStyle=p.deployment?'#9be68a':'#65e7f0';ctx.lineWidth=2;ctx.stroke();
+    }
+    for (const p of this.treasureTiles ?? []) {
+      const t=this.grid.tileAt(p.x,p.y);
+      if(!t)continue;
+      outline(t,'#ffc237');
+      ctx.fillStyle='rgba(255,194,55,0.25)';ctx.fill();
     }
     for (const i of this.marks.selected) { const t = this.grid.tiles[i]; if (t) outline(t, '#f3c76b'); }
     for (const [i] of this.marks.changed) { const t = this.grid.tiles[i]; if (t && !this.marks.selected.has(i)) outline(t, 'rgba(120,200,255,0.8)'); }
