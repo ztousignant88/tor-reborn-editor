@@ -26,6 +26,8 @@ __declspec(dllexport) BOOL WINAPI ThrowRebornInstall(void){
     if(!length || length>=32768)return FALSE;
     wchar_t *slash=wcsrchr(path,L'\\');
     if(!slash || _wcsicmp(slash+1,L"Tactics Ogre Reborn.exe"))return FALSE;
+    wcscpy(slash+1,L"menu-mods.ini");
+    throw_read_balance(path);
     wcscpy(slash+1,L"throw-reborn.log");
     wcscpy(ammo_log_path,path);
     unsigned char *base=(unsigned char*)GetModuleHandleW(NULL);

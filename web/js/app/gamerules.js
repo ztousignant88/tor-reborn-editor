@@ -109,7 +109,16 @@ export class GameRulesEditor {
       if (this.editor.ctx.readOnly?.()) return;
       try {
         // Resolve again in case another panel rebuilt the shared archive.
-        if (gameRulesModel(this.editor.dat).write(rule.id, value)) {
+        const active = gameRulesModel(this.editor.dat);
+        const previous = active.read(rule.id);
+        if (active.write(rule.id, value)) {
+          this.editor.rememberDataEdit(redo => {
+            const latest = gameRulesModel(this.editor.dat);
+            if (latest.read(rule.id) !== (redo ? previous : value)) return false;
+            latest.write(rule.id, redo ? value : previous);
+            touchBattleData();
+            return true;
+          });
           touchBattleData(); this.editor.ctx.onChange();
         }
         const list = this.editor.root.querySelector('#data-list');

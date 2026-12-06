@@ -36,6 +36,10 @@ export async function statusIcon(glyph, lang='en-us') {
 /** Match native icon IDs; retain numbered ranks and share only equivalent variants. */
 export async function abilityIcon(kind,id,tables,lang='en-us'){
   const [spells,finishers,skills,statuses]=await Promise.all(['spell_icon','finishblow_icon','skill_icon','st_icon_48'].map(name=>loadIconArchive(name,lang)));
+  const chosen = (type, id, bank = 'skill_icon', icons = skills) => {
+    const icon = tables.stockSkillIcons?.[type]?.[id];
+    return icon === undefined ? undefined : icons.get(iconName(bank, icon));
+  };
   const skillArt=skillId=>{
     if(skillId<0||skillId>=tables.tables.skill.count)return null;
     const name=tables.skillName(skillId);
@@ -59,6 +63,8 @@ export async function abilityIcon(kind,id,tables,lang='en-us'){
   if(kind==='skill'){
     if(id<0||id>=tables.tables.skill.count)return null;
     const row=tables.tables.skill.row(id),effectId=view(row).getUint16(4,true);
+    const stock = chosen('skill', id) ?? chosen('effect', effectId);
+    if (stock) return stock;
     if (effectId > 0 && effectId < tables.tables.effect.count) {
       const effect = tables.tables.effect.row(effectId), icon = view(effect).getUint16(0xaa, true);
       if (effect[0xac] === 2 && isCustomIconId(icon)) {
@@ -69,6 +75,10 @@ export async function abilityIcon(kind,id,tables,lang='en-us'){
     return skillArt(id);
   }
   const effectArt=effectId=>{
+    const stock = chosen('effect', effectId) ??
+      chosen('spell', effectId, 'spell_icon', spells) ??
+      chosen('finisher', effectId, 'finishblow_icon', finishers);
+    if (stock) return stock;
     const row=tables.tables.effect.row(effectId),icon=view(row).getUint16(0xaa,true),kind=row[0xac];
     if(kind===1)return spells.get(`icon_spell_${padded(icon)}`)??null;
     if(kind===2){

@@ -21,6 +21,22 @@ export const iconName = (bank, id) => ICON_BANKS[bank].prefix + String(id).padSt
 export const effectBank = type => ['','spell_icon','skill_icon','finishblow_icon'][type];
 export const inventoryIconOffsets = kind => kind === 'armament' ? [0x70, 0x73] : [0x16, 0x18];
 export const isCustomIconId = id => id >= FIRST && id <= LAST;
+export const STOCK_ACTION_ICON_KEYS = { skill_icon: 'effect', spell_icon: 'spell', finishblow_icon: 'finisher' };
+
+export function inventoryIcon(kind, row) {
+  const [id, palette] = inventoryIconOffsets(kind);
+  return [view(row).getUint16(id, true), row[palette]];
+}
+
+export function writeStockInventoryIcon(kind, row, id, palette) {
+  if ((kind !== 'armament' && kind !== 'commodity') || !row[2] ||
+      !Number.isInteger(id) || id < 0 || id >= FIRST ||
+      !Number.isInteger(palette) || palette < 0 || palette > 255) return false;
+  const [offset, color] = inventoryIconOffsets(kind);
+  view(row).setUint16(offset, id, true);
+  row[color] = palette;
+  return true;
+}
 
 function defaultEffectBank(type) {
   if (type >= 22 && type <= 43) return 'finishblow_icon';

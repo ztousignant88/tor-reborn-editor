@@ -24,6 +24,71 @@ ROGUE_FILES = ("RougesReborn/steal-config.ini", "RougesReborn/enable-awards.flag
                "RougesReborn/enable-equipment-theft.flag")
 ROGUE_CLASS = 12
 ROGUE_MARK = 1427
+ROGUE_BALANCE = "rogueBalance"
+THROW_FINISHER_BALANCE = "throwFinisherBalance"
+THROW_FINISHER_FIELDS = {
+    "explodingAmmo": ("Exploding Throw · Weapons per cast", 1, 1, 99),
+    "thunderAmmo": ("Thunder Bolt · Weapons per cast", 1, 1, 99),
+    "tripleAmmo": ("Triple Throw · Weapons per throw", 1, 1, 99),
+    "tripleLimit": ("Triple Throw · Maximum throws", 3, 1, 3),
+    "rainAmmo": ("Raining Throws · Weapons per target", 1, 1, 99),
+    "rainLimit": ("Raining Throws · Maximum targets", 30, 1, 30),
+}
+ROGUE_BALANCE_GROUPS = {
+    "Steal base success chance (%)": {
+        "steal": ("Steal", 43, 0, 100),
+        "weapon": ("Steal Weapon", 30, 0, 100),
+        "armor": ("Steal Armor", 35, 0, 100),
+        "shield": ("Steal Shield", 37, 0, 100),
+        "helmet": ("Steal Helmet", 39, 0, 100),
+        "gauntlet": ("Steal Gauntlet", 41, 0, 100),
+        "boots": ("Steal Boots", 42, 0, 100),
+        "accessory": ("Steal Accessory", 33, 0, 100),
+        "loot": ("Steal Loot", 44, 0, 100),
+        "gold": ("Steal Gold", 45, 0, 100),
+    },
+    "Steal modifiers and rewards": {
+        "dexPerPoint": ("DEX difference per percentage point", 8, 1, 1000),
+        "dexLimit": ("Maximum DEX adjustment (percentage points)", 15, 0, 100),
+        "gothPerLevel": ("Goth stolen per target level", 100, 0, 99999),
+    },
+    "Booby Trap, Detect and Disarm": {
+        "trapLevelDamage": ("Trap damage per caster level", 4, 0, 999),
+        "trapDexPercent": ("Caster DEX added to trap damage (%)", 150, 0, 1000),
+        "trapDamageCap": ("Maximum trap damage", 9999, 1, 9999),
+        "trapHeight": ("Maximum placement or disarm height difference", 3, 0, 31),
+        "detectRadius": ("Detect radius (tiles)", 128, 0, 128),
+    },
+}
+
+
+def rogue_balance(raw=None):
+    fields = {key: field for group in ROGUE_BALANCE_GROUPS.values() for key, field in group.items()}
+    return balance_settings(raw, fields, "Rouges Reborn")
+
+
+def balance_settings(raw, fields, title):
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict) or raw.keys() - fields.keys():
+        raise ValueError(f"Invalid {title} balance settings")
+    settings = {}
+    for key, (label, default, low, high) in fields.items():
+        value = raw.get(key, default)
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError(f"{label} must be a whole number between {low} and {high}")
+        settings[key] = value
+    return settings
+
+
+def throw_finisher_balance(raw=None):
+    return balance_settings(raw, THROW_FINISHER_FIELDS, "Throw Reborn")
+
+
+def throw_finisher_ini(settings):
+    return "\r\n[ThrowFinisherBalance]\r\n" + "".join(
+        f"{key}={value}\r\n" for key, value in settings.items()
+    )
 
 
 def active(value):
@@ -53,6 +118,10 @@ def rogue_files(value):
         return {}
     config = ("[Steal]\r\nEquipmentMode=4\r\n\r\n[Testing]\r\nDenamAllStealSkills=0\r\n\r\n"
               "[Trap]\r\nEnabled=1\r\n")
+    if ROGUE_BALANCE in value:
+        config += "\r\n[Balance]\r\n" + "".join(
+            f"{key}={amount}\r\n" for key, amount in rogue_balance(value[ROGUE_BALANCE]).items()
+        )
     return {ROGUE_FILES[0]: config.encode("ascii"), **dict.fromkeys(ROGUE_FILES[1:], b"Enabled\r\n")}
 
 
@@ -221,6 +290,26 @@ def build(value, read):
     standard = recipes["proficiencies"] if value["proficiencyII"] else {}
     throwing = recipes["throw"] if value["throwReborn"] else {}
     rogues = json.loads(checked_file("rogues.json")) if value["rougesReborn"] else {}
+    if throwing:
+        balance = throw_finisher_balance(value.get(THROW_FINISHER_BALANCE))
+        help_rows = throwing["localization"]["5"]
+        for ident, key, unit in (
+            (416, "explodingAmmo", "per cast"), (417, "thunderAmmo", "per cast"),
+            (418, "tripleAmmo", "per throw"), (419, "rainAmmo", "per target"),
+        ):
+            row = help_rows[f"EFFECTTEXT_LC_EFFECT_{ident:03d}_HELP"]
+            limit_key = {418: "tripleLimit", 419: "rainLimit"}.get(ident)
+            limited = limit_key and balance[limit_key] != THROW_FINISHER_FIELDS[limit_key][1]
+            if balance[key] == 1 and not limited:
+                continue
+            cost = f"Uses {balance[key]} throwing weapon{'s' if balance[key] != 1 else ''} {unit}."
+            if ident in (416, 417):
+                lead = row["after"].split(" Uses ", 1)[0]
+            elif ident == 418:
+                lead = f"Throw up to {balance['tripleLimit']} times at one enemy, limited by available ammunition."
+            else:
+                lead = f"Throw at up to {balance['rainLimit']} enemies in the area, limited by available ammunition."
+            row["after"] = f"{lead} {cost}"
     variant = recipes["thrownII"] if standard and throwing else None
     files = {
         BATTLE: merge_battle(read(BATTLE), standard, throwing, rogues, variant),

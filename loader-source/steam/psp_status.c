@@ -531,16 +531,19 @@ static void route_calls(HookWrite *writes, const unsigned *sites, size_t count, 
     }
 }
 
-static void periodic_relay(uint8_t *relay) {
+static void periodic_relay(uint8_t *relay, int bewitched) {
     // Keep the status ID and its own data row. Either poison uses the native
     // periodic damage path, including its HP update and battle feedback.
     const uint8_t checks[] = {0x66, 0x83, 0xfb, BEWITCHED, 0x74, 40,
                               0x66, 0x83, 0xfb, POISONED, 0x74, 6,
                               0x66, 0x83, 0xfb, ENVENOMED, 0x75, 14};
-    memcpy(relay, checks, sizeof checks);
-    absolute_jump(relay + sizeof checks, image + PERIODIC_DAMAGE);
-    absolute_jump(relay + sizeof checks + 14, image + PERIODIC_POISON_CHECK + 6);
-    uint8_t *loyalty = relay + sizeof checks + 28;
+    const size_t start = bewitched ? 0 : 6;
+    const size_t size = sizeof checks - start;
+    memcpy(relay, checks + start, size);
+    absolute_jump(relay + size, image + PERIODIC_DAMAGE);
+    absolute_jump(relay + size + 14, image + PERIODIC_POISON_CHECK + 6);
+    if (!bewitched) return;
+    uint8_t *loyalty = relay + size + 28;
     // RSI is the battle unit and R10 is its status row. Reuse the game’s
     // bounded loyalty adjustment with the amount from the Bewitched row.
     const uint8_t adjust[] = {0x48, 0x8d, 0x8e, 0x38, 0x01, 0, 0, // lea rcx,[rsi+0x138]
@@ -597,7 +600,7 @@ static int install_hooks(void) {
     absolute_jump(relay, auto_control);
     absolute_jump(relay + 16, effect);
     absolute_jump(relay + 96, plan_turn);
-    periodic_relay(relay + 112);
+    periodic_relay(relay + 112, 1);
     uint8_t *status_list = relay + 192;
     memcpy(status_list, charm_and_bewitch, sizeof charm_and_bewitch);
     uint8_t *target_query = relay + 208;
@@ -689,6 +692,22 @@ int psp_install_status(unsigned char *base, void (*logger)(const char *)) {
     image = base;
     shared_log = logger;
     return install_hooks();
+}
+
+int psp_install_envenomed(unsigned char *base) {
+    image = base;
+    uint8_t *site = image + PERIODIC_POISON_CHECK;
+    static const uint8_t original[] = {0x66, 0x83, 0xfb, POISONED, 0x74, 0x17};
+    if (memcmp(site, original, sizeof original)) return 0;
+    uint8_t *relay = near_page();
+    if (!relay) return 0;
+    periodic_relay(relay, 0);
+    FlushInstructionCache(GetCurrentProcess(), relay, 40);
+    uint8_t jump[sizeof original];
+    relay_code(site, relay, sizeof jump, jump);
+    if (patch(site, jump, sizeof jump)) return 1;
+    VirtualFree(relay, 0, MEM_RELEASE);
+    return 0;
 }
 #elif !defined(STATUS_FIXTURE)
 static INIT_ONCE init_once = INIT_ONCE_STATIC_INIT;

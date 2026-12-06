@@ -6,6 +6,11 @@ export const EFFECT_OPERATIONS = [0x2a, 0x44, 0x5e];
 export const ADD_SKILL_STATE = 20;
 export const REMOVE_SKILL_STATE = 41;
 const EFFECT_ARGUMENTS = EFFECT_OPERATIONS.map(offset => offset + 2);
+const PSP_RESOURCE_PROCESSES = {
+  9: 'Steal temporary beneficial statuses',
+  10: 'Convert current MP to HP',
+  11: 'Convert 25% max HP to MP',
+};
 
 export function extendLegacyFields(schemas) {
   function moveFields(schema, entries) {
@@ -64,8 +69,16 @@ export function extendLegacyFields(schemas) {
 }
 
 export function processField(field, row) {
+  if (EFFECT_OPERATIONS.includes(field.offset) && field.options) {
+    const process = row[field.offset];
+    if (PSP_RESOURCE_PROCESSES[process] && row[field.offset+2] === 0x50 && row[field.offset+3] === 0x53)
+      return {...field, options: field.options.map(([id, label]) => [id, id === process ? PSP_RESOURCE_PROCESSES[id] : label])};
+  }
   if (!EFFECT_ARGUMENTS.includes(field.offset)) return field;
   const process = row[field.offset - 2];
+  if (PSP_RESOURCE_PROCESSES[process] && row[field.offset] === 0x50 && row[field.offset+1] === 0x53)
+    return field.type === 'uint' ? {...field, label: 'PSP resource operation ID',
+      notes: 'Requires Restore PSP resource skills. Keep this value to use the selected operation.', researchHelp: true} : null;
   if (process === ADD_SKILL_STATE || process === REMOVE_SKILL_STATE) {
     if (field.type !== 'uint') return null;
     return { ...field, ref: 'skillState', label: 'Active skill state', researchHelp: true,

@@ -515,6 +515,7 @@ static int rr_start(void *module, const CombatHooks *native) {
     wcscpy(path,log_path);slash=wcsrchr(path,L'\\');slash[1]=0;wcscat(path,L"enable-equipment-theft.flag");
     equipment_theft_enabled=GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES;
     wcscpy(path,log_path);slash=wcsrchr(path,L'\\');slash[1]=0;wcscat(path,L"steal-config.ini");
+    read_rogue_balance(path);
     steal_mode=(int)GetPrivateProfileIntW(L"Steal",L"EquipmentMode",STEAL_MODE_COMBINED,path);
     if(steal_mode<STEAL_MODE_RANDOM || steal_mode>STEAL_MODE_COMBINED){log_line("Invalid Steal equipment mode; runtime refused");return 0;}
     denam_test_enabled=GetPrivateProfileIntW(L"Testing",L"DenamAllStealSkills",0,path)==1;
@@ -530,7 +531,7 @@ static int rr_start(void *module, const CombatHooks *native) {
              award_enabled?"ENABLED":"diagnostic only",chariot_test_enabled?"ENABLED":"disabled");
     if(!install_hooks(native))return 0;
     trap_ai_ready=traps_enabled;
-    log_line("READY: Rouges Reborn 019; twenty native hooks; equipment enabled=%d mode=%d; Denam test skills=%d; traps=%d capacity=24; marker origin correction; blind tile Disarm; loot entries once; Gold=100 x level once",equipment_theft_enabled,steal_mode,denam_test_enabled,traps_enabled);
+    log_line("READY: Rouges Reborn 019; twenty native hooks; equipment enabled=%d mode=%d; Denam test skills=%d; traps=%d capacity=24; marker origin correction; blind tile Disarm; loot entries once; Gold=%u x level once",equipment_theft_enabled,steal_mode,denam_test_enabled,traps_enabled,rogue_balance.goth_per_level);
     swprintf(event_name,100,L"Local\\TOR-Steal-ready-%lu",GetCurrentProcessId());
     HANDLE ready=OpenEventW(EVENT_MODIFY_STATE,FALSE,event_name);
     if(ready){SetEvent(ready);CloseHandle(ready);}

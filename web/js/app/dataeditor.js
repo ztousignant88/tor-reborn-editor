@@ -27,7 +27,8 @@ import { loadActorFrame } from '../game/unitsprites.js';
 import { rgbaCanvas, textureCanvas } from '../ui/texcanvas.js';
 import { createPicker } from '../ui/picker.js';
 import { itemArt, abilityArt } from '../ui/iconart.js';
-import { customIconBinding, iconName, writeCustomIcon } from '../game/customicons.js';
+import { customIconBinding, iconName, inventoryIcon, isCustomIconId, STOCK_ACTION_ICON_KEYS,
+         writeCustomIcon, writeStockInventoryIcon } from '../game/customicons.js';
 import { ClassMarks, ITEM_BASE, MENU_PATH } from './classmarks.js';
 import { IntegratedMods } from './integratedmods.js';
 import { RaceRules } from './races.js';
@@ -120,6 +121,8 @@ export class DataEditor {
     this.fieldFilter = '';
     this.thumbs = new Map();
     this.visualBanks = new VisualBanks();
+    this.dataUndo = [];
+    this.dataRedo = [];
   }
 
   async open() {
@@ -175,6 +178,7 @@ export class DataEditor {
 
   /** The files as loaded (or last saved): what edits are compared with and reverted to. */
   keepOriginal(battleOriginal = null) {
+    this.clearDataHistory();
     const entries = (pack) => parsePakd(pack).entries.map((e) => isXlce(e.data)
       ? { offset: e.offset, ...parseXlce(e.data), headerSize: view(e.data).getUint32(8, true) }
       : { offset: e.offset, count: 0 });
@@ -272,7 +276,7 @@ export class DataEditor {
       if (r === prefer) continue;
       const row = view(t.row(r));
       used.add(row.getUint16(spec.offset, true));
-      if (kind === 'class') used.add(row.getUint16(spec.desc, true));
+      if (kind === 'class' || kind === 'effect') used.add(row.getUint16(spec.desc, true));
     }
     const key = (id, s) => `${spec.prefix}${pad(id, spec.width)}${s}`;
     const limit = kind === 'class' ? classTextCount(this.classTextIndex()) : 10 ** spec.width;
@@ -284,6 +288,10 @@ export class DataEditor {
     }
     if (kind === 'class') {
       for (let id = 1; id < limit; id++) if (available(id)) return { id, isNew: true };
+      return null;
+    }
+    if (kind === 'effect') {
+      for (let id = 902; id < limit; id++) if (available(id)) return { id, isNew: true };
       return null;
     }
     let max = Math.max(...used);
@@ -449,6 +457,7 @@ export class DataEditor {
   }
 
   rebuildPack(entry, data) {
+    this.clearDataHistory();
     const entries = this.dat.pakd.entries.map((e, i) => (i === entry ? data : e.data));
     this.dat.pack = buildPakd(entries);
     this.dat.pakd = parsePakd(this.dat.pack);
@@ -500,6 +509,10 @@ export class DataEditor {
   newEntry(kind, from, { name = null } = {}) {
     const rule = NEW_ENTRY[kind];
     const t = this.tables[kind];
+    if (kind === 'effect' && !this.freeNameId(kind)) {
+      this.ctx.toast('Every spell and ability text slot is in use.', true);
+      return null;
+    }
     const before = this.textKeys(kind, from);
     const texts = { name: this.editText(before.name) ?? '', help: this.editText(before.help) ?? '' };
     let to;
@@ -575,6 +588,46 @@ export class DataEditor {
     else if (f.size === 2) (f.type === 'int' ? v.setInt16 : v.setUint16).call(v, f.offset, n, true);
     else (f.type === 'int' ? v.setInt32 : v.setUint32).call(v, f.offset, n, true);
     return true;
+  }
+
+  clearDataHistory() {
+    this.dataUndo.length = this.dataRedo.length = 0;
+  }
+
+  rememberDataEdit(apply) {
+    this.dataUndo.push(apply);
+    this.dataRedo.length = 0;
+  }
+
+  rememberDataBytes(slices) {
+    const changes = slices.filter(({before, after}) => before.some((b, i) => b !== after[i]));
+    if (!changes.length) return;
+    this.rememberDataEdit(redo => {
+      const updates = changes.map(({resolve, before, after}) => ({
+        row: resolve(), expected: redo ? before : after, next: redo ? after : before,
+      }));
+      if (updates.some(({row, expected}) => row.length !== expected.length ||
+           expected.some((b, i) => b !== row[i]))) return false;
+      for (const {row, next} of updates) row.set(next);
+      return true;
+    });
+  }
+
+  stepDataHistory(redo = false) {
+    if (this.ctx.readOnly()) return;
+    const from = redo ? this.dataRedo : this.dataUndo;
+    const to = redo ? this.dataUndo : this.dataRedo;
+    const edit = from.at(-1);
+    if (!edit) return;
+    if (edit(redo) === false) {
+      this.clearDataHistory();
+      this.ctx.toast('That entry changed in another editor panel. Its saved history is no longer available.', true);
+    } else {
+      to.push(from.pop());
+      this.renderList();
+      this.renderDetail();
+    }
+    this.ctx.onChange();
   }
 
   openOtherCategory(id) { return this.openPanel('others', id); }
@@ -756,6 +809,7 @@ export class DataEditor {
   }
 
   async refreshLanguage(localize) {
+    if (this.localize?.lang !== localize.lang) this.clearDataHistory();
     this.localize = localize;
     this.refreshInterfaceMarkup();
     this.renderList();
@@ -957,7 +1011,11 @@ export class DataEditor {
         for (const k of ['name', 'female', 'help']) if (keys[k] && !still.has(keys[k])) { this.renames.delete(keys[k]); this.newKeys.delete(keys[k]); }
         this.selected = Math.max(0, i - 1);
       } else {
-        this.fileDat(kind).pack.set(this.fileOriginal(kind).subarray(o, o + this.table().rowSize), this.rowStart(i));
+        const resolve = () => this.tables[kind].row(i);
+        const before = resolve().slice();
+        const after = this.fileOriginal(kind).slice(o, o + before.length);
+        resolve().set(after);
+        this.rememberDataBytes([{resolve,before,after}]);
       }
       this.ctx.onChange();
       if (kind === 'skill') {
@@ -977,7 +1035,9 @@ export class DataEditor {
     });
     this.renderNames(detail.querySelector('.data-names'), kind, i);
     if (kind === 'class' && i > 0) this.renderClassListArt(detail.querySelector('[data-class-list-art]'), i);
-    this.renderCustomIcon(detail.querySelector('[data-custom-icon]'), kind, row);
+    const icons = detail.querySelector('[data-custom-icon]');
+    this.renderCustomIcon(icons, kind, row, i);
+    this.renderStockIcon(icons, kind, row, i);
     const skillBox = detail.querySelector('.data-linked-skills');
     for (const skill of skills) this.renderLinkedSkill(skillBox, skill);
     this.renderMark(detail.querySelector('.data-mark'), i);
@@ -1049,7 +1109,152 @@ export class DataEditor {
     };
   }
 
-  renderCustomIcon(host, kind, row) {
+  setStockActionIcon(key, index, icon) {
+    const mods = this.menuMods;
+    const next = { ...mods.value.stockSkillIcons };
+    for (const kind of key === 'skill' ? ['skill'] : Object.values(STOCK_ACTION_ICON_KEYS)) {
+      const choices = { ...next[kind] };
+      delete choices[index];
+      if (key === kind && icon !== 'default') choices[index] = Number(icon);
+      if (Object.keys(choices).length) next[kind] = choices;
+      else delete next[kind];
+    }
+    if (Object.keys(next).length) mods.value.stockSkillIcons = next;
+    else delete mods.value.stockSkillIcons;
+  }
+
+  stockIconDetails(bank, pickerKind) {
+    const details = new Map();
+    const tables = this.ctx.tables();
+    const types = kind => new Map(this.schemas[kind].groups.flatMap(group => group.fields)
+      .find(field => field.offset === 2 && field.type === 'enum')?.options ?? []);
+    const category = (labels, code, order = code) => {
+      const label = labels.get(code);
+      if (!label || label.startsWith('<') || label.startsWith('?')) return null;
+      return {group: label.replace(/^Finisher \((.+)\)$/, '$1'), order};
+    };
+    if (bank === 'itemicon') {
+      const records = [['armament', tables?.lists.arms, 0], ['commodity', tables?.lists.commodity, ITEM_BASE]];
+      if (pickerKind === 'commodity') records.reverse();
+      for (const [kind, options, base] of records) {
+        const labels = types(kind);
+        const table = this.tables[kind];
+        for (const {id, name} of options ?? []) {
+          const index = id - base;
+          if (index < 0 || index >= table.count) continue;
+          const row = table.row(index);
+          if (!row[2]) continue;
+          const icon = inventoryIcon(kind, row);
+          const preferred = (row[2] >= 32) === (pickerKind === 'commodity');
+          const info = {name, ...category(labels, row[2], row[2] + (preferred ? 0 : 100))};
+          for (const key of [icon.join(':'), icon[0]]) {
+            if (!details.has(key)) details.set(key, info);
+          }
+        }
+      }
+      return details;
+    }
+    if (bank === 'skill_icon') {
+      const labels = types('skill');
+      const table = this.tables.skill;
+      for (let id = 1; id < table.count; id++) {
+        const row = table.row(id);
+        if (!row[2]) continue;
+        details.set(id, {name: tables?.skillName(id), ...category(labels, row[2])});
+      }
+      return details;
+    }
+    const labels = types('effect');
+    const table = this.tables.effect;
+    for (let index = 1; index < table.count; index++) {
+      const row = table.row(index);
+      if (!row[2]) continue;
+      const icon = customIconBinding('effect', row);
+      if (icon?.bank === bank && (index === icon.id || !details.has(icon.id))) {
+        details.set(icon.id, {name: tables?.effectName(index), ...category(labels, row[2])});
+      }
+    }
+    return details;
+  }
+
+  renderStockIcon(host, kind, row, index) {
+    const mods = this.menuMods;
+    const bank = kind === 'skill' ? 'skill_icon' : customIconBinding(kind, row)?.bank;
+    if (!row[2] || !bank || !mods?.info.stockSkillIconVersion || (!index && kind !== 'commodity')) return;
+    const inventory = bank === 'itemicon';
+    const key = kind === 'skill' ? kind : STOCK_ACTION_ICON_KEYS[bank];
+    const label = ({ skill_icon: 'Skill', spell_icon: 'Spell', finishblow_icon: 'Finisher' })[bank] ??
+      (kind === 'armament' ? 'Equipment' : 'Item');
+    const [itemId, palette] = inventory ? inventoryIcon(kind, row) : [null, null];
+    const current = inventory ? `${itemId}:${palette}` :
+      mods.value.stockSkillIcons?.[key]?.[index] ?? 'default';
+    const defaultOption = { id: 'default', name: 'Default icon' };
+    const tables = this.ctx.tables();
+    const option = (id, texture, skin = null, details = null) => {
+      const value = inventory ? `${id}:${skin}` : id;
+      const info = details?.get(value) ?? details?.get(id);
+      const title = info?.name || (inventory ? '' : bank === 'skill_icon' ? tables?.skillName(id) : tables?.effectName(id));
+      const name = title || `${label} icon #${id}`;
+      return {id: value, name: skin ? `${name} (palette ${skin})` : name,
+              group: info?.group ?? 'Other icons', order: info?.order ?? Infinity,
+              help: inventory ? `Icon #${id}, palette ${skin}` : '',
+              art: texture && (() => textureCanvas(texture, 0.5))};
+    };
+    const load = () => loadIconArchive(bank, this.ctx.lang?.());
+    const currentOption = current === 'default' ? defaultOption :
+      inventory ? option(itemId, null, palette) : option(current);
+    const field = document.createElement('div');
+    field.className = 'field';
+    field.innerHTML = `<span class="field-label">${label} icon</span>`;
+    const picker = createPicker({
+      options: [currentOption],
+      value: current,
+      allowRaw: false,
+      beforeOpen: async () => {
+        const options = [];
+        const details = this.stockIconDetails(bank, kind);
+        const pattern = inventory ? /^item_icon_(\d{4})_(\d{2,3})$/ :
+          ({skill_icon: /^icon_skill_(\d{4})$/, spell_icon: /^icon_spell_(\d{4})$/,
+            finishblow_icon: /^icon_finishblow_(\d{4})$/})[bank];
+        for (const [textureName, texture] of await load()) {
+          const match = pattern.exec(textureName);
+          if (match && !isCustomIconId(Number(match[1])))
+            options.push(option(Number(match[1]), texture, inventory ? Number(match[2]) : null, details));
+        }
+        options.sort((a, b) => a.order - b.order || a.group.localeCompare(b.group) ||
+          a.name.localeCompare(b.name, undefined, {numeric: true}));
+        return inventory ? options : [defaultOption, ...options];
+      },
+      onChange: icon => {
+        if (this.ctx.readOnly() || (!inventory && !mods.info.project)) return;
+        if (inventory) {
+          const [id, color] = String(icon).split(':').map(Number);
+          if (!writeStockInventoryIcon(kind, row, id, color)) return;
+        } else {
+          this.setStockActionIcon(key, index, icon);
+        }
+        this.thumbs.clear();
+        this.ctx.onChange();
+        this.renderList();
+        this.renderDetail();
+      },
+    });
+    picker.setAttribute('aria-label', `${label} icon`);
+    picker.disabled = this.ctx.readOnly() || (!inventory && (!mods.info.project || !!mods.saved?.error));
+    field.append(picker);
+    if (current !== 'default') void load().then(textures => {
+      if (!picker.isConnected) return;
+      const image = inventory ? `item_icon_${pad(itemId, 4)}_${pad(palette, 2)}` : iconName(bank, current);
+      const details = this.stockIconDetails(bank, kind);
+      const selected = inventory ? option(itemId, textures.get(image), palette, details) :
+        option(current, textures.get(image), null, details);
+      picker.setOptions(inventory ? [selected] : [defaultOption, selected]);
+    });
+    host.prepend(field);
+    host.hidden = false;
+  }
+
+  renderCustomIcon(host, kind, row, index) {
     if (!row[2]) return;
     const binding = customIconBinding(kind, row);
     if (!binding) return;
@@ -1070,6 +1275,8 @@ export class DataEditor {
       options, value: current, emptyLabel: 'Choose an imported icon', allowRaw: false,
       onChange: value => {
         if (this.ctx.readOnly() || !writeCustomIcon(kind, row, bank, Number(value))) return;
+        if (kind === 'effect') this.setStockActionIcon(STOCK_ACTION_ICON_KEYS[bank], index, 'default');
+        this.thumbs.clear();
         this.ctx.onChange();
         this.renderList();
         this.renderDetail();
@@ -1112,7 +1319,11 @@ export class DataEditor {
     const original = this.originalRowStart('skill', i);
     revert.disabled = this.ctx.readOnly?.() || original === null || !this.rowChanged(i, 'skill');
     revert.onclick = () => {
-      row.set(this.original.subarray(original, original + row.length));
+      const resolve = () => this.tables.skill.row(i);
+      const before = resolve().slice();
+      const after = this.original.slice(original, original + before.length);
+      resolve().set(after);
+      this.rememberDataBytes([{resolve,before,after}]);
       this.ctx.onChange();
       this.openSkill(i);
     };
@@ -1142,8 +1353,27 @@ export class DataEditor {
           el.value = this.editText(el.dataset.key) ?? '';
           return;
         }
-        if (!this.localize.has(el.dataset.key)) this.newKeys.add(el.dataset.key);
-        this.rename(el.dataset.key, el.value);
+        const key = el.dataset.key;
+        const before = {text:this.renames.get(key), added:this.newKeys.has(key), display:this.ctx.tables()?.texts.get(key)};
+        if (!this.localize.has(key)) this.newKeys.add(key);
+        this.rename(key, el.value);
+        const after = {text:this.renames.get(key), added:this.newKeys.has(key), display:el.value};
+        if (before.text !== after.text || before.added !== after.added) {
+          this.rememberDataEdit(redo => {
+            const expected = redo ? before : after;
+            if (this.renames.get(key) !== expected.text || this.newKeys.has(key) !== expected.added) return false;
+            const next = redo ? after : before;
+            if (next.text === undefined) this.renames.delete(key);
+            else this.renames.set(key, next.text);
+            if (next.added) this.newKeys.add(key);
+            else this.newKeys.delete(key);
+            const texts = this.ctx.tables()?.texts;
+            if (next.display === undefined) texts?.delete(key);
+            else texts?.set(key, next.display);
+            return true;
+          });
+          this.ctx.onChange();
+        }
         if (onRename) onRename();
         else {
           this.refreshListItem(i);
@@ -1311,7 +1541,10 @@ export class DataEditor {
     wrap.innerHTML = `<span class="field-label">${esc(uiText(displayLabel(f.label)))}${changed}</span>`;
     let control;
     const commit = (val) => {
+      const resolve = () => this.tables[kind].row(i).subarray(f.offset, f.offset + f.size);
+      const before = set ? null : resolve().slice();
       if (set ? set.assign(i, Number(val)) : this.write(row, f, val)) {
+        if (before) this.rememberDataBytes([{resolve,before,after:resolve().slice()}]);
         if (dropChance) dropChance.textContent = formatDropChance(this.read(row, f));
         this.ctx.onChange();
         if (kind === 'skill' && f.ref === 'effect') {

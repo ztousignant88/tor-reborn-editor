@@ -17,6 +17,8 @@ from . import shop_hiring
 from . import hire_sprites
 from . import versus
 from . import world_map
+from . import psp_action_skills, psp_resource_skills
+from . import icon_import
 from tools.menu_mods.compiler import loadout_controls
 
 BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 'ArmorResistanceFix',
@@ -30,10 +32,10 @@ MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
-FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
-LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY)
+FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY)
+LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -54,6 +56,8 @@ LABELS['genericSpecialRecruitment']='Recruit generic special units'
 LABELS.update(proficiencyII='Proficiency II',throwReborn='Throw Reborn')
 LABELS['rougesReborn']='Rouges Reborn'
 LABELS['pspSpellRuntime']='PSP spell status fixes'
+LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
+LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS.update({'enemyFinishers': 'Automatic enemy finishers', 'enemyProficiency40': 'Enemy weapon proficiency rank 40', 'enemyProficiencyLevel': 'Enemy weapon proficiency follows level', 'enemyRandomSkills': 'Fill empty enemy skill slots', 'enemyRandomSpells': 'Fill empty enemy spell slots'})
 ENEMY_LOADOUT_FIELDS=('enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons','enemyEquipmentOverrides','enemyItemPool')
 ENEMY_ITEM_CATEGORIES=('HP recovery', 'MP recovery', 'Buffs', 'Debuffs', 'Orbs', 'Status removal')
@@ -101,7 +105,7 @@ def settings(value=None):
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
   value.pop('playableGilbald',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','enemyLevelOffset','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','enemyLevelOffset','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -129,6 +133,9 @@ def settings(value=None):
  for fight, option in battle_encounters.ONE_TIME_OPTIONS.items():
   if not value[fight]:value[option]=False
  result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
+ result[psp_action_skills.VALUES]=psp_action_skills.values(value)
+ result[weapon_mods.ROGUE_BALANCE]=weapon_mods.rogue_balance(value.get(weapon_mods.ROGUE_BALANCE))
+ result[weapon_mods.THROW_FINISHER_BALANCE]=weapon_mods.throw_finisher_balance(value.get(weapon_mods.THROW_FINISHER_BALANCE))
  always=custom_classes(value)
  if always:
   result[CUSTOM_CLASSES]=always
@@ -136,6 +143,9 @@ def settings(value=None):
   result['aiPlusProfiles'] = profile_mode
  if replacements:
   result['aiPlusReplacements'] = list(replacements)
+ icons=icon_import.stock_skill_icons(value)
+ if icons:
+  result[icon_import.STOCK_SKILL_ICONS]=icons
  return result
 
 def cards_active(value):
@@ -147,7 +157,8 @@ def enemy_item_pool_label(mask):
 def enabled_labels(value):
  return [f"Enemy levels (highest deployed +{value['enemyLevelOffset']})" if k=='enemyLevelScaling' else LABELS[k] for k in FIELDS if value[k]] + [label for key,(_,label) in statuses.LOADOUTS.items() if value[key]['conditions']] + ([f"Formation limit ({value['formationLimit']})"] if value['formationLimit'] else []) + ([f"Trap AI (profile {value['trapAiProfile']})"] if value['rougesReborn'] and value['trapAiProfile'] else []) + [
   label for key,label in [('enemyEquipmentOverrides',LABELS['enemyEquipmentOverrides']),('enemyStartingCards','Enemy starting cards'),('playerStartingCards','Player starting cards')]
-  if any(value[key])] + ([f"Enemy items ({enemy_item_pool_label(value['enemyItemPool'])})"] if value['enemyItemPool'] else [])
+  if any(value[key])] + ([f"Enemy items ({enemy_item_pool_label(value['enemyItemPool'])})"] if value['enemyItemPool'] else []) + (
+   ['Stock icon choices'] if value.get(icon_import.STOCK_SKILL_ICONS) else [])
 
 def starting_card_ini(value):
  return ''.join('\r\n['+section+']\r\n'+''.join(f'Card{i}={card}\r\n' for i,card in enumerate(value[key],1))
@@ -191,12 +202,17 @@ def ini(value):
   '[ChapterVideos]\r\nDisabled='+str(int(v['skipChapterVideos']))+'\r\n'
   + ('\r\n[Proficiencies]\r\nEnabled=1\r\n' if v['proficiencyII'] else '')
   + ('\r\n[ThrowReborn]\r\nEnabled=1\r\n' if v['throwReborn'] else '')
+  + (weapon_mods.throw_finisher_ini(v[weapon_mods.THROW_FINISHER_BALANCE]) if v['throwReborn'] else '')
   + ('\r\n[RougesReborn]\r\nEnabled=1\r\n' if v['rougesReborn'] else '')
   + (f"\r\n[TrapAI]\r\nProfile={v['trapAiProfile']}\r\n" if v['rougesReborn'] and v['trapAiProfile'] else '')
   + ('\r\n[HardMode]\r\nEnemyArcherRange=1\r\n' if v['enemyArcherRange'] else '')
   + (f"\r\n[EnemyLevels]\r\nEnabled=1\r\nOffset={v['enemyLevelOffset']}\r\n" if v['enemyLevelScaling'] else '')
   + f"\r\n[BuffCardSpawns]\r\nDisabled={int(v['disableBuffCardSpawns'])}\r\n"
   + ('\r\n[PSPSpellRestoration]\r\nEnabled=1\r\n' if v['pspSpellRuntime'] else '')
+  + ('\r\n[PSPActionSkills]\r\nEnabled=1\r\n' if v[psp_action_skills.KEY] else '')
+  + ('\r\n[PSPResourceSkills]\r\nEnabled=1\r\n' if v[psp_resource_skills.KEY] else '')
+  + (psp_action_skills.value_ini(v[psp_action_skills.VALUES]) if v[psp_action_skills.KEY] or v[psp_resource_skills.KEY] else '')
+  + icon_import.stock_skill_icons_ini(v)
   + ('\r\n[EnemyFinishers]\r\nEnabled=1\r\n' if v['enemyFinishers'] else '')
   + ('\r\n[EnemyProficiency]\r\nEnabled=1\r\n' if v['enemyProficiency40'] else '')
   + ('\r\n[EnemyProficiency]\r\nScaleToLevel=1\r\n' if v['enemyProficiencyLevel'] else '')
@@ -221,6 +237,8 @@ def ini(value):
 def select_loader(value,executable_hash,sets=False):
  root=Path(__file__).resolve().parents[1]/'tools/menu_mods'
  manifest=bundle()
+ if (value[psp_action_skills.KEY] or value[psp_resource_skills.KEY]) and executable_hash!=battle_encounters.STEAM_HASH:
+  raise ValueError('Experimental PSP skills require Steam 1.0.8.0')
  if value[battle_encounters.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('The expanded battle limit and its encounters require Steam 1.0.8.0')
  if executable_hash!=manifest['executableSHA256']:
@@ -316,6 +334,9 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v['dorgaluaXLFix'] and not project:raise ValueError('Open a project to use the XL Dorgalua fix')
  if v['genericClassBodies'] and not project:raise ValueError('Open a project to use the generic class fix')
  if v['pspSpellRuntime'] and not project:raise ValueError('Open a project to use the PSP spell status fixes')
+ if v[psp_action_skills.KEY] and not project:raise ValueError('Open a project to use experimental PSP action skills')
+ if v[psp_resource_skills.KEY] and not project:raise ValueError('Open a project to use experimental PSP resource skills')
+ if v.get(icon_import.STOCK_SKILL_ICONS) and not project:raise ValueError('Open a project to change icons')
  if not project and any(v[k] for k in ENEMY_LOADOUT_FIELDS):raise ValueError('Open a project to use the enemy loadout options')
  if v['aiChoices'] and not project:raise ValueError('Open a project to add Buff / Debuff Auto Battle buttons')
  if v['aiChoices'] and not(v['aiStatus']or v['aiStatusAll']):raise ValueError('Enable AI status scoring with the Buff / Debuff buttons')
@@ -348,7 +369,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
  active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
- active=active or bool(item_text_section)
+ active=active or bool(item_text_section or v.get(icon_import.STOCK_SKILL_ICONS))
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
  manifest=bundle();current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one
@@ -388,6 +409,8 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+b'\r\n'+section+sections})
  if sets:desired[modprep_sets.FILE]=sets
  if permissions:desired[modprep_equipperms.FILE]=permissions
+ if v[psp_action_skills.KEY]:
+  desired[psp_action_skills.SIDECAR] = psp_action_skills.atlases(read) if read else current[psp_action_skills.SIDECAR]
  desired.update(weapon_mods.rogue_files(v))
  if v['dorgaluaXLFix']:
   sprite = read(dorgalua_xl.SPRITE) if read else config.resolve(dorgalua_xl.SPRITE).read_bytes()
@@ -454,6 +477,8 @@ def info(config):
  icons=class_change.menu_class_icons(menu)
  class_ids=[int(klass) for klass in icons if int(klass)>=80]
  return {'version':1,'project':name,'settings':value,'installed':bool(owned),'installedSettings':settings(owned.get('settings')),'available':available,'error':error,'plan':public,
+         'rogueBalanceFields':weapon_mods.ROGUE_BALANCE_GROUPS,
+         'throwFinisherFields':weapon_mods.THROW_FINISHER_FIELDS,
          'worldEventExpansionRequired':world_map.requires_expansion(editor),
          'shopHiringRoster':shop_hiring.settings(editor.get(shop_hiring.ROSTER))[:shop_hiring.SLOTS],
          shop_hiring.PLAN:shop_hiring.configuration(editor,value),
@@ -502,6 +527,12 @@ def save(config,body,atomic):
  if value['dorgaluaXLFix'] and not name:raise ValueError('Open a project to use the XL Dorgalua fix')
  if value['genericClassBodies'] and not name:raise ValueError('Open a project to use the generic class fix')
  if value['pspSpellRuntime'] and not name:raise ValueError('Open a project to use the PSP spell status fixes')
+ if value[psp_action_skills.KEY]:
+  if not name:raise ValueError('Open a project to use experimental PSP action skills')
+  if not battle_capacity_supported(config):raise ValueError('Experimental PSP action skills require Steam 1.0.8.0')
+ if value[psp_resource_skills.KEY]:
+  if not name:raise ValueError('Open a project to use experimental PSP resource skills')
+  if not battle_capacity_supported(config):raise ValueError('Experimental PSP resource skills require Steam 1.0.8.0')
  if not name and any(value[k] for k in ENEMY_LOADOUT_FIELDS):raise ValueError('Open a project to use the enemy loadout options')
  if value['aiChoices']and not name:raise ValueError('Open a project to add Buff / Debuff Auto Battle buttons')
  if value.get('aiPlusProfiles') and not name:raise ValueError('Open a project to change the integrated AI Plus profiles')
@@ -536,10 +567,12 @@ def save(config,body,atomic):
   config.save_project(name,meta);return {'saved':True,'project':name,'gameChanged':False,'expandedBattleLimit':value[battle_encounters.KEY]}
  if any(k in body for k in (modprep_groups.OVERRIDES,'communityClassGroups','communityEquipmentSets','communitySpellSets','communitySkillSets','communityEquipmentPermissions')):raise ValueError('Open a project to save class groups and sets')
  installed=settings((config.state().get('menuRuntime')or{}).get('settings'))
+ if value.get(icon_import.STOCK_SKILL_ICONS) or installed.get(icon_import.STOCK_SKILL_ICONS):
+  raise ValueError('Open the applied project to change its icons')
  if (config.state().get('applied') or {}).get('playableGilbaldFiles') or any(installed[key] for key in shop_hiring.OPTIONS):
   raise ValueError('Open a project and use Apply Project to change shop hiring.')
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
- if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed['pspSpellRuntime'] or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
+ if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')
  plan=prepare(config,value);state=config.state();receipt,changed=deploy(config,plan,atomic)
  try:

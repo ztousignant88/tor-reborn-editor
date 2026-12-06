@@ -1035,6 +1035,7 @@ for (const b of modeButtons) {
       } catch (error) { toast(error.message, true); }
     }
     if (mode === 'maps') await openMapEditor();
+    updateToolbar();
   };
 }
 
@@ -1080,7 +1081,7 @@ function openDataEditor() {
         return labels;
       },
       openWorldMap,
-      onOpenData: () => { state.mode = 'data'; highlightMode('data'); } });
+      onOpenData: () => { state.mode = 'data'; highlightMode('data'); updateToolbar(); } });
     await editor.open();
     dataEditor = editor;
     updateToolbar();
@@ -1131,8 +1132,10 @@ function updateToolbar() {
   $('#save').title = state.info?.project
     ? uiText('Save into the project "{name}" (Ctrl+S). The game changes when you apply it (Files menu).', { name: state.info.project })
     : uiText('Save to the game (Ctrl+S)');
-  $('#undo').disabled = !history.done.length;
-  $('#redo').disabled = !history.undone.length;
+  const dataHistory = state.mode === 'data';
+  const battleHistory = state.mode === 'battles';
+  $('#undo').disabled = !(dataHistory ? dataEditor?.dataUndo.length : battleHistory && history.done.length);
+  $('#redo').disabled = !(dataHistory ? dataEditor?.dataRedo.length : battleHistory && history.undone.length);
 }
 
 function battleLimit() {
@@ -1268,8 +1271,15 @@ populateBattleRoles($('#add-side'));
 $('#add-generic').onchange=e=>{const key=e.target.value;e.target.value='';addGeneric(key);};
 $('#remove-unit').onclick = () => removeUnit(state.slot);
 $('#save').onclick = () => save();
-$('#undo').onclick = () => { afterHistory(history.undo()); renderAll(); };
-$('#redo').onclick = () => { afterHistory(history.redo()); renderAll(); };
+function undoOrRedo(redo = false) {
+  if (state.mode === 'data') dataEditor?.stepDataHistory(redo);
+  if (state.mode === 'battles') {
+    afterHistory(redo ? history.redo() : history.undo());
+    renderAll();
+  }
+}
+$('#undo').onclick = () => undoOrRedo();
+$('#redo').onclick = () => undoOrRedo(true);
 
 /** An undone or redone move: a unit kept in step with a cutscene takes the cutscene with it. */
 function afterHistory(op) {
@@ -1353,8 +1363,14 @@ hidePspFields.onchange=e=>{
 };
 
 document.addEventListener('keydown', (e) => {
-  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
+  const typing = !!document.activeElement?.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])');
   const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  if (!typing && mod && (key === 'z' || key === 'y') && (state.mode === 'battles' || state.mode === 'data')) {
+    e.preventDefault();
+    undoOrRedo(key === 'y' || e.shiftKey);
+    return;
+  }
   if (state.mode === 'cutscenes') {
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
     else if (!typing && !mod) cutscenes?.onKey(e);
@@ -1369,9 +1385,7 @@ document.addEventListener('keydown', (e) => {
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
     return;
   }
-  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); afterHistory(history.undo()); renderAll(); }
-  else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); afterHistory(history.redo()); renderAll(); }
-  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  if (mod && key === 's') { e.preventDefault(); save(); }
   else if (!typing && e.key.toLowerCase() === 'q') activeView().rotate(-1);
   else if (!typing && e.key.toLowerCase() === 'e') activeView().rotate(1);
 });

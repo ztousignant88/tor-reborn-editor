@@ -32,7 +32,6 @@ static TrapStepFn original_trap_step;
 static TrapProgressFn original_trap_progress;
 static TrapIdleFn original_trap_idle;
 static TrapHeightLimitsFn original_trap_height_limits;
-#define TRAP_HEIGHT_LIMIT 3
 static int trap_ground_action(const void *command){
     if(!command || *((const byte*)command)!=4)return 0;
     unsigned skill=word(command,2),effect=word(command,6);
@@ -43,12 +42,12 @@ static int trap_ground_action(const void *command){
 static void *hook_trap_height_limits(void *actor,void *out,void *command){
     void *result=original_trap_height_limits(actor,out,command);
     if(traps_enabled && out && trap_ground_action(command)){
-        ((byte*)out)[0]=TRAP_HEIGHT_LIMIT;((byte*)out)[1]=TRAP_HEIGHT_LIMIT;
+        ((byte*)out)[0]=(byte)rogue_balance.trap_height;((byte*)out)[1]=(byte)rogue_balance.trap_height;
     }
     return result;
 }
 static int trap_height_allowed(int from,int to){
-    return from>=0 && from<=255 && to>=0 && to<=255 && to-from<=TRAP_HEIGHT_LIMIT && from-to<=TRAP_HEIGHT_LIMIT;
+    return from>=0 && from<=255 && to>=0 && to<=255 && to-from<=rogue_balance.trap_height && from-to<=rogue_balance.trap_height;
 }
 static TrapEdgesFn original_trap_edges;
 static TrapBattleFn trap_native_battle;
@@ -337,12 +336,12 @@ static void trap_commit_action(void *iterator,void *battle,void *job){
     if(skill==DETECT_SKILL){
         if(!equipment_action_mark(job))return;
         TrapTile center={(int16_t)word(actor,0x14),(int16_t)word(actor,0x16),0,0};
-        unsigned found=traps_detect(&trap_world,side,center,128),revealed=0;
+        unsigned found=traps_detect(&trap_world,side,center,rogue_balance.detect_radius),revealed=0;
         for(unsigned i=0;i<TRAP_CAPACITY;++i)if(trap_world.slots[i].owner_team!=side && trap_known(trap_world.slots+i,side))++revealed;
         char message[80];
         if(found)snprintf(message,sizeof(message),"Detected %u hidden trap%s.",found,found==1?"":"s");
-        else if(revealed)snprintf(message,sizeof(message),"No hidden traps remain. %u revealed trap%s still armed.",revealed,revealed==1?" is":"s are");
-        else snprintf(message,sizeof(message),"No hidden traps detected.");
+        else if(revealed)snprintf(message,sizeof(message),"No hidden traps found in range. %u revealed trap%s still armed.",revealed,revealed==1?" is":"s are");
+        else snprintf(message,sizeof(message),"No hidden traps detected in range.");
         request_trap_notice(message);
         log_line("Rouges Reborn: Detect side=%u newly-revealed=%u armed-revealed=%u",side,found,revealed);trap_refresh_marker();return;
     }
@@ -363,7 +362,9 @@ static void trap_commit_action(void *iterator,void *battle,void *job){
     int distance=(ax>tile.x?ax-tile.x:tile.x-ax)+(ay>tile.y?ay-tile.y:tile.y-ay);
     uint32_t packed=(uint16_t)tile.x|((uint32_t)(uint16_t)tile.y<<16);
     if(distance!=1 || !trap_height_allowed(trap_native_floor(ax,ay),height) || trap_native_object(battle,packed)){
-        request_trap_notice("Choose adjacent empty ground within 3 height levels.");
+        char message[90];
+        snprintf(message,sizeof(message),"Choose adjacent empty ground within %d height levels.",rogue_balance.trap_height);
+        request_trap_notice(message);
         log_line("Rouges Reborn: placement terrain/range rejected at %d,%d",tile.x,tile.y);return;
     }
     uint16_t owner=word(actor,0x12);

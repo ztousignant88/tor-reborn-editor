@@ -1,4 +1,5 @@
 #include "shared_combat.h"
+#include "../../throw_finisher_balance.h"
 static void *volatile rogue_combat;
 static const CombatHooks *throw_rogue_combat(void){
     return InterlockedCompareExchangePointer(&rogue_combat,NULL,NULL);
@@ -67,9 +68,9 @@ static unsigned ammo_committed_cost(const void *cmd){
     unsigned finisher=ammo_finisher(cmd);
     if(finisher==418||finisher==419){
         if(!ammo_readable(cmd,0x5579))return 0;
-        return ((const unsigned char*)cmd)[0x5578];
+        return throw_ammo_cost(finisher, ((const unsigned char*)cmd)[0x5578]);
     }
-    return 1;
+    return throw_ammo_cost(finisher, 1);
 }
 static int ammo_seen(void *job,uint16_t item){for(unsigned i=0;i<64;i++)if(ammo_paid[i].job==job&&ammo_paid[i].item==item)return 1;return 0;}
 static int ammo_charge(void *job,void *inventory,uint16_t item,unsigned amount){
@@ -89,7 +90,7 @@ static int ammo_check_hook(const void *command,void *actor,void *cost,void *batt
     int result=ammo_check_original(command,actor,cost,battle,a,b);if(result)return result;
     uint16_t item=ammo_command_item(command,actor);if(!item)return result;
     void *inventory=ammo_inventory(battle);
-    if(!inventory||!ammo_word(inventory,item*2u)){if(InterlockedIncrement(&ammo_empty_logs)<=24)ammo_log("Thrown ammunition: empty stock; command unavailable (native weapon-menu rejection 13).\r\n");return 13;}
+    if(!inventory||ammo_word(inventory,item*2u)<throw_ammo_unit(ammo_finisher(command))){if(InterlockedIncrement(&ammo_empty_logs)<=24)ammo_log("Thrown ammunition: insufficient stock; command unavailable (native weapon-menu rejection 13).\r\n");return 13;}
     return 0;
 }
 static void ammo_build_hook(void *job){
@@ -176,7 +177,7 @@ static int ammo_selection_denied(void *iterator,void *context,const void *select
     uint16_t item=ammo_command_item(selected,actor);if(!item)return 0;
     if(ammo_readable(actor,0x730)&&ammo_readable(context,8)&&ammo_pointer(actor,0x728)==ammo_pointer(context,0))ammo_selected_actor=actor;
     void *inventory=ammo_readable(context,8)?ammo_inventory(ammo_pointer(context,0)):0;
-    if(inventory&&(ammo_word(inventory,item*2u)||ammo_seen(ammo_job,item)))return 0;
+    if(inventory&&(ammo_word(inventory,item*2u)>=throw_ammo_unit(ammo_finisher(selected))||ammo_seen(ammo_job,item)))return 0;
     ammo_log("Thrown ammunition: empty selection rejected BEFORE result preparation.\r\n");
     return 1;
 }
@@ -231,12 +232,11 @@ static volatile LONG ammo_finisher_result_logs;
 static void ammo_limit_triple(void *result,void *actor,void *context){
     if(ammo_finisher(result)!=418||!ammo_readable(result,0x5579))return;
     unsigned count=((unsigned char*)result)[0x5578];
-    unsigned limit=3;
+    unsigned limit=throw_triple_limit;
     uint16_t item=ammo_command_item(result,actor);
     void *inventory=ammo_readable(context,8)?ammo_inventory(ammo_pointer(context,0)):0;
     if(item&&inventory){
-        unsigned stock=ammo_word(inventory,item*2u);
-        if(stock<limit)limit=stock;
+        limit=throw_finisher_count(418,ammo_word(inventory,item*2u));
     }
     if(count>limit&&count<=30){
         memset((unsigned char*)result+0x28+limit*0x2d8,0,(count-limit)*0x2d8);
@@ -247,7 +247,7 @@ static unsigned ammo_limit_rain(void *result,void *actor,void *context){
     if(ammo_finisher(result)!=419||!ammo_readable(result,0x5579)||!ammo_readable(context,8))return 0;
     uint16_t item=ammo_command_item(result,actor);if(!item)return 0;
     void *inventory=ammo_inventory(ammo_pointer(context,0));if(!inventory)return 0;
-    unsigned available=ammo_word(inventory,item*2u),count=((unsigned char*)result)[0x5578];
+    unsigned available=throw_finisher_count(419,ammo_word(inventory,item*2u)),count=((unsigned char*)result)[0x5578];
     if(count>30)return 0;
     unsigned kept=0;uint32_t seen=0;
     for(unsigned i=0;i<count;i++){

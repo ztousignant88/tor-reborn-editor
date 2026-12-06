@@ -146,7 +146,12 @@ export function mappedDetail(ed,detail,selection) {
       if(ed.ctx.readOnly?.()) return;
       try {
         const values=inputs.map(input=>input.value.trim()===''?NaN:Number(input.value));
+        const changes = [...new Set(fields.map(field => field.row ?? id))].map(index => {
+          const resolve = () => mappedTable(ed,page).row(index);
+          return {resolve,before:resolve().slice()};
+        });
         if(changeMappedRow(ed,page,id,fields,values,initial)) {
+          ed.rememberDataBytes(changes.map(change => ({...change,after:change.resolve().slice()})));
           if (page.file!=='menu') touchBattleData();
           ed.ctx.onChange(); const list=ed.root.querySelector('#data-list'), top=list.scrollTop;
           ed.renderList(); list.scrollTop=top;

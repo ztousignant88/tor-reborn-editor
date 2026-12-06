@@ -26,6 +26,7 @@ from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from backend import class_change
 from backend import item_text
+from backend import psp_action_skills, psp_resource_skills
 from backend import class_list_art
 from backend import dorgalua_xl
 from backend import generic_class_bodies
@@ -320,6 +321,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "classImportVersion": 1,
                     "customCharacters": self.config.custom_characters(),
                     "customIconVersion": 1,
+                    "stockSkillIconVersion": 1,
+                    "stockSkillIcons": menu_options.get(icon_import.STOCK_SKILL_ICONS, {}),
                     "customIcons": self.config.custom_icons(),
                     "menuModsVersion": 1,
                     "dorgaluaXLFixVersion": 1,
@@ -1096,7 +1099,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _integrated_key(self, name):
         config = self.config
         files = (config.project_dir(name)/PROJECT_FILE, config.project_root/STATE_FILE,
-                 Path(map_backdrops.__file__),
+                 Path(map_backdrops.__file__), Path(psp_action_skills.__file__), psp_action_skills.RECIPE,
+                 Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE,
                  *(config.data_root / rel for rel in (TABLE_NAME, class_change.BATTLE, class_change.MENU,
                                                       map_backdrops.ARCHIVE, map_backdrops.SYSTEM)),
                  *sorted(battle_encounters.ROOT.iterdir()))
@@ -1320,6 +1324,7 @@ class Handler(SimpleHTTPRequestHandler):
                   | former_xl | former_loadout | set(applied.get("aiChoiceFiles", [])) | former_encounters
                   | former_addons | former_bodies)
         former.update(applied.get("guestRetreatFiles", []))
+        former.update(applied.get("pspActionSkillFiles", []))
         removed = set(applied.get("files", {})) - set(files) if editor_view or revert_others else set()
         def read(rel):
             game = self.config.resolve(rel)
@@ -1431,6 +1436,15 @@ class Handler(SimpleHTTPRequestHandler):
             generated[class_change.BATTLE] = dorgalua_xl.build(effective(class_change.BATTLE))
         if value[generic_class_bodies.KEY]:
             generated[class_change.BATTLE] = generic_class_bodies.build(effective(class_change.BATTLE))
+        psp_values = value[psp_action_skills.VALUES]
+        if value[psp_action_skills.KEY]:
+            generated.update(psp_action_skills.project(
+                effective, psp_values["gluttonyMp"], psp_values["sneakAttackBonus"],
+            ))
+        if value[psp_resource_skills.KEY]:
+            generated.update(psp_resource_skills.project(
+                effective, psp_values["hpPerMp"], psp_values["mpInfusionHpCost"], psp_values["mpInfusionMpGain"],
+            ))
         editor = meta.get('editor', {})
         custom = world_map.custom(value, editor)
         if any(value[key] for key in battle_encounters.FIGHTS) or world_map.active(meta):
@@ -1503,7 +1517,7 @@ class Handler(SimpleHTTPRequestHandler):
         item_text_section = b""
         if not editor_view:
             battle = effective(item_text.BATTLE)
-            updated_battle, item_text_section = item_text.prepare(battle)
+            updated_battle, item_text_section = item_text.prepare(battle, effective)
             if updated_battle != battle:
                 generated[item_text.BATTLE] = updated_battle
         if value["specialClassChange"] and not editor_view:
@@ -1581,6 +1595,8 @@ class Handler(SimpleHTTPRequestHandler):
                                                                          bool(sets or permissions)))
                 def exported(rel):
                     return files[rel] if rel in files else read(rel)
+                if value[psp_action_skills.KEY]:
+                    package.writestr(psp_action_skills.SIDECAR, psp_action_skills.atlases(exported))
                 hiring = menu_runtime.shop_hiring_config(meta, value, exported)
                 loadout_ini = loadout_controls.ini(exported) if value[loadout_controls.KEY] else b""
                 package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section)
@@ -1650,6 +1666,7 @@ class Handler(SimpleHTTPRequestHandler):
             if before.get("name") == name:
                 guest_restore.update(set(others) & set(before.get("guestRetreatChapters", [])))
             forced_restore.update(guest_restore)
+            forced_restore.update(set(others) & set(before.get("pspActionSkillFiles", [])))
             if before.get("classChangeFiles") and not value["specialClassChange"]:
                 class_change.assert_can_remove()
             weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), value)
@@ -1764,6 +1781,10 @@ class Handler(SimpleHTTPRequestHandler):
                     source_chapters = {rel for rel in guest_files if rel.startswith("event/chapter/")}
                     next_state["applied"]["guestRetreatFiles"] = sorted(guest_files - source_chapters)
                     next_state["applied"]["guestRetreatChapters"] = sorted(source_chapters)
+                if value[psp_action_skills.KEY] or value[psp_resource_skills.KEY]:
+                    next_state["applied"]["pspActionSkillFiles"] = [
+                        class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,
+                    ]
                 if value["levelCap99"]:
                     next_state["applied"]["levelCapFiles"] = [class_change.BATTLE]
                 if value["dorgaluaXLFix"]:

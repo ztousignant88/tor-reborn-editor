@@ -4,6 +4,29 @@ import { uiText } from '../ui/interface-language.js';
 import {renderEnemyLevels} from './enemylevels.js';
 import {cardOptions} from '../game/buffcards.js';
 import {renderStartingStatuses, startingStatusDefaults, startingStatusesEnabled, startingStatusesChanged} from './startingstatus.js';
+import {attachHelp} from './fieldhelp.js';
+const stealRewards = {
+ steal:'a random piece of equipped gear', weapon:'an equipped weapon', armor:'equipped body armor',
+ shield:'an equipped shield', helmet:'an equipped helmet', gauntlet:'equipped gauntlets',
+ boots:'equipped boots', accessory:'an equipped accessory', loot:'an eligible item from the target’s drop list',
+ gold:'Goth from the target',
+};
+const weaponBalanceHelp = {
+ dexPerPoint:'How many points of DEX difference add or subtract one percentage point from the base chance. The thief’s advantage raises the chance and a disadvantage lowers it.',
+ dexLimit:'Caps how many percentage points DEX can add or subtract. Set this to 0 to use the base chance even when DEX differs.',
+ gothPerLevel:'Multiplied by the target’s effective level to get the reward. For example, 100 gives 3,000 Goth from a level 30 enemy. Set to 0 to disable the reward.',
+ trapLevelDamage:'Adds this much damage for each effective level of the unit placing the trap. The game combines it with the DEX contribution when the trap is placed.',
+ trapDexPercent:'Adds this percentage of the caster’s derived DEX to the trap damage, rounded down. For example, 150% of 80 DEX adds 120 damage.',
+ trapDamageCap:'Caps the combined level and DEX damage. The trap stores the resulting damage when it is placed.',
+ trapHeight:'Limits the elevation difference to the adjacent tile when placing or disarming a trap. Set to 0 for targets at the same elevation only.',
+ detectRadius:'Counts horizontal and vertical tiles from the caster to a hidden trap. A value of 128 covers the whole map.',
+ explodingAmmo:'Throwing weapons consumed per Exploding Throw cast, even when the blast hits several enemies.',
+ thunderAmmo:'Throwing weapons consumed each time Thunder Bolt is used.',
+ tripleAmmo:'Throwing weapons consumed for each individual shot. With 5 weapons and a cost of 2, Triple Throw can fire at most twice.',
+ tripleLimit:'Maximum shots against one enemy. Available ammunition can reduce the number of shots.',
+ rainAmmo:'Throwing weapons consumed for each enemy included in the attack. Available ammunition limits how many enemies can be targeted.',
+ rainLimit:'Maximum distinct enemies that can be targeted in the area. Each enemy receives at most one throw, subject to ammunition.',
+};
 const emptyCards=()=>[0,0,0,0];
 const battleLimitOption=['expandedBattleLimit','Expanded Battle Limit (62 units)','Raises the battle limit from 30 to 62 slots, including player deployment, allies and enemies. The Battles editor uses the larger limit. Battle Suspend is disabled in battles using the extra slots. Turning this off also turns off The Final Showdown and The Walking Dead.'];
 const overworldEncounterOptions=[
@@ -88,7 +111,7 @@ const enemyItemCategories = [
 const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -121,7 +144,10 @@ export class MenuMods{
  get dirty(){return JSON.stringify(this.value)!==this.original||this.groupsDirty||this.builtinGroupsDirty||this.setsDirty||this.spellSetsDirty||this.skillSetsDirty||this.equipmentPermissionsDirty||this.shopHiringDirty;}
  get contentChanged(){
   const saved=JSON.parse(this.original);
-  return this.value.aiPlusProfiles!==saved.aiPlusProfiles || ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
+  return this.value.aiPlusProfiles!==saved.aiPlusProfiles ||
+   JSON.stringify(this.value.pspActionValues)!==JSON.stringify(saved.pspActionValues) ||
+   JSON.stringify(this.value.throwFinisherBalance)!==JSON.stringify(saved.throwFinisherBalance) ||
+   ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
    .some(key=>!!this.value[key]!==!!saved[key]);
  }
  get enabled(){return !!this.value.formationLimit||options.some(([k])=>this.value[k]);}
@@ -382,13 +408,49 @@ export class MenuMods{
    ${!supported?'<p class="hint">Open a project in the updated editor to configure this mod.</p>':''}
    <label class="menu-mod-option"><input type="checkbox" data-weapon-mod ${this.value[key]?'checked':''} ${disabled?'disabled':''}><span><b>Enable ${title}</b><small>${about}</small></span></label>
    ${rogue?'':`<p class="hint">${thrownII}</p>`}
-   <p class="hint">Use Save to keep this choice with the project, then Apply Project to build the game files.</p>`;
+   <p class="hint">Use Save to keep this choice with the project, then Apply Project to build the game files.</p>
+   ${!proficiency?'<section data-weapon-balance></section>':''}`;
   detail.querySelector('[data-weapon-mod]').onchange=event=>{
    if(disabled)return;
    this.value[key]=event.target.checked;
    if(event.target.checked)this.recommendPreparation();
    onChange();
   };
+  if (!proficiency) this.renderWeaponBalance(detail.querySelector('[data-weapon-balance]'), rogue, disabled, onChange);
+ }
+ renderWeaponBalance(section, rogue, disabled, onChange) {
+  const setting = rogue ? 'rogueBalance' : 'throwFinisherBalance';
+  const groups = Object.entries(rogue ? this.saved?.rogueBalanceFields ?? {} :
+   this.saved?.throwFinisherFields ? {'Ammunition and shot limits':this.saved.throwFinisherFields} : {});
+  if (!groups.length) return;
+  const values = this.value[setting] ?? {};
+  section.innerHTML = `<h3>${rogue?'Balance settings':'Finisher balance settings'}</h3>
+   ${rogue?`<p class="hint">Steal uses the base chance when both units have the same DEX. Set the maximum DEX adjustment to 0 for fixed chances.</p>
+   <p class="hint">Trap damage uses the caster’s effective level and DEX when placing the trap. Detect uses tile distance. A radius of 128 covers the whole map.</p>`:
+   '<p class="hint">Triple Throw and Raining Throws stop when the next throw is unaffordable. Edit damage and status effects in Stats &amp; Values → Spells &amp; Abilities.</p>'}
+   ${groups.map(([title,fields])=>`<fieldset class="others-settings" ${disabled?'disabled':''}><legend>${esc(title)}</legend>
+    <div class="ai-editor-grid">${Object.entries(fields).map(([key,[label,stock,min,max]])=>`<label class="field">
+     <span class="field-label">${esc(label)}</span><input type="number" data-balance-field="${key}" min="${min}" max="${max}"
+      step="1" required value="${values[key]??stock}"></label>`).join('')}</div></fieldset>`).join('')}`;
+  for (const [, fields] of groups) for (const [key,[,stock]] of Object.entries(fields)) {
+   const input = section.querySelector(`[data-balance-field="${key}"]`);
+   const reward = rogue && stealRewards[key];
+   const explanation = reward ?
+    `Chance to steal ${reward} when the thief and target have equal DEX. The target must have an eligible reward.` :
+    weaponBalanceHelp[key];
+   const help = `${explanation} Default ${stock}${reward?'%':''}.`;
+   attachHelp(input.closest('label'), help);
+   attachHelp(input, help);
+   input.onchange = () => {
+    if (!input.checkValidity()) {
+     input.reportValidity();
+     input.value = this.value[setting]?.[key] ?? stock;
+     return;
+    }
+    this.value[setting] = {...this.value[setting],[key]:input.valueAsNumber};
+    onChange();
+   };
+  }
  }
  renderClassChange(detail,onChange,ed,key,title){
   const prep=key==='modPreparation';

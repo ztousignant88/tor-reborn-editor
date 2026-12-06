@@ -64,6 +64,7 @@ export class CutsceneEditor {
     this.playing = null;
     this.localize = null;
     this.voices = new Map(); // lang -> VoiceIndex
+    this.voiceLoads = new Map(); // lang -> shared attempt for this editor session
     this.filter = '';
     this.edited = new Map(); // file name -> scene with unsaved cast or script changes
     this.chapterFiles = new Set(); // chapter files with new messages or story steps
@@ -101,7 +102,22 @@ export class CutsceneEditor {
       if (this.localize?.dirty && !confirm('Unsaved dialogue edits in the other language will be dropped. Continue?')) return;
       this.localize = await LocalizeFile.load(lang);
     }
-    for (const l of VOICE_LANGS) if (!this.voices.has(l)) this.voices.set(l, await VoiceIndex.load(l));
+    const voiceResults = await Promise.all(VOICE_LANGS.map(voiceLang => {
+      if (!this.voiceLoads.has(voiceLang)) {
+        this.voiceLoads.set(voiceLang, VoiceIndex.load(voiceLang).then(index => {
+          this.voices.set(voiceLang, index);
+          return true;
+        }).catch(error => {
+          console.warn(`Voice index ${voiceLang}:`, error);
+          return false;
+        }));
+      }
+      return this.voiceLoads.get(voiceLang);
+    }));
+    if (!this.voiceWarningShown && voiceResults.includes(false)) {
+      this.voiceWarningShown = true;
+      this.ctx.toast('Some voice data could not be loaded. Cutscenes can still be opened and edited.', true);
+    }
     if (!this.storyRetreatLookup) {
       try { this.storyRetreatLookup = storyRetreats(await loadDat('event/event_data.dat')); }
       catch (error) { this.storyRetreatError = error.message; }

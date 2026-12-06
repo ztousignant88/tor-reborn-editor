@@ -151,6 +151,9 @@ static int mfx_spellbook_capacity_active;
 #include "modules/effect_runtime.c"
 #include "modules/custom_icon_lookup.c"
 #include "modules/item_text_runtime.c"
+#define MOD_EFFECT_TEXT_SITES 0x2d1b7f,0x2d1bd2,0x2d1cc1,0x2d1d44
+#include "../battle_effect_text.h"
+#undef MOD_EFFECT_TEXT_SITES
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -221,6 +224,7 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_effect_slots(config);
     mm_install_custom_icons(config);
     mm_install_item_text(config);
+    mm_install_effect_text(config);
     if(GetPrivateProfileIntW(L"ModPreparationEquipment",L"Enabled",0,config)){
         unsigned char *equipment_relay = NULL;
         int equipment_ready = equipment_read_save_namespace(config);

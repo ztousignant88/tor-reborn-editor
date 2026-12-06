@@ -30,7 +30,8 @@ GROUPS = {
 }
 LINKED_SETTINGS = {'aiChoices', 'trapAiProfile', 'specialClassChange', 'advancedBeastFamilies',
                    'genericSpecialRecruitment', 'equipmentSetBonuses', 'equipmentSetFreeSkills',
-                   'modPreparation', 'rougesReborn', 'throwReborn', 'proficiencyII', 'pspSpellRuntime'}
+                   'modPreparation', 'rougesReborn', 'throwReborn', 'proficiencyII', 'pspSpellRuntime',
+                   'pspActionSkills', 'pspResourceSkills', 'pspActionValues', 'rogueBalance', 'throwFinisherBalance'}
 ENGLISH = 'localize/LocalizeText_en-us.dat'
 HASH = re.compile(r'[0-9a-f]{40}')
 ABSENT = object()
@@ -391,6 +392,23 @@ def merge_editor(choose, runtime, left_meta, right_meta, left, right, linked):
     always=sorted(set(a.get(runtime.CUSTOM_CLASSES,[]))|set(b.get(runtime.CUSTOM_CLASSES,[])))
     if always:
         settings[runtime.CUSTOM_CLASSES]=always
+    skill_icons = {}
+    first, second = (icon_import.stock_skill_icons(value) for value in (a, b))
+    effect_choices = [{ident: {"bank": kind, "icon": icon} for kind, choices in value.items()
+                       if kind != "skill" for ident, icon in choices.items()} for value in (first, second)]
+    for ident in sorted(effect_choices[0].keys() | effect_choices[1].keys(), key=int):
+        selection = choose(("Stock icons", f"Effect #{ident}"), ABSENT,
+                           *(choices.get(ident, ABSENT) for choices in effect_choices))
+        if selection is not ABSENT:
+            skill_icons.setdefault(selection["bank"], {})[ident] = selection["icon"]
+    left_skills, right_skills = first.get("skill", {}), second.get("skill", {})
+    for ident in sorted(left_skills.keys() | right_skills.keys(), key=int):
+        icon = choose(("Stock icons", f"Skill #{ident}"), ABSENT,
+                      left_skills.get(ident, ABSENT), right_skills.get(ident, ABSENT))
+        if icon is not ABSENT:
+            skill_icons.setdefault("skill", {})[ident] = icon
+    if skill_icons:
+        settings[icon_import.STOCK_SKILL_ICONS] = skill_icons
     merged['menuMods']=runtime.settings(settings)
     return merged
 

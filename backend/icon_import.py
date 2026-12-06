@@ -13,6 +13,40 @@ BANKS = {
 }
 FIRST_FREE = 2000
 LANGUAGES = ('de-de', 'en-us', 'es-es', 'fr-fr', 'ja-jp', 'ko-kr', 'zh-cn', 'zh-tw')
+STOCK_SKILL_ICONS = "stockSkillIcons"
+
+
+def stock_skill_icons(value):
+    raw = value.get(STOCK_SKILL_ICONS, {})
+    if not isinstance(raw, dict) or raw.keys() - {"skill", "effect", "spell", "finisher"}:
+        raise ValueError("Invalid stock icon selections")
+    result = {}
+    effects = set()
+    for kind, choices in raw.items():
+        if not isinstance(choices, dict) or len(choices) > 2048:
+            raise ValueError("Invalid stock icon list")
+        for ident, icon in choices.items():
+            if (not isinstance(ident, str) or not ident.isascii() or not ident.isdecimal()
+                    or len(ident) > 5 or ident != str(int(ident)) or not 1 <= int(ident) <= 65535
+                    or type(icon) is not int or not 0 <= icon < FIRST_FREE):
+                raise ValueError("Invalid action or stock icon ID")
+        if choices:
+            if kind != "skill":
+                if effects.intersection(choices):
+                    raise ValueError("An effect can only use one stock icon")
+                effects.update(choices)
+            result[kind] = dict(sorted(choices.items(), key=lambda pair: int(pair[0])))
+    return result
+
+
+def stock_skill_icons_ini(value):
+    sections = []
+    icons = stock_skill_icons(value)
+    for kind in sorted(icons):
+        choices = icons[kind]
+        sections.append(f"\r\n[StockSkillIcon{kind.title()}]\r\n")
+        sections.extend(f"{ident}={icon}\r\n" for ident, icon in choices.items())
+    return "".join(sections)
 
 
 def archive_path(bank):

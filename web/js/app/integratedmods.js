@@ -46,7 +46,7 @@ export class IntegratedMods {
       applied:()=>ed.menuMods?.cheatsEnabled,
       changed:()=>ed.menuMods?.cheatsChanged,
       render:(detail,onChange)=>ed.menuMods.renderCheats(detail,onChange,ed)});
-    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP spell restoration',applied:()=>ed.pspSpells.enabled,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
+    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP spell restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
   }
 
   /** The AI table (battle data entry 27) as it is now. */
@@ -169,7 +169,13 @@ export class IntegratedMods {
   weaponMod(key,title) {
     const options=this.ed.menuMods;
     return {key,title,applied:()=>!!options?.value[key],
-      changed:()=>!!options&&!!options.value[key]!==!!JSON.parse(options.original)[key],
+      changed:()=>{
+        if (!options) return false;
+        const saved = JSON.parse(options.original);
+        const balance = key === 'rougesReborn' ? 'rogueBalance' : key === 'throwReborn' ? 'throwFinisherBalance' : null;
+        return !!options.value[key] !== !!saved[key] ||
+          balance !== null && JSON.stringify(options.value[balance]) !== JSON.stringify(saved[balance]);
+      },
       render:(detail,onChange)=>options.renderWeaponMod(detail,onChange,this.ed,key,title)};
   }
 

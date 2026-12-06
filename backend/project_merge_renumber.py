@@ -411,6 +411,16 @@ def renumber(config, current, incoming, left, right, named_classes, find_base, e
         editor['customCharacters'] = [
             {**c, 'template': moves[23].get(c.get('template'), c.get('template'))} if isinstance(c, dict) else c
             for c in editor['customCharacters']]
+    menu = editor.get('menuMods')
+    if 16 in moves and isinstance(menu, dict) and 'stockSkillIcons' in menu:
+        from .icon_import import STOCK_SKILL_ICONS, stock_skill_icons
+
+        icons = stock_skill_icons(menu)
+        for kind, choices in icons.items():
+            if kind != 'skill':
+                icons[kind] = {str(moves[16].get(int(ident), int(ident))): icon
+                               for ident, icon in choices.items()}
+        editor['menuMods'] = {**menu, STOCK_SKILL_ICONS: icons}
     for kind, mapping in moves.items():
         for o, n in mapping.items():
             label = KINDS[kind]['title']

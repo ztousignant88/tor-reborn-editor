@@ -74,6 +74,7 @@ export class GameTables {
     ]);
     const result = new GameTables(dat, texts, info.customCharacters ?? [], schema.labels ?? {}, info.trapAiProfile);
     result.classRules = rules;
+    result.stockSkillIcons = info.stockSkillIcons;
     result.levelLimit = info.levelCap99Enabled ? 99 : 50;
     return result;
   }
@@ -120,6 +121,7 @@ export class GameTables {
                         builtinClassGroupOverrides: mods.builtinClassGroupOverrides };
     this.levelLimit = mods.value.levelCap99 ? 99 : 50;
     this.trapAiProfile = mods.value.trapAiProfile;
+    this.stockSkillIcons = mods.value.stockSkillIcons;
     this.invalidateLists();
   }
 

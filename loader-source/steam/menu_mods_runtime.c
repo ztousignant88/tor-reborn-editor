@@ -197,6 +197,9 @@ static int mfx_spellbook_capacity_active;
 #include "modules/effect_runtime.c"
 #include "modules/custom_icon_lookup.c"
 #include "modules/item_text_runtime.c"
+#define MOD_EFFECT_TEXT_SITES 0x2d3bdf,0x2d3c32,0x2d3d21,0x2d3da4
+#include "../battle_effect_text.h"
+#undef MOD_EFFECT_TEXT_SITES
 #include "modules/expanded_loadout_runtime.c"
 
 #include "shared_combat.h"
@@ -209,6 +212,9 @@ int equipment_install_all_routes(unsigned char *image,unsigned char *relay,
 int equipment_read_save_namespace(const wchar_t *config);
 
 int psp_install_status(unsigned char *base, void (*logger)(const char *));
+int psp_install_envenomed(unsigned char *base);
+
+#include "modules/psp_action_skills.c"
 
 static DWORD WINAPI mm_initialize(void *module){
     wchar_t exe[32768],config[32768];GetModuleFileNameW((HMODULE)module,mm_log_path,32768);
@@ -217,6 +223,17 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_base=(unsigned char*)GetModuleHandleW(0);IMAGE_NT_HEADERS64 *nt=(void*)(mm_base+((IMAGE_DOS_HEADER*)mm_base)->e_lfanew);
     if(nt->FileHeader.TimeDateStamp!=MM_TIMESTAMP||nt->OptionalHeader.SizeOfImage!=MM_IMAGE_SIZE){mm_log("Disabled: unsupported game version.\r\n");return 0;}
     wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"menu-mods.ini");
+    int psp_actions = GetPrivateProfileIntW(L"PSPActionSkills", L"Enabled", 0, config) != 0;
+    const int psp_resources = GetPrivateProfileIntW(L"PSPResourceSkills", L"Enabled", 0, config) != 0;
+    if (psp_actions && !pas_read_atlases(config)) {
+        psp_actions = 0;
+        mm_log("Experimental PSP action skills disabled: obstacle textures were not loaded.\r\n");
+    }
+    if (psp_actions || psp_resources) {
+        psp_read_action_values(config);
+        mm_log(pas_install(psp_actions, psp_resources) ? "Experimental PSP skill hooks installed.\r\n" :
+                                                        "Experimental PSP skill hooks could not be installed.\r\n");
+    }
     mm_install_world_map_battles(config);
     mm_install_guest_control(config);
     mm_install_shop_hiring(config);
@@ -264,6 +281,9 @@ static DWORD WINAPI mm_initialize(void *module){
         mm_log(psp_install_status(mm_base,mm_log) ?
             "PSP spell status hooks installed.\r\n" :
             "PSP spell status hooks could not be installed.\r\n");
+    else if (psp_resources)
+        mm_log(psp_install_envenomed(mm_base) ? "Envenomed periodic damage enabled.\r\n" :
+                                               "Envenomed periodic damage could not be enabled.\r\n");
     if (!eq_initialize(module,config) &&
         GetPrivateProfileIntW(L"ExpandedLoadout",L"Enabled",0,config) &&
         GetPrivateProfileIntW(L"Proficiencies",L"Enabled",0,config)) {
@@ -293,6 +313,7 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_effect_slots(config);
     mm_install_custom_icons(config);
     mm_install_item_text(config);
+    mm_install_effect_text(config);
     if(equipment_expanded){
         unsigned char *equipment_relay = NULL;
         int equipment_ready = equipment_read_save_namespace(config);

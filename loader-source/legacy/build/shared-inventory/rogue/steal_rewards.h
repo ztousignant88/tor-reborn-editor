@@ -43,7 +43,7 @@ static unsigned gold_amount(void *target,void *manager,unsigned actor) {
     unsigned level=effective_level((byte*)target+0x138);
     uint32_t current=money_at(manager,0x14),earned=money_at(manager,0x1c);
     if(!level || level>255 || current>=STEAL_GOTH_CAP)return 0;
-    unsigned amount=level*100u;
+    unsigned amount=level*rogue_balance.goth_per_level;
     if(amount>STEAL_GOTH_CAP-current)amount=STEAL_GOTH_CAP-current;
     return amount<=UINT32_MAX-earned?amount:0;
 }
