@@ -7,12 +7,75 @@ import {rebuildPakd}from '../lib/artrebuild.js';
 export const PSP_ICON_PATH='menu/texture_x4/spell_icon.dat';
 export const sameBytes=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const hex=s=>Uint8Array.from(s.match(/../g)??[],n=>parseInt(n,16)),base64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-export function restoredSpellCount(recipe,dat){const table=parseXlce(parsePakd(dat.pack).entries[16].data);return recipe.spells.filter(s=>{const row=table.row(s.id);return (view(row).getUint16(0xaa,true)===s.id||isCustomIconId(view(row).getUint16(0xaa,true)))&&row[0xac]===1&&row[2]!==0;}).length;}
+export function restoredSpellCount(recipe,dat){const table=parseXlce(parsePakd(dat.pack).entries[16].data);return recipe.spells.filter(s=>{const row=table.row(s.id);return (view(row).getUint16(0xaa,true)===s.id||isCustomIconId(view(row).getUint16(0xaa,true)))&&row[0xac]===1&&row[2]!==0&&(!s.requiresManualCast||row[0x8e]===0);}).length;}
 const BATTLE = 'battle/battle_data_release.dat';
 const EFFECTS = 16;
 const REAGENT = 0x0a;
 const REAGENT_END = 0x0d;
 const NO_REAGENT = new Uint8Array(REAGENT_END - REAGENT);
+
+const EQUIPMENT = 11;
+const ITEM_NAME = 0x86;
+const ON_USE_EFFECT = 0x44;
+const ON_USE_CHARGES = 0x46;
+
+function equipmentUseFields(equipment, items) {
+  return items.map(entry => {
+    const row = view(equipment.row(entry.itemId));
+    const sameItem = row.getUint16(ITEM_NAME,true) === entry.itemId;
+    const effect = row.getUint16(ON_USE_EFFECT,true);
+    const charges = row.getUint8(ON_USE_CHARGES);
+    return {
+      ...entry, row,
+      restored: sameItem && effect === entry.effectId && charges === entry.charges,
+      empty: sameItem && effect === 0 && charges === 0,
+    };
+  });
+}
+
+export function pspEquipmentEffectState(pack, recipe) {
+  const equipment = parseXlce(parsePakd(pack).entries[EQUIPMENT].data);
+  let count = 0, occupied = 0;
+  for (const field of equipmentUseFields(equipment, recipe.items)) {
+    if (field.restored) count++;
+    else if (!field.empty) occupied++;
+  }
+  return {count, occupied};
+}
+
+export function planPspEquipmentEffects(pack, recipe, enable) {
+  const staged = pack.slice();
+  const tables = parsePakd(staged).entries;
+  const equipment = parseXlce(tables[EQUIPMENT].data);
+  const effects = parseXlce(tables[EFFECTS].data);
+  const restored = new Set();
+  for (const field of equipmentUseFields(equipment, recipe.items)) {
+    if (enable && (field.empty || field.restored)) restored.add(field.effectId);
+    if (!(enable ? field.empty : field.restored)) continue;
+    field.row.setUint16(ON_USE_EFFECT,enable ? field.effectId : 0,true);
+    field.row.setUint8(ON_USE_CHARGES,enable ? field.charges : 0);
+  }
+  const stillUsed = new Set();
+  if (!enable) {
+    for (const [entry,offset] of [[EQUIPMENT,ON_USE_EFFECT],[13,4],[25,4]]) {
+      const table = parseXlce(tables[entry].data);
+      for(let i=0;i<table.count;i++)stillUsed.add(view(table.row(i)).getUint16(offset,true));
+    }
+  }
+  // PSP Instill item casts use their own rows. The Reborn auto skills use different rows.
+  for (const variant of recipe.variants) {
+    const row = effects.row(variant.effectId), data = hex(variant.data);
+    if (enable && restored.has(variant.effectId)) {
+      if (row.length !== data.length || row.some(Boolean) && !sameBytes(row,data)) {
+        throw new Error(`${variant.spell} conflicts with an existing ability in this project.`);
+      }
+      row.set(data);
+    } else if (!enable && !stillUsed.has(variant.effectId) && sameBytes(row,data)) {
+      row.fill(0);
+    }
+  }
+  return staged;
+}
 
 function reagentSpells(recipe) {
   const spells = new Set(recipe.spells.map(spell => spell.id));
@@ -27,7 +90,7 @@ function effectRows(pack) {
 
 export function pspReagentMode(recipe, dat) {
   const effects = effectRows(dat.pack);
-  const spells = reagentSpells(recipe);
+  const spells = reagentSpells(recipe).filter(patch => effects.row(patch.row)[2] !== 0);
   const waived = spells.filter(patch =>
     sameBytes(effects.row(patch.row).subarray(REAGENT, REAGENT_END), NO_REAGENT)).length;
   if (waived === 0) return 'original';
@@ -51,8 +114,8 @@ export function planPspReagents(recipe, dat, waive) {
   return staged;
 }
 
-export function planPspSpells(recipe,dats,enable,waiveReagents=false){
- if(recipe.version!==1||recipe.spells.length!==58)throw new Error('Unsupported PSP restoration recipe');const staged=new Map(),effects=parseXlce(parsePakd(dats.get('battle/battle_data_release.dat').pack).entries[16].data),legacyTest=recipe.legacySignature?.every(s=>s.rows.some(row=>sameBytes(effects.row(s.id),hex(row))));
+export function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment){
+ if(recipe.version!==1||!recipe.spells?.length)throw new Error('Unsupported PSP restoration recipe');const staged=new Map(),effects=parseXlce(parsePakd(dats.get('battle/battle_data_release.dat').pack).entries[16].data),legacyTest=recipe.legacySignature?.every(s=>s.rows.some(row=>sameBytes(effects.row(s.id),hex(row))));
  const reagentIds = new Set(reagentSpells(recipe).map(patch => patch.row));
  for(const p of recipe.patches){
   const dat=dats.get(p.path);if(!dat)throw new Error('Missing restoration source: '+p.path);let state=staged.get(p.path);if(!state){state={path:p.path,dat,before:dat.pack.slice(),after:dat.pack.slice()};staged.set(p.path,state);}
@@ -103,5 +166,9 @@ export function planPspSpells(recipe,dats,enable,waiveReagents=false){
      })]
   : arc.records.filter(record => !owned.has(record.name));
  if (records.length !== arc.records.length || (enable && updated.size)) {const after=rebuildPakd(dat.pack,new Map([[0,buildArc({...arc,records})]])),check=parseArc(parsePakd(after).entries[0].data);for(const r of arc.records)if(!owned.has(r.name)&&!sameBytes(check.records.find(c=>c.name===r.name)?.payload??[],r.payload))throw new Error('An unrelated spell icon changed');staged.set(PSP_ICON_PATH,{path:PSP_ICON_PATH,dat,before:dat.pack.slice(),after});}
+ if(!enable && equipment?.items.length){
+  const battle = staged.get(BATTLE);
+  battle.after = planPspEquipmentEffects(battle.after,equipment,false);
+ }
  return [...staged.values()].filter(s=>!sameBytes(s.before,s.after));
 }

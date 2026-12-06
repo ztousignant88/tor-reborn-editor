@@ -10,7 +10,7 @@ from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
 
 
 SETTINGS = ('rougesReborn', 'throwReborn', 'proficiencyII', 'specialClassChange',
-            'aiChoices', 'aiPlusProfiles', 'dorgaluaXLFix', psp_action_skills.KEY, psp_resource_skills.KEY,
+            'aiChoices', 'aiPlusProfiles', 'dorgaluaXLFix', 'pspSpellRuntime', psp_action_skills.KEY, psp_resource_skills.KEY,
             *battle_encounters.FIGHTS)
 KEY = 'integratedContentEdits'
 

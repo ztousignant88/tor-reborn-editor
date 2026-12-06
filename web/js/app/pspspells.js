@@ -1,20 +1,43 @@
 import {loadDat,encodeDat}from '../game/datfile.js';
 import {parsePakd,parseXlce,view}from '../lib/pakd.js';
-import {planPspSpells,planPspReagents,pspReagentMode,restoredSpellCount,PSP_ICON_PATH,sameBytes}from '../game/pspspells.js';
+import {planPspSpells,planPspReagents,pspReagentMode,restoredSpellCount,PSP_ICON_PATH,sameBytes,planPspEquipmentEffects,pspEquipmentEffectState}from '../game/pspspells.js';
 import {pspSpellArtwork} from '../game/pspspellart.js';
 import {attachHelp} from './fieldhelp.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BATTLE='battle/battle_data_release.dat',MENU='menu/menu_data.dat';
 const actionValues = [
- ['hpPerMp', 'HP Infusion · HP restored per MP spent', 3, 1, 100, 'Uses all current MP and restores this much HP per MP spent, up to the caster’s maximum HP.'],
- ['mpInfusionHpCost', 'MP Infusion · Max HP spent (%)', 25, 0, 99, 'Spends this percentage of maximum HP, rounded down. The caster must survive the cost. Set to 0 to remove the HP cost.'],
- ['mpInfusionMpGain', 'MP Infusion · Max MP restored (%)', 25, 1, 100, 'Restores this percentage of maximum MP, rounded down and capped by missing MP. The caster needs room to recover MP.'],
- ['gluttonyMp', 'Gluttony · MP restored per Jack-o’-Lantern', 30, 1, 9999, 'Restores up to this much MP after Gluttony consumes a Jack-o’-Lantern. Recovery is capped by missing MP.'],
- ['sneakAttackBonus', 'Sneak Attack · Rear melee damage bonus (%)', 50, 0, 500, 'Adds this percentage to qualifying melee damage from behind while Sneak Attack is active. A bonus of 50% turns 20 damage into 30.'],
+ ['hpPerMp', 'HP Infusion Â· HP restored per MP spent', 3, 1, 100, 'Uses all current MP and restores this much HP per MP spent, up to the casterâ€™s maximum HP.'],
+ ['mpInfusionHpCost', 'MP Infusion Â· Max HP spent (%)', 25, 0, 99, 'Spends this percentage of maximum HP, rounded down. The caster must survive the cost. Set to 0 to remove the HP cost.'],
+ ['mpInfusionMpGain', 'MP Infusion Â· Max MP restored (%)', 25, 1, 100, 'Restores this percentage of maximum MP, rounded down and capped by missing MP. The caster needs room to recover MP.'],
+ ['gluttonyMp', 'Gluttony Â· MP restored per Jack-oâ€™-Lantern', 30, 1, 9999, 'Restores up to this much MP after Gluttony consumes a Jack-oâ€™-Lantern. Recovery is capped by missing MP.'],
+ ['sneakAttackBonus', 'Sneak Attack Â· Rear melee damage bonus (%)', 50, 0, 500, 'Adds this percentage to qualifying melee damage from behind while Sneak Attack is active. A bonus of 50% turns 20 damage into 30.'],
 ];
 export class PspSpells{
- constructor(ed,recipe){this.ed=ed;this.recipe=recipe;this.pendingIcon=null;this.iconDat=null;this.busy=false;}
- static async load(ed){const r=await fetch('data/mods/psp-spells.json');if(!r.ok)throw new Error('PSP spell restoration data could not be loaded');return new PspSpells(ed,await r.json());}
+ constructor(ed,recipe,equipment={items:[],variants:[]}){this.ed=ed;this.recipe=recipe;this.equipment=equipment;this.pendingIcon=null;this.iconDat=null;this.busy=false;}
+ static async load(ed){
+  const load = async name => {
+   const response = await fetch(`data/mods/${name}.json`);
+   if(!response.ok)throw new Error('PSP spell restoration data could not be loaded');
+   return response.json();
+  };
+  const [recipe,equipment] = await Promise.all([load('psp-spells'),load('psp-equipment-effects')]);
+  if(ed.menuMods?.info.expandedBattlesSupported){
+   const addition = await load('psp-tp-spells');
+   const key = patch => `${patch.path}:${patch.entry}:${patch.row}:${patch.offset}`;
+   const replaced = new Map(addition.patches.map(patch => [key(patch), patch]));
+   recipe.patches = recipe.patches.filter(patch => {
+    const replacement = replaced.get(key(patch));
+    if (!replacement) return true;
+    if (patch.legacy) replacement.legacy = patch.legacy;
+    return false;
+   }).concat(addition.patches);
+   recipe.spells = recipe.spells.concat(addition.spells).sort((a,b)=>a.id-b.id);
+   recipe.icons = recipe.icons.concat(addition.icons);
+  }
+  const spells = new Set([...recipe.spells.map(spell => spell.id),...equipment.variants.map(variant => variant.effectId)]);
+  equipment.items = equipment.items.filter(entry => spells.has(entry.effectId));
+  return new PspSpells(ed,recipe,equipment);
+ }
  get count(){return restoredSpellCount(this.recipe,this.ed.dat);}
  get enabled(){const t=parseXlce(parsePakd(this.ed.dat.pack).entries[16].data);return this.count===this.recipe.spells.length&&this.recipe.spells.every(s=>view(t.row(s.id)).getUint16(8,true)>0)&&view(t.row(169)).getUint16(8,true)===this.recipe.petriburst.mp&&this.aiReady&&!!this.ed.menuMods?.value.pspSpellRuntime;}
  get aiReady(){const t=parseXlce(parsePakd(this.ed.dat.pack).entries[16].data);return (this.recipe.aiEligibility?.spellIds??[]).every(id=>t.row(id)[0x24]===0);}
@@ -31,13 +54,13 @@ export class PspSpells{
   if(!ed.menuMods?.info.project||ed.menuMods.saved?.error)throw new Error('Open a writable project to configure PSP spell restoration.');
   const paths=[...new Set(this.recipe.patches.map(p=>p.path))],dats=new Map(await Promise.all(paths.map(async path=>[path,path===BATTLE?ed.dat:path===MENU?ed.menu:ed.entryEdits.get(path)?.dat??await loadDat(path)])));
   this.iconDat??=await loadDat(PSP_ICON_PATH);this.iconBaseline??=this.iconDat.pack.slice();dats.set(PSP_ICON_PATH,this.iconDat);
-  const waive = this.count === this.recipe.spells.length && pspReagentMode(this.recipe, ed.dat) === 'waived';
+  const waive = pspReagentMode(this.recipe, ed.dat) === 'waived';
   const recipe = await pspSpellArtwork(this.recipe,this.iconDat.pack,async path=>{
     const response=await fetch(path);
     if(!response.ok)throw new Error('Missing spell illustration: '+path);
     return new Uint8Array(await response.arrayBuffer());
   });
-  const states=planPspSpells(recipe,dats,enable,waive),icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
+  const states=planPspSpells(recipe,dats,enable,waive,this.equipment),icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
   if(icon)pending=sameBytes(icon.after,this.iconBaseline)?null:{path:PSP_ICON_PATH,bytes:await encodeDat(icon.after,this.iconDat.entryName),originalSize:this.iconDat.originalSize,dat:this.iconDat};
   for(const s of states)if(!sameBytes(s.dat.pack,s.before))throw new Error('Game data changed while preparing the restoration. Try again.');
   for(const s of states){
@@ -49,24 +72,66 @@ export class PspSpells{
   ed.menuMods.value.pspSpellRuntime=enable;
   this.pendingIcon=pending;return states.length;
  }
+ spellDescription(spell){
+  const ed = this.ed;
+  const key = ed.textKeys('effect',spell.id)?.help;
+  const stockKey = `EFFECTTEXT_LC_EFFECT_${String(spell.id).padStart(3,'0')}_HELP`;
+  const resolvedKey = key && key !== 'EFFECTTEXT_LC_EFFECT_000_HELP' ? key : stockKey;
+  return (spell.description && resolvedKey === stockKey
+   ? ed.renames.get(resolvedKey) || spell.description
+   : ed.editText(resolvedKey))?.trim();
+ }
  render(detail,onChange){
   const ed=this.ed,count=this.count,early=this.recipe.spells.filter(s=>s.firstShop),disabled=this.busy||ed.ctx.readOnly?.()||!ed.menuMods?.info.project||!!ed.menuMods.saved?.error;
   const ready = count === this.recipe.spells.length;
   const reagentMode = ready ? pspReagentMode(this.recipe, ed.dat) : 'original';
-  detail.innerHTML=`<div class="data-head"><div><h1>PSP spell restoration</h1><div class="meta">Integrated mod · ${count} / 58 restored spells present</div><p>Reintroduces the supported cut PSP spells into normal progression with their original caster classes, learning levels, MP and reagent costs, spellbook prices and town-specific shop tiers. Warriors keep their normal class permissions. No inventory, character stats or save files are changed.</p><p class="hint">Enable, then use the main Save button. Changes are saved with the open project; Apply project installs them for the next launch. The spell lists and artwork refresh on save. Recognised old zero-MP / Warrior spell-test data is migrated back to normal costs and caster permissions when enabled. Disable restores only the entries owned by this mod and refuses to discard conflicting custom edits.</p><div class="data-actions"><button data-enable ${disabled?'disabled':''}>${count===this.recipe.spells.length?'Update PSP spells':'Enable PSP spells'}</button><button data-disable ${disabled||!count?'disabled':''}>Disable PSP spells</button></div><p><label><input type="checkbox" data-waive-reagents ${reagentMode==='waived'?'checked':''} ${disabled||!ready?'disabled':''}> Cast restored spells without reagents</label></p><p class="hint">${ready?'MP costs still apply. Original spell descriptions may still mention reagents.':'Enable PSP spell restoration to change reagent costs.'}</p><p data-psp-status role="status"></p></div></div><div class="mod-details"><h3>Available at the first shop tier</h3><p>These ${early.length} original PSP spellbooks appear from shop tier 1, including Almorica. Buying a book still requires a caster with the listed class access and learning level to equip it.</p><table><thead><tr><th>Spell</th><th>MP</th><th>Goth</th><th>Example caster access</th></tr></thead><tbody>${early.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.mp}</td><td>${s.gold}</td><td>${s.classes.filter(c=>[3,4,5,15,16,17,53,55].includes(c.id)).map(c=>`${esc(c.name)} ${c.level}`).join(', ')||'Original special caster permissions'}</td></tr>`).join('')}</tbody></table><h3>Known limits</h3><p class="hint warn">Battle behavior is still experimental. Detect still requires its removed native operation. This mod adds no TP system. Dominate stays on its original carrier using a native carried-item drop slot, preserving all four existing ordinary drops. Phantom Pain returns to its original matched Lich carrier with Reborn's encounter scaling. These two adapted drops still need an in-game check; no replacement shop source is added. AI Plus handles the separate native status-spell AI problem.</p><details><summary>All restored spells and PSP costs</summary><table><thead><tr><th>Spell</th><th>MP</th><th>Goth</th><th>Acquisition</th></tr></thead><tbody>${this.recipe.spells.map(s=>`<tr><td>${esc(s.name)}</td><td>${s.mp}</td><td>${s.gold??'—'}</td><td>${s.enemyOnly?'Enemy-only':s.shops?'Original town / shop tiers':'Original drops; see limits above'}</td></tr>`).join('')}</tbody></table></details></div>`;
+  const equipment = pspEquipmentEffectState(ed.dat.pack,this.equipment);
+  const equipmentTotal = this.equipment.items.length;
+  const equipmentEnabled = equipment.count === equipmentTotal - equipment.occupied && equipment.count > 0;
+  detail.innerHTML=`<div class="data-head"><div><h1>PSP spell restoration</h1><div class="meta">Integrated mod Â· ${count} / ${this.recipe.spells.length} restored spells present</div><p>Reintroduces the supported cut PSP spells into normal progression with their original caster classes, learning levels, MP and reagent costs, spellbook prices and town-specific shop tiers. Warriors keep their normal class permissions. No inventory, character stats or save files are changed.</p><p class="hint">Enable, then use the main Save button. Changes are saved with the open project; Apply project installs them for the next launch. The spell lists and artwork refresh on save. Recognised old zero-MP / Warrior spell-test data is migrated back to normal costs and caster permissions when enabled. Disable restores only the entries owned by this mod and refuses to discard conflicting custom edits.</p><div class="data-actions"><button data-enable ${disabled?'disabled':''}>${count?'Update PSP spells':'Enable PSP spells'}</button><button data-disable ${disabled||!count?'disabled':''}>Disable PSP spells</button></div><p><label><input type="checkbox" data-waive-reagents ${reagentMode==='waived'?'checked':''} ${disabled||!ready?'disabled':''}> Cast restored spells without reagents</label></p><p class="hint">${ready?'MP costs still apply. Original spell descriptions may still mention reagents.':'Enable PSP spell restoration to change reagent costs.'}</p><p data-psp-status role="status"></p></div></div><div class="mod-details"><h3>Available at the first shop tier</h3><p>These ${early.length} original PSP spellbooks appear from shop tier 1, including Almorica. Buying a book still requires a caster with the listed class access and learning level to equip it.</p><table><thead><tr><th>Spell</th><th>MP</th><th>Goth</th><th>Example caster access</th></tr></thead><tbody>${early.map(s=>`<tr data-psp-spell="${s.id}"><td>${esc(s.name)}</td><td>${s.mp}</td><td>${s.gold}</td><td>${s.classes.filter(c=>[3,4,5,15,16,17,53,55].includes(c.id)).map(c=>`${esc(c.name)} ${c.level}`).join(', ')||'Original special caster permissions'}</td></tr>`).join('')}</tbody></table><h3>Known limits</h3><p class="hint warn">Battle behavior is still experimental. Detect still requires its removed native operation. This mod adds no TP system. Dominate stays on its original carrier using a native carried-item drop slot, preserving all four existing ordinary drops. Phantom Pain returns to its original matched Lich carrier with Reborn's encounter scaling. These two adapted drops still need an in-game check; no replacement shop source is added. AI Plus handles the separate native status-spell AI problem.</p><details><summary>All restored spells and PSP costs</summary><table><thead><tr><th>Spell</th><th>MP</th><th>Goth</th><th>Acquisition</th></tr></thead><tbody>${this.recipe.spells.map(s=>`<tr data-psp-spell="${s.id}"><td>${esc(s.name)}</td><td>${s.mp}</td><td>${s.gold??'â€”'}</td><td>${s.enemyOnly?'Enemy-only':s.shops?'Original town / shop tiers':'Original drops; see limits above'}</td></tr>`).join('')}</tbody></table></details></div>`;
+  const spells = new Map(this.recipe.spells.map(spell => [spell.id, spell]));
+  for (const row of detail.querySelectorAll('[data-psp-spell]')) {
+   const description = this.spellDescription(spells.get(Number(row.dataset.pspSpell)));
+   if (description) attachHelp(row, description);
+  }
   const steam = !!ed.menuMods?.info.expandedBattlesSupported;
   const actionSkills = !!ed.menuMods?.value.pspActionSkills;
   const resourceSkills = !!ed.menuMods?.value.pspResourceSkills;
-  detail.querySelector('.mod-details').insertAdjacentHTML('beforeend', `<h3>Experimental</h3>
+  detail.querySelector('.mod-details').insertAdjacentHTML('beforeend', `
+   <p class="hint">${steam?'Brimstone and Drain Power are included with the main spell restoration. Their books use the original PSP shop tiers and battle drops.':'Brimstone and Drain Power require Steam 1.0.8.0.'}</p>
+   <h3>Equipment effects</h3>
+   <p><label><input type="checkbox" data-psp-equipment ${equipmentEnabled?'checked':''}
+    ${disabled||(!ready&&!equipment.count)?'disabled':''}> Restore PSP equipment effects</label></p>
+   <p class="hint">Restores each compatible item’s original spell and charges. Items with a different effect or charge count keep their current values.</p>
+   <p class="hint">${ready?`${equipment.count} of ${equipmentTotal} restored${equipment.occupied?` · ${equipment.occupied} with custom values`:''}.`:'Enable PSP spell restoration to restore the equipment effects.'}</p>
+   <details><summary>Equipment and original effects</summary><table><thead><tr><th>Equipment</th><th>Spell</th><th>Charges</th></tr></thead>
+   <tbody>${this.equipment.items.map(entry=>`<tr><td>${esc(entry.item)}</td><td>${esc(entry.spell)}</td><td>${entry.charges}</td></tr>`).join('')}</tbody></table></details>
+   <h3>Experimental</h3>
    <p><label><input type="checkbox" data-action-skills ${actionSkills&&resourceSkills?'checked':''}
     ${disabled||!steam?'disabled':''}> Restore PSP action skills</label></p>
-   <p>Adds Sneak Attack, Eyes of Heaven, Gluttony, Jack-o’-Lantern, Barricade, Squash, HP Infusion, MP Infusion, Brimstone, and Drain Power to Spells &amp; Abilities.</p>
+   <p>Adds Sneak Attack, Eyes of Heaven, Gluttony, Jack-oâ€™-Lantern, Barricade, Squash, HP Infusion, and MP Infusion to Spells &amp; Abilities.</p>
    ${actionSkills!==resourceSkills?'<p class="hint">This project uses one of the two earlier sets. Select the checkbox to enable the full set.</p>':''}
    <p class="hint">${steam?'Assign abilities manually. Save to refresh the editor, then Apply project to use them in game.':'Requires Steam 1.0.8.0.'}</p>
    <h4>Action skill values</h4>
    ${actionValues.map(([key,label,defaultValue,min,max])=>`<p><label>${label}
     <input type="number" data-psp-value="${key}" value="${ed.menuMods?.value.pspActionValues?.[key]??defaultValue}"
     min="${min}" max="${max}" step="1" required ${disabled||!steam?'disabled':''}></label></p>`).join('')}`);
+  const equipmentToggle = detail.querySelector('[data-psp-equipment]');
+  equipmentToggle.indeterminate = equipment.count > 0 && !equipmentEnabled;
+  equipmentToggle.onchange = () => {
+   if(this.busy||ed.ctx.readOnly?.()||(!ready&&equipmentToggle.checked))return;
+   const enable = equipmentToggle.checked;
+   try{
+    const staged = planPspEquipmentEffects(ed.dat.pack,this.equipment,enable);
+    ed.dat.pack.set(staged);
+    onChange();
+    ed.ctx.setStatus(enable?'PSP equipment effects restored. Use Save.':'PSP equipment effects disabled. Use Save.');
+   }catch(error){
+    equipmentToggle.checked = equipmentEnabled;
+    equipmentToggle.indeterminate = equipment.count > 0 && !equipmentEnabled;
+    detail.querySelector('[data-psp-status]').textContent = error.message;
+   }
+  };
   const experimental = detail.querySelector('[data-action-skills]');
   experimental.indeterminate = actionSkills !== resourceSkills;
   experimental.onchange = () => {

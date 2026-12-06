@@ -1,0 +1,538 @@
+{
+  "items": [
+    {
+      "itemId": 75,
+      "item": "Nifrit Sword (unique)",
+      "effectId": 71,
+      "spell": "Poison Mist",
+      "charges": 3
+    },
+    {
+      "itemId": 110,
+      "item": "Ishana (relic)",
+      "effectId": 69,
+      "spell": "Quench",
+      "charges": 3
+    },
+    {
+      "itemId": 111,
+      "item": "Durandal (relic)",
+      "effectId": 622,
+      "spell": "Instill Light",
+      "charges": 1
+    },
+    {
+      "itemId": 135,
+      "item": "Prox (relic)",
+      "effectId": 89,
+      "spell": "Misery",
+      "charges": 3
+    },
+    {
+      "itemId": 137,
+      "item": "Kshuparaka (relic)",
+      "effectId": 621,
+      "spell": "Instill Ice",
+      "charges": 3
+    },
+    {
+      "itemId": 162,
+      "item": "Zephyros (relic)",
+      "effectId": 17,
+      "spell": "Balmy Breeze",
+      "charges": 3
+    },
+    {
+      "itemId": 165,
+      "item": "Pavana (relic)",
+      "effectId": 616,
+      "spell": "Instill Lightning",
+      "charges": 3
+    },
+    {
+      "itemId": 187,
+      "item": "Aqua Hammer (relic)",
+      "effectId": 69,
+      "spell": "Quench",
+      "charges": 1
+    },
+    {
+      "itemId": 191,
+      "item": "Euros (relic)",
+      "effectId": 18,
+      "spell": "Black Williwaw",
+      "charges": 3
+    },
+    {
+      "itemId": 241,
+      "item": "Macuahuitl",
+      "effectId": 36,
+      "spell": "Petrifog",
+      "charges": 3
+    },
+    {
+      "itemId": 242,
+      "item": "Bringer of Light",
+      "effectId": 51,
+      "spell": "Galvanize",
+      "charges": 3
+    },
+    {
+      "itemId": 246,
+      "item": "Ogresbane (relic)",
+      "effectId": 138,
+      "spell": "Hearten",
+      "charges": 3
+    },
+    {
+      "itemId": 277,
+      "item": "Rose Whip (unique)",
+      "effectId": 106,
+      "spell": "Indomitable Will",
+      "charges": 3
+    },
+    {
+      "itemId": 282,
+      "item": "Cat o' Nine Tails (relic)",
+      "effectId": 163,
+      "spell": "Drain Power",
+      "charges": 3
+    },
+    {
+      "itemId": 335,
+      "item": "Brimstone Bow (relic)",
+      "effectId": 617,
+      "spell": "Instill Fire",
+      "charges": 3
+    },
+    {
+      "itemId": 336,
+      "item": "Sirocco Bow (relic)",
+      "effectId": 608,
+      "spell": "Instill Earth",
+      "charges": 3
+    },
+    {
+      "itemId": 337,
+      "item": "Ji'ygla's Bow (relic)",
+      "effectId": 624,
+      "spell": "Instill Shadow",
+      "charges": 3
+    },
+    {
+      "itemId": 338,
+      "item": "Pajra (relic)",
+      "effectId": 622,
+      "spell": "Instill Light",
+      "charges": 3
+    },
+    {
+      "itemId": 361,
+      "item": "Leilah (relic)",
+      "effectId": 624,
+      "spell": "Instill Shadow",
+      "charges": 3
+    },
+    {
+      "itemId": 362,
+      "item": "Shams (relic)",
+      "effectId": 617,
+      "spell": "Instill Fire",
+      "charges": 3
+    },
+    {
+      "itemId": 363,
+      "item": "Khalmid (relic)",
+      "effectId": 608,
+      "spell": "Instill Earth",
+      "charges": 3
+    },
+    {
+      "itemId": 364,
+      "item": "Ysaar (relic)",
+      "effectId": 606,
+      "spell": "Instill Air",
+      "charges": 3
+    },
+    {
+      "itemId": 365,
+      "item": "Barad (relic)",
+      "effectId": 621,
+      "spell": "Instill Ice",
+      "charges": 3
+    },
+    {
+      "itemId": 366,
+      "item": "Raed (relic)",
+      "effectId": 616,
+      "spell": "Instill Lightning",
+      "charges": 3
+    },
+    {
+      "itemId": 417,
+      "item": "Shield of the Winds (relic)",
+      "effectId": 14,
+      "spell": "Aeroguard",
+      "charges": 3
+    },
+    {
+      "itemId": 418,
+      "item": "Shield of the Loam (relic)",
+      "effectId": 32,
+      "spell": "Petroguard",
+      "charges": 3
+    },
+    {
+      "itemId": 419,
+      "item": "Shield of the Storm (relic)",
+      "effectId": 50,
+      "spell": "Electriguard",
+      "charges": 3
+    },
+    {
+      "itemId": 420,
+      "item": "Shield of the Waves (relic)",
+      "effectId": 68,
+      "spell": "Aquaguard",
+      "charges": 3
+    },
+    {
+      "itemId": 421,
+      "item": "Shield of the Flames (relic)",
+      "effectId": 86,
+      "spell": "Pyroguard",
+      "charges": 3
+    },
+    {
+      "itemId": 422,
+      "item": "Shield of the Tundra (relic)",
+      "effectId": 104,
+      "spell": "Frostguard",
+      "charges": 3
+    },
+    {
+      "itemId": 423,
+      "item": "Shield of Sages (relic)",
+      "effectId": 124,
+      "spell": "Lightguard",
+      "charges": 3
+    },
+    {
+      "itemId": 424,
+      "item": "Ogre Shield (unique)",
+      "effectId": 179,
+      "spell": "Deadscream",
+      "charges": 3
+    },
+    {
+      "itemId": 441,
+      "item": "Skull Mask (relic)",
+      "effectId": 179,
+      "spell": "Deadscream",
+      "charges": 3
+    },
+    {
+      "itemId": 461,
+      "item": "Robes of the Gale",
+      "effectId": 14,
+      "spell": "Aeroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 462,
+      "item": "Robes of the Dust",
+      "effectId": 32,
+      "spell": "Petroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 463,
+      "item": "Robes of the Storm",
+      "effectId": 50,
+      "spell": "Electriguard",
+      "charges": 1
+    },
+    {
+      "itemId": 464,
+      "item": "Robes of the Cataract",
+      "effectId": 68,
+      "spell": "Aquaguard",
+      "charges": 1
+    },
+    {
+      "itemId": 465,
+      "item": "Robes of the Inferno",
+      "effectId": 86,
+      "spell": "Pyroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 466,
+      "item": "Robes of Black Ice",
+      "effectId": 104,
+      "spell": "Frostguard",
+      "charges": 1
+    },
+    {
+      "itemId": 467,
+      "item": "Robes of Radiance",
+      "effectId": 124,
+      "spell": "Lightguard",
+      "charges": 1
+    },
+    {
+      "itemId": 468,
+      "item": "Robes of Gloom",
+      "effectId": 165,
+      "spell": "Shadow Guard",
+      "charges": 1
+    },
+    {
+      "itemId": 469,
+      "item": "Falcon Feathercoat (relic)",
+      "effectId": 14,
+      "spell": "Aeroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 470,
+      "item": "Nathalork Rockcoat (relic)",
+      "effectId": 32,
+      "spell": "Petroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 471,
+      "item": "Viraat's Thundercoat (relic)",
+      "effectId": 50,
+      "spell": "Electriguard",
+      "charges": 1
+    },
+    {
+      "itemId": 472,
+      "item": "Whale Whiskercoat (relic)",
+      "effectId": 68,
+      "spell": "Aquaguard",
+      "charges": 1
+    },
+    {
+      "itemId": 473,
+      "item": "Phoenix Flamecoat (relic)",
+      "effectId": 86,
+      "spell": "Pyroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 474,
+      "item": "Vikrant Icecoat (relic)",
+      "effectId": 104,
+      "spell": "Frostguard",
+      "charges": 1
+    },
+    {
+      "itemId": 475,
+      "item": "Aganista Lightcoat (relic)",
+      "effectId": 124,
+      "spell": "Lightguard",
+      "charges": 1
+    },
+    {
+      "itemId": 476,
+      "item": "Ji'ygla's Darkcoat (relic)",
+      "effectId": 165,
+      "spell": "Shadow Guard",
+      "charges": 1
+    },
+    {
+      "itemId": 477,
+      "item": "Falcon Mail (relic)",
+      "effectId": 14,
+      "spell": "Aeroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 478,
+      "item": "Nathalork Mail (relic)",
+      "effectId": 32,
+      "spell": "Petroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 479,
+      "item": "Viraat's Mail (relic)",
+      "effectId": 50,
+      "spell": "Electriguard",
+      "charges": 1
+    },
+    {
+      "itemId": 480,
+      "item": "Ur-Whale Mail (relic)",
+      "effectId": 68,
+      "spell": "Aquaguard",
+      "charges": 1
+    },
+    {
+      "itemId": 481,
+      "item": "Phoenix Mail (relic)",
+      "effectId": 86,
+      "spell": "Pyroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 482,
+      "item": "Vikrant Mail (relic)",
+      "effectId": 104,
+      "spell": "Frostguard",
+      "charges": 1
+    },
+    {
+      "itemId": 483,
+      "item": "Titania Mail (relic)",
+      "effectId": 124,
+      "spell": "Lightguard",
+      "charges": 1
+    },
+    {
+      "itemId": 484,
+      "item": "Thanatos Armor (relic)",
+      "effectId": 165,
+      "spell": "Shadow Guard",
+      "charges": 1
+    },
+    {
+      "itemId": 506,
+      "item": "Ji'ygla's Bracers (relic)",
+      "effectId": 177,
+      "spell": "Fixate",
+      "charges": 1
+    },
+    {
+      "itemId": 507,
+      "item": "Lightning Gauntlets (relic)",
+      "effectId": 53,
+      "spell": "Stunbomb",
+      "charges": 3
+    },
+    {
+      "itemId": 508,
+      "item": "Fire Gauntlets (relic)",
+      "effectId": 88,
+      "spell": "Pyroclastic Flow",
+      "charges": 3
+    },
+    {
+      "itemId": 529,
+      "item": "Earthen Greaves (relic)",
+      "effectId": 34,
+      "spell": "Blade Ward",
+      "charges": 3
+    },
+    {
+      "itemId": 530,
+      "item": "Watery Greaves (relic)",
+      "effectId": 70,
+      "spell": "Stagnate",
+      "charges": 3
+    },
+    {
+      "itemId": 531,
+      "item": "Hoarfrost Greaves (relic)",
+      "effectId": 107,
+      "spell": "Numbing Cold",
+      "charges": 3
+    },
+    {
+      "itemId": 576,
+      "item": "Gale Choker",
+      "effectId": 14,
+      "spell": "Aeroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 577,
+      "item": "Dust Choker",
+      "effectId": 32,
+      "spell": "Petroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 578,
+      "item": "Storm Choker",
+      "effectId": 50,
+      "spell": "Electriguard",
+      "charges": 1
+    },
+    {
+      "itemId": 579,
+      "item": "Cataract Choker",
+      "effectId": 68,
+      "spell": "Aquaguard",
+      "charges": 1
+    },
+    {
+      "itemId": 580,
+      "item": "Firewyrm Choker",
+      "effectId": 86,
+      "spell": "Pyroguard",
+      "charges": 1
+    },
+    {
+      "itemId": 581,
+      "item": "Black Ice Choker",
+      "effectId": 104,
+      "spell": "Frostguard",
+      "charges": 1
+    },
+    {
+      "itemId": 582,
+      "item": "Saint King's Choker",
+      "effectId": 124,
+      "spell": "Lightguard",
+      "charges": 1
+    },
+    {
+      "itemId": 583,
+      "item": "Ghast's Choker",
+      "effectId": 165,
+      "spell": "Shadow Guard",
+      "charges": 1
+    }
+  ],
+  "variants": [
+    {
+      "effectId": 622,
+      "spell": "Instill Light",
+      "data": "0000070d000008020f000000000106000000020042007b000000000000010000000000000001000000001200410000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006030100176e0004ff7b000000000000007b000a007b0000000000000000000f00000704000000000100007b0001006e0004ff0000"
+    },
+    {
+      "effectId": 621,
+      "spell": "Instill Ice",
+      "data": "0000060d000008020f0000000001060000000200370067000000000000010000000000000001000000001200400000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005030100176e0006ff670000000000000067000a00670000000000000000000e0000060400000000010000670001006e0006ff0000"
+    },
+    {
+      "effectId": 616,
+      "spell": "Instill Lightning",
+      "data": "0000030d000008020f00000000010600000002001900310000000000000100000000000000010000000012003d0000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002030100176e0003ff310000000000000031000a00310000000000000000000b0000030400000000010000310001006e0003ff0000"
+    },
+    {
+      "effectId": 617,
+      "spell": "Instill Fire",
+      "data": "0000050d000008020f00000000010600000002002d00550000000000000100000000000000010000000012003f0000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004030100176e0000ff550000000000000055000a00550000000000000000000d0000050400000000010000550001006e0000ff0000"
+    },
+    {
+      "effectId": 608,
+      "spell": "Instill Earth",
+      "data": "0000020d000008020f00000000010600000002000f001f0000000000000100000000000000010000000012003c0000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001030100176e0001ff1f000000000000001f000a001f0000000000000000000a00000204000000000100001f0001006e0001ff0000"
+    },
+    {
+      "effectId": 624,
+      "spell": "Instill Shadow",
+      "data": "0000080d000008020f00000000010600000002005b00a4000000000000010000000000000001000000001200420000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007040400176e0007ffa400000000000000a4000a00a4000000000000000000100000080400000000010000a40001006e0007ff0000"
+    },
+    {
+      "effectId": 606,
+      "spell": "Instill Air",
+      "data": "0000010d000008020f000000000106000000020005000d0000000000000100000000000000010000000012003b0000026400060004000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100176e0002ff0d000000000000000d000a000d0000000000000000000900000104000000000100000d0001006e0002ff0000"
+    }
+  ]
+}

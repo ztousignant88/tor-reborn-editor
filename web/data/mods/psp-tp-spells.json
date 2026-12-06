@@ -1,0 +1,697 @@
+{
+  "spells": [
+    {
+      "id": 90,
+      "name": "Brimstone",
+      "book": 240,
+      "mp": 30,
+      "gold": 1800,
+      "shops": [
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        10,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "firstShop": false,
+      "classes": [
+        {
+          "id": 3,
+          "name": "Wizard",
+          "level": 17
+        },
+        {
+          "id": 15,
+          "name": "Warlock",
+          "level": 16
+        },
+        {
+          "id": 16,
+          "name": "Necromancer",
+          "level": 18
+        },
+        {
+          "id": 17,
+          "name": "Lich",
+          "level": 15
+        },
+        {
+          "id": 21,
+          "name": "Patriarch",
+          "level": 18
+        },
+        {
+          "id": 22,
+          "name": "Familiar",
+          "level": 18
+        },
+        {
+          "id": 51,
+          "name": "Lord",
+          "level": 17
+        },
+        {
+          "id": 60,
+          "name": "Shaman",
+          "level": 18
+        },
+        {
+          "id": 61,
+          "name": "Wicce",
+          "level": 17
+        },
+        {
+          "id": 73,
+          "name": "Dark Bishop",
+          "level": 15
+        },
+        {
+          "id": 76,
+          "name": "Dark Lord 1",
+          "level": 15
+        },
+        {
+          "id": 77,
+          "name": "Dark Lord 2",
+          "level": 15
+        },
+        {
+          "id": 78,
+          "name": "Revenant",
+          "level": 15
+        },
+        {
+          "id": 83,
+          "name": "Templar (Wizard)",
+          "level": 17
+        },
+        {
+          "id": 95,
+          "name": "Templar (Warlock)",
+          "level": 16
+        },
+        {
+          "id": 96,
+          "name": "Templar (Necromancer)",
+          "level": 18
+        },
+        {
+          "id": 97,
+          "name": "Sorcerer",
+          "level": 15
+        },
+        {
+          "id": 113,
+          "name": "Death Eater",
+          "level": 17
+        },
+        {
+          "id": 125,
+          "name": "Loremaster",
+          "level": 16
+        },
+        {
+          "id": 126,
+          "name": "Witch King",
+          "level": 18
+        },
+        {
+          "id": 130,
+          "name": "Lich King",
+          "level": 15
+        },
+        {
+          "id": 134,
+          "name": "Gorgon",
+          "level": 18
+        },
+        {
+          "id": 137,
+          "name": "Wraith",
+          "level": 16
+        },
+        {
+          "id": 138,
+          "name": "Duinshee",
+          "level": 18
+        },
+        {
+          "id": 140,
+          "name": "Boogeyman",
+          "level": 17
+        },
+        {
+          "id": 163,
+          "name": "Spriggan",
+          "level": 17
+        },
+        {
+          "id": 174,
+          "name": "Unknown [Aym]",
+          "level": 15
+        },
+        {
+          "id": 175,
+          "name": "Unknown [Allocer]",
+          "level": 15
+        },
+        {
+          "id": 234,
+          "name": "Vija",
+          "level": 15
+        },
+        {
+          "id": 235,
+          "name": "Enja",
+          "level": 15
+        },
+        {
+          "id": 236,
+          "name": "Maitreya",
+          "level": 15
+        },
+        {
+          "id": 237,
+          "name": "Ijana",
+          "level": 15
+        },
+        {
+          "id": 238,
+          "name": "Chandra",
+          "level": 15
+        },
+        {
+          "id": 239,
+          "name": "Vayu",
+          "level": 15
+        },
+        {
+          "id": 240,
+          "name": "Indra",
+          "level": 15
+        },
+        {
+          "id": 241,
+          "name": "Rakshas",
+          "level": 15
+        },
+        {
+          "id": 242,
+          "name": "Ahurama",
+          "level": 15
+        },
+        {
+          "id": 243,
+          "name": "Asurama",
+          "level": 15
+        },
+        {
+          "id": 244,
+          "name": "Aditi",
+          "level": 15
+        },
+        {
+          "id": 245,
+          "name": "Saranga",
+          "level": 15
+        },
+        {
+          "id": 246,
+          "name": "Kandyce",
+          "level": 15
+        },
+        {
+          "id": 247,
+          "name": "Blackmoor",
+          "level": 15
+        },
+        {
+          "id": 248,
+          "name": "Sirene",
+          "level": 15
+        },
+        {
+          "id": 249,
+          "name": "Vainateya",
+          "level": 15
+        },
+        {
+          "id": 250,
+          "name": "Nathalork",
+          "level": 15
+        },
+        {
+          "id": 251,
+          "name": "Xolotl",
+          "level": 15
+        },
+        {
+          "id": 252,
+          "name": "Tlaloc",
+          "level": 15
+        },
+        {
+          "id": 253,
+          "name": "Ifrit",
+          "level": 15
+        },
+        {
+          "id": 254,
+          "name": "Lygenstzel",
+          "level": 15
+        }
+      ],
+      "enemyOnly": false,
+      "description": "Resets MP in an area and may inflict Envenomed."
+    },
+    {
+      "id": 163,
+      "name": "Drain Power",
+      "book": 313,
+      "mp": 30,
+      "gold": 1900,
+      "shops": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7,
+        7,
+        7,
+        7
+      ],
+      "firstShop": false,
+      "classes": [
+        {
+          "id": 3,
+          "name": "Wizard",
+          "level": 17
+        },
+        {
+          "id": 7,
+          "name": "Terror Knight",
+          "level": 19
+        },
+        {
+          "id": 15,
+          "name": "Warlock",
+          "level": 16
+        },
+        {
+          "id": 16,
+          "name": "Necromancer",
+          "level": 18
+        },
+        {
+          "id": 17,
+          "name": "Lich",
+          "level": 15
+        },
+        {
+          "id": 21,
+          "name": "Patriarch",
+          "level": 18
+        },
+        {
+          "id": 43,
+          "name": "Cyclops",
+          "level": 16
+        },
+        {
+          "id": 51,
+          "name": "Lord",
+          "level": 17
+        },
+        {
+          "id": 54,
+          "name": "Dark Priest",
+          "level": 18
+        },
+        {
+          "id": 57,
+          "name": "Astromancer",
+          "level": 16
+        },
+        {
+          "id": 61,
+          "name": "Wicce",
+          "level": 17
+        },
+        {
+          "id": 73,
+          "name": "Dark Bishop",
+          "level": 15
+        },
+        {
+          "id": 76,
+          "name": "Dark Lord 1",
+          "level": 15
+        },
+        {
+          "id": 77,
+          "name": "Dark Lord 2",
+          "level": 15
+        },
+        {
+          "id": 78,
+          "name": "Revenant",
+          "level": 15
+        },
+        {
+          "id": 83,
+          "name": "Templar (Wizard)",
+          "level": 17
+        },
+        {
+          "id": 87,
+          "name": "Templar (Terror Knight)",
+          "level": 19
+        },
+        {
+          "id": 95,
+          "name": "Templar (Warlock)",
+          "level": 16
+        },
+        {
+          "id": 96,
+          "name": "Templar (Necromancer)",
+          "level": 18
+        },
+        {
+          "id": 97,
+          "name": "Sorcerer",
+          "level": 15
+        },
+        {
+          "id": 113,
+          "name": "Death Eater",
+          "level": 17
+        },
+        {
+          "id": 117,
+          "name": "Dreadnought",
+          "level": 19
+        },
+        {
+          "id": 125,
+          "name": "Loremaster",
+          "level": 16
+        },
+        {
+          "id": 126,
+          "name": "Witch King",
+          "level": 18
+        },
+        {
+          "id": 130,
+          "name": "Lich King",
+          "level": 15
+        },
+        {
+          "id": 134,
+          "name": "Gorgon",
+          "level": 18
+        },
+        {
+          "id": 136,
+          "name": "Wight",
+          "level": 16
+        },
+        {
+          "id": 137,
+          "name": "Wraith",
+          "level": 16
+        },
+        {
+          "id": 140,
+          "name": "Boogeyman",
+          "level": 17
+        },
+        {
+          "id": 152,
+          "name": "Onyx Dragon",
+          "level": 16
+        },
+        {
+          "id": 158,
+          "name": "Phoenix",
+          "level": 18
+        },
+        {
+          "id": 159,
+          "name": "Rukh",
+          "level": 18
+        },
+        {
+          "id": 163,
+          "name": "Spriggan",
+          "level": 17
+        },
+        {
+          "id": 174,
+          "name": "Unknown [Aym]",
+          "level": 15
+        },
+        {
+          "id": 175,
+          "name": "Unknown [Allocer]",
+          "level": 15
+        },
+        {
+          "id": 234,
+          "name": "Vija",
+          "level": 15
+        },
+        {
+          "id": 235,
+          "name": "Enja",
+          "level": 15
+        },
+        {
+          "id": 236,
+          "name": "Maitreya",
+          "level": 15
+        },
+        {
+          "id": 237,
+          "name": "Ijana",
+          "level": 15
+        },
+        {
+          "id": 238,
+          "name": "Chandra",
+          "level": 15
+        },
+        {
+          "id": 239,
+          "name": "Vayu",
+          "level": 15
+        },
+        {
+          "id": 240,
+          "name": "Indra",
+          "level": 15
+        },
+        {
+          "id": 241,
+          "name": "Rakshas",
+          "level": 15
+        },
+        {
+          "id": 242,
+          "name": "Ahurama",
+          "level": 15
+        },
+        {
+          "id": 243,
+          "name": "Asurama",
+          "level": 15
+        },
+        {
+          "id": 244,
+          "name": "Aditi",
+          "level": 15
+        },
+        {
+          "id": 245,
+          "name": "Saranga",
+          "level": 15
+        },
+        {
+          "id": 246,
+          "name": "Kandyce",
+          "level": 15
+        },
+        {
+          "id": 247,
+          "name": "Blackmoor",
+          "level": 15
+        },
+        {
+          "id": 248,
+          "name": "Sirene",
+          "level": 15
+        },
+        {
+          "id": 249,
+          "name": "Vainateya",
+          "level": 15
+        },
+        {
+          "id": 250,
+          "name": "Nathalork",
+          "level": 15
+        },
+        {
+          "id": 251,
+          "name": "Xolotl",
+          "level": 15
+        },
+        {
+          "id": 252,
+          "name": "Tlaloc",
+          "level": 15
+        },
+        {
+          "id": 253,
+          "name": "Ifrit",
+          "level": 15
+        },
+        {
+          "id": 254,
+          "name": "Lygenstzel",
+          "level": 15
+        }
+      ],
+      "enemyOnly": false,
+      "description": "Steals temporary beneficial statuses from one enemy."
+    }
+  ],
+  "patches": [
+    {
+      "path": "battle/battle_data_release.dat",
+      "entry": 16,
+      "row": 90,
+      "offset": 0,
+      "before": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "after": "0000050e000009021e0000000001050002001a0062005a000004000000010101010000000101010000000600000000026400000000000000000000000000000000000000120010000000000b0700230000000000280000080000000000000000000000000000000000000000000000000000000000000000000000000000000704010017660001ff5a00000000000000ab000a005a0037000000000000001000000804000100000100005a000100660001ff0000",
+      "label": "Brimstone"
+    },
+    {
+      "path": "battle/battle_data_release.dat",
+      "entry": 13,
+      "row": 240,
+      "offset": 0,
+      "before": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "after": "000022005a0001000807d80400000000000100009705c402010000fa0000000000000000000000000000d80400000000d804000032190000",
+      "label": "Brimstone spellbook"
+    },
+    {
+      "path": "battle/battle_data_release.dat",
+      "entry": 16,
+      "row": 163,
+      "offset": 0,
+      "before": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "after": "0000081000000b021e00000000010603000006005900a300000100000001000000010000010101000000090050530002640000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000703020017050001ffa300000000000000a2000a00a3000000000000000000100000080400010000010000a3000100050001ff0000",
+      "label": "Drain Power"
+    },
+    {
+      "path": "battle/battle_data_release.dat",
+      "entry": 13,
+      "row": 313,
+      "offset": 0,
+      "before": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "after": "00002200a30001006c0721050000000000010000e005c702010000fa00000000000000000000000000002105000000002105000032190000",
+      "label": "Drain Power spellbook"
+    },
+    {
+      "path": "battle/entry/entry_unit_169.dat",
+      "entry": 0,
+      "row": 10,
+      "offset": 118,
+      "before": "00000000",
+      "after": "21050133",
+      "label": "Drain Power original PSP drop"
+    },
+    {
+      "path": "battle/entry/entry_unit_218.dat",
+      "entry": 0,
+      "row": 8,
+      "offset": 126,
+      "before": "00000000",
+      "after": "21050133",
+      "label": "Drain Power original PSP drop"
+    },
+    {
+      "path": "battle/entry/entry_unit_282.dat",
+      "entry": 0,
+      "row": 7,
+      "offset": 118,
+      "before": "00000000",
+      "after": "d8040133",
+      "label": "Brimstone original PSP drop"
+    },
+    {
+      "path": "battle/entry/entry_unit_282.dat",
+      "entry": 0,
+      "row": 13,
+      "offset": 118,
+      "before": "00000000",
+      "after": "21050133",
+      "label": "Drain Power original PSP drop"
+    },
+    {
+      "path": "battle/entry/entry_unit_292.dat",
+      "entry": 0,
+      "row": 6,
+      "offset": 118,
+      "before": "00000000",
+      "after": "d8040133",
+      "label": "Brimstone original PSP drop"
+    },
+    {
+      "path": "battle/entry/entry_unit_292.dat",
+      "entry": 0,
+      "row": 8,
+      "offset": 118,
+      "before": "00000000",
+      "after": "21050133",
+      "label": "Drain Power original PSP drop"
+    }
+  ],
+  "icons": [
+    {
+      "name": "icon_spell_0090",
+      "donor": "icon_spell_0171"
+    },
+    {
+      "name": "icon_spell_0163",
+      "donor": "icon_spell_0167"
+    }
+  ]
+}

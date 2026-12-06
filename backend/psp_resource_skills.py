@@ -1,6 +1,5 @@
 """Project overlay for the PSP skills adapted to Reborn's resources."""
 
-import json
 from pathlib import Path
 import struct
 
@@ -22,16 +21,11 @@ RUNTIME_TAG = 0x5350
 SPELL_RECIPE = Path(__file__).resolve().parents[1] / "web/data/mods/psp-spells.json"
 
 
-def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
-    archive, pack = weapon_mods.unpack(read(weapon_mods.BATTLE))
-    books, effects, skills, statuses = (Xlce(pack.entry(index)) for index in (13, 16, 25, 26))
-    if books.row_size != 56 or effects.row_size != 180 or skills.row_size not in (102, 166):
-        raise ValueError("Experimental PSP resource skills require the stock or expanded skill table")
-
+def effect_rows(effects, operations):
     effect_edits = {}
     # Use the stock area gas and dark missile targeting and animation sequences.
     # Infusions use the native self-targeted action layout.
-    for ident, donor, process in ((90, 171, 6), (163, 162, 9), (568, 543, 10), (569, 543, 11)):
+    for ident, donor, process in operations:
         if any(effects.row(ident)):
             raise ValueError(f"Experimental PSP resource skills need unused ability slot {ident}.")
         row = bytearray(effects.row(donor))
@@ -52,7 +46,39 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
         for offset in (22, 136, 148):
             struct.pack_into("<H", row, offset, ident)
         effect_edits[ident] = bytes(row)
+    return effect_edits
 
+
+def spell_text(text, restore_resource_spells):
+    shadow_guard = ("Shadow Guard", "Grants Dark Attuned to multiple targets, reducing incoming Dark damage.")
+    spell_descriptions = {165: shadow_guard}
+    book_descriptions = {315: shadow_guard}
+    if restore_resource_spells:
+        spell_descriptions.update({effect: DESCRIPTIONS[effect] for effect, _ in BOOKS.values()})
+        book_descriptions.update({book: DESCRIPTIONS[effect] for book, (effect, _) in BOOKS.items()})
+    return _patch_text(text, (
+        ("EFFECTTEXT_LC_EFFECT_", spell_descriptions),
+        ("COMMODITYTEXT_LC_COMMODITY_", book_descriptions),
+    ))
+
+
+def _patch_text(text, categories):
+    for category, records in categories:
+        text = patch_archive(text, {
+            f"{category}{ident:03d}_{suffix}": value.encode("ascii")
+            for ident, values in records.items()
+            for suffix, value in zip(("NAME", "HELP"), values)
+        }, category)
+    return text
+
+
+def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
+    archive, pack = weapon_mods.unpack(read(weapon_mods.BATTLE))
+    effects, skills = (Xlce(pack.entry(index)) for index in (16, 25))
+    if effects.row_size != 180 or skills.row_size not in (102, 166):
+        raise ValueError("Experimental PSP resource skills require the stock or expanded skill table")
+
+    effect_edits = effect_rows(effects, ((568, 543, 10), (569, 543, 11)))
     skill_edits = {}
     for ident, effect in INFUSIONS.items():
         original = skills.row(ident)
@@ -67,26 +93,8 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
             struct.pack_into("<H", row, offset, value)
         skill_edits[ident] = bytes(row)
 
-    book_edits = {}
-    for ident, (effect, donor) in BOOKS.items():
-        if any(books.row(ident)):
-            raise ValueError(f"Experimental PSP resource skills need unused spellbook slot {ident}.")
-        row = bytearray(books.row(donor))
-        struct.pack_into("<H", row, 4, effect)
-        for offset in (0x0a, 0x2a, 0x30):
-            struct.pack_into("<H", row, offset, ident + 1000)
-        book_edits[ident] = bytes(row)
-
-    envenomed = bytearray(statuses.row(16))
-    for patch in json.loads(SPELL_RECIPE.read_bytes())["patches"]:
-        if patch["path"] == weapon_mods.BATTLE and patch["entry"] == 26 and patch["row"] == 16:
-            offset = patch["offset"]
-            before, after = (bytes.fromhex(patch[key]) for key in ("before", "after"))
-            if envenomed[offset:offset + len(before)] == before:
-                envenomed[offset:offset + len(after)] = after
     battle = archive.rebuild(weapon_mods.rebuild_pakd(pack, {
-        13: books.replace(book_edits), 16: effects.replace(effect_edits), 25: skills.replace(skill_edits),
-        26: statuses.replace({16: bytes(envenomed)}),
+        16: effects.replace(effect_edits), 25: skills.replace(skill_edits),
     }))
     art, bank = weapon_mods.unpack(read(weapon_mods.SKILL_ART))
     textures = weapon_mods.texture_bank(art.original)
@@ -99,17 +107,13 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
         0: weapon_mods.TextureArc(bank.entry(0)).append(additions),
     })) if additions else art.original
     text = read(weapon_mods.ENGLISH)
-    descriptions = dict(DESCRIPTIONS)
+    descriptions = {}
     descriptions[568] = ("HP Infusion", f"Spend all current MP to restore {hp_per_mp} HP per MP spent, up to max HP.")
     mp_help = (f"Spend {hp_cost}% of max HP to restore {mp_gain}% of max MP. Requires enough HP to survive."
                if hp_cost else f"Restore {mp_gain}% of max MP at no HP cost.")
     descriptions[569] = ("MP Infusion", mp_help)
-    for category, records in (("EFFECTTEXT_LC_EFFECT_", descriptions),
-                              ("COMMODITYTEXT_LC_COMMODITY_", {i: descriptions[e] for i, (e, _) in BOOKS.items()}),
-                              ("SKILLTEXT_LC_SKILL_", {i: descriptions[e] for i, e in INFUSIONS.items()})):
-        text = patch_archive(text, {
-            f"{category}{ident:03d}_{suffix}": value.encode("ascii")
-            for ident, values in records.items()
-            for suffix, value in zip(("NAME", "HELP"), values)
-        }, category)
+    text = _patch_text(text, (
+        ("EFFECTTEXT_LC_EFFECT_", descriptions),
+        ("SKILLTEXT_LC_SKILL_", {skill: descriptions[effect] for skill, effect in INFUSIONS.items()}),
+    ))
     return {weapon_mods.BATTLE: battle, weapon_mods.SKILL_ART: icons, weapon_mods.ENGLISH: text}

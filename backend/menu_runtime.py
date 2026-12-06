@@ -210,7 +210,7 @@ def ini(value):
   + f"\r\n[BuffCardSpawns]\r\nDisabled={int(v['disableBuffCardSpawns'])}\r\n"
   + ('\r\n[PSPSpellRestoration]\r\nEnabled=1\r\n' if v['pspSpellRuntime'] else '')
   + ('\r\n[PSPActionSkills]\r\nEnabled=1\r\n' if v[psp_action_skills.KEY] else '')
-  + ('\r\n[PSPResourceSkills]\r\nEnabled=1\r\n' if v[psp_resource_skills.KEY] else '')
+  + ('\r\n[PSPResourceSkills]\r\nEnabled=1\r\n' if v[psp_resource_skills.KEY] or v['pspSpellRuntime'] else '')
   + (psp_action_skills.value_ini(v[psp_action_skills.VALUES]) if v[psp_action_skills.KEY] or v[psp_resource_skills.KEY] else '')
   + icon_import.stock_skill_icons_ini(v)
   + ('\r\n[EnemyFinishers]\r\nEnabled=1\r\n' if v['enemyFinishers'] else '')

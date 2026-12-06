@@ -973,7 +973,7 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("Save tracked game files individually to update FileTable.bin.")
         content, defaults, read = self._integrated_view() if integrated_content.preview_path(rel) else ({}, {}, None)
         if rel.startswith("menu/mapname/") and self._map_banner_files(read, rel):
-            raise ValueError('This archive is generated from the project’s world map or encounter settings.')
+            raise ValueError('This archive is generated from the projectÃ¢â‚¬â„¢s world map or encounter settings.')
         current = content[rel] if rel in content else self.config.read_editable(path)
         revision = self._file_revision(rel, current, content)
         expected = self.headers.get("X-TOR-File-Revision", "")
@@ -1071,7 +1071,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.config._integrated_cache = None
             return {"size": len(data), "view": _sha1(data)}
         if rel.startswith(('event/scene/', 'menu/mapname/')):
-            raise ValueError('This archive is generated from the project’s world map or encounter settings.')
+            raise ValueError('This archive is generated from the projectÃ¢â‚¬â„¢s world map or encounter settings.')
         raw = read(rel)
         original_meta = json.loads(json.dumps(meta))
         edits = meta.setdefault("editor", {}).setdefault(integrated_content.KEY, {})
@@ -1445,6 +1445,10 @@ class Handler(SimpleHTTPRequestHandler):
             generated.update(psp_resource_skills.project(
                 effective, psp_values["hpPerMp"], psp_values["mpInfusionHpCost"], psp_values["mpInfusionMpGain"],
             ))
+        if value["pspSpellRuntime"]:
+            generated[weapon_mods.ENGLISH] = psp_resource_skills.spell_text(
+                effective(weapon_mods.ENGLISH), menu_runtime.battle_capacity_supported(self.config),
+            )
         editor = meta.get('editor', {})
         custom = world_map.custom(value, editor)
         if any(value[key] for key in battle_encounters.FIGHTS) or world_map.active(meta):
@@ -1492,7 +1496,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                          replacements or defaults)
                 if pending and not replacements:
                     sample = ', '.join(sorted(pending)[:3])
-                    raise ValueError(f"Support or Ailments is used in {len(pending)} battle or scene files, including {sample}. Choose replacements under AI Plus → Remove AI Plus, or update those assignments first.")
+                    raise ValueError(f"Support or Ailments is used in {len(pending)} battle or scene files, including {sample}. Choose replacements under AI Plus Ã¢â€ â€™ Remove AI Plus, or update those assignments first.")
                 generated.update(pending)
                 ai_files.update(pending)
             for rel, original in extra_text.items():
@@ -1785,6 +1789,8 @@ class Handler(SimpleHTTPRequestHandler):
                     next_state["applied"]["pspActionSkillFiles"] = [
                         class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,
                     ]
+                elif value["pspSpellRuntime"]:
+                    next_state["applied"]["pspActionSkillFiles"] = [weapon_mods.ENGLISH]
                 if value["levelCap99"]:
                     next_state["applied"]["levelCapFiles"] = [class_change.BATTLE]
                 if value["dorgaluaXLFix"]:
@@ -2328,7 +2334,7 @@ def main():
     print(f"  projects  : {project_root}")
     print("Press Ctrl+C to stop.")
     if Handler.config.open_project():
-        print(f"  preparing project {Handler.config.open_project()!r} in the background…")
+        print(f"  preparing project {Handler.config.open_project()!r} in the backgroundÃ¢â‚¬Â¦")
         _warm_integrated(Handler.config)
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
