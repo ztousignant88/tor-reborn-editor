@@ -308,7 +308,7 @@ def validate_expanded_loadout(config,project,value):
   if not project:raise ValueError('Open a project to use expanded spell and skill slots')
   if not battle_capacity_supported(config):raise ValueError('Expanded spell and skill slots require Steam 1.0.8.0')
 
-def prepare(config,value,project=None,class_payload=None,custom_icons=False,read=None):
+def prepare(config,value,project=None,class_payload=None,custom_icons=False,read=None,*,item_text_section=b''):
  v=settings(value)
  validate_world_event_expansion(config,project,v)
  validate_expanded_loadout(config,project,v)
@@ -342,11 +342,13 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  sections=modprep_sets.ini(sets,v['equipmentSetFreeSkills'])+modprep_equipperms.ini(permissions)
  sections+=custom_icon_ini(custom_icons)
  sections+=custom_classes_ini(v)
+ sections+=item_text_section
  hiring_section=shop_hiring_config(meta,v,read)
  sections+=hiring_section
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
  active=pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
+ active=active or bool(item_text_section)
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
  manifest=bundle();current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one

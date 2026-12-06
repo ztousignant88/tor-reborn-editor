@@ -25,6 +25,7 @@ from backend import ai_validation
 from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from backend import class_change
+from backend import item_text
 from backend import class_list_art
 from backend import dorgalua_xl
 from backend import generic_class_bodies
@@ -1136,7 +1137,7 @@ class Handler(SimpleHTTPRequestHandler):
                     read = self._project_payload(name, meta, config.state(), editor_view=True, reader_only=True)
                 else:
                     touched = set()
-                    _, defaults, _, _, _, _, _, read = self._project_payload(
+                    _, defaults, _, _, _, _, _, read, _ = self._project_payload(
                         name, meta, config.state(), editor_view=True, touched=touched)
                     content = self._integrated_edits(meta, defaults, read)
                     _content_cache_save(self, name, key, touched, content, defaults)
@@ -1499,6 +1500,12 @@ class Handler(SimpleHTTPRequestHandler):
             generated[class_change.BATTLE] = archive
         if value[battle_encounters.KEY] and not editor_view:
             battle_encounters.validate_battle_limit(effective(class_change.BATTLE))
+        item_text_section = b""
+        if not editor_view:
+            battle = effective(item_text.BATTLE)
+            updated_battle, item_text_section = item_text.prepare(battle)
+            if updated_battle != battle:
+                generated[item_text.BATTLE] = updated_battle
         if value["specialClassChange"] and not editor_view:
             groups = modprep_groups.settings(meta.get("editor", {}).get("communityClassGroups"))
             overrides = modprep_groups.override_settings(meta.get("editor", {}).get(modprep_groups.OVERRIDES))
@@ -1523,7 +1530,7 @@ class Handler(SimpleHTTPRequestHandler):
                 guest_files.update(retreats)
                 guest_files.update(f"event/chapter/chapter_{battle_encounters.CHAPTERS[c-1]}.dat"
                                    for chapters in guests.values() for c in chapters)
-        return value, generated, class_files, weapon_files, set_files, ai_files, runtime_payload, read
+        return value, generated, class_files, weapon_files, set_files, ai_files, runtime_payload, read, item_text_section
 
     def _export_class_change(self):
         name = self.config.open_project()
@@ -1531,7 +1538,8 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("Open the Class Change project to export it")
         with self.config.write_lock:
             meta = self.config.project(name)
-            value, generated, _, _, _, _, payload, read = self._project_payload(name, meta, self.config.state(), True)
+            value, generated, _, _, _, _, payload, read, item_text_section = self._project_payload(
+                name, meta, self.config.state(), True)
             if not value["specialClassChange"]:
                 raise ValueError("Enable and save Special Class Change first")
             files = {rel: read(rel) for rel in meta.get("files", {})}
@@ -1575,7 +1583,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return files[rel] if rel in files else read(rel)
                 hiring = menu_runtime.shop_hiring_config(meta, value, exported)
                 loadout_ini = loadout_controls.ini(exported) if value[loadout_controls.KEY] else b""
-                package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini)
+                package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section)
                 package.writestr("class-change-export.json", json.dumps({
                     "version": 1, "project": name, "settings": value,
                     "executableSHA256": executable_hash,
@@ -1605,7 +1613,7 @@ class Handler(SimpleHTTPRequestHandler):
             state = self.config.state()
             before = state.get("applied") or {}
             guest_files = set()
-            value, generated, class_files, weapon_files, set_files, ai_files, class_payload, read = self._project_payload(
+            value, generated, class_files, weapon_files, set_files, ai_files, class_payload, read, item_text_section = self._project_payload(
                 name, meta, state, bool(body.get("revertOthers")), progress, guest_files=guest_files)
             progress(53, "Comparing project and game files")
             files = dict(project_files)
@@ -1665,7 +1673,8 @@ class Handler(SimpleHTTPRequestHandler):
                 custom_action_icons |= any(row['bank'] != 'itemicon' and icon_import.archive_path(row['bank']) in others
                                            for row in icon_import.catalog(before.get('customIcons')))
             runtime = menu_runtime.prepare(self.config, value, name, class_payload, custom_action_icons,
-                                           read=lambda rel: generated[rel] if rel in generated else read(rel))
+                                           read=lambda rel: generated[rel] if rel in generated else read(rel),
+                                           item_text_section=item_text_section)
             if body.get("dryRun"):
                 return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"]}
             progress(74, "Checking files to write and restore")
