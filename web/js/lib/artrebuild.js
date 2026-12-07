@@ -98,6 +98,6 @@ export function patchIndices(leaf, indices, width, height) {
 export async function readIndexedPNG(bytes,expectedPalette,options={}){
  const image=await readRGBAPNG(bytes,options);
  if(image.png.colourType!==3||image.png.bitDepth!==8||image.png.interlaced)throw spritePNGCorrection('This sprite PNG needs its encoding corrected. Convert and preview to use the selected native palette.');
- if(!indexedPaletteMatches(image,expectedPalette))throw spritePNGCorrection('The PNG palette was changed or reordered. Convert and preview to map its colours to the selected native palette.');
+ if(!indexedPaletteMatches(image,expectedPalette,options))throw spritePNGCorrection('The PNG palette was changed or reordered. Convert and preview to map its colours to the selected native palette.');
  return {width:image.width,height:image.height,indices:image.indices};
 }

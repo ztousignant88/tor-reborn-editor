@@ -57,6 +57,39 @@ def _effect_targets(pack, table, read):
     return fixes, extra
 
 
+def _stock_spellbook_fixes(books, effects, table, read):
+    candidates = {}
+    for item in range(min(books.count, STOCK_ITEM_COUNT)):
+        row = books.row(item)
+        if row[2] != 34:
+            continue
+        effect = struct.unpack_from("<H", row, 4)[0]
+        if not 0 < effect < effects.count or not effects.row(effect)[2]:
+            continue
+        # The Arcana picker uses the book's text ID, even when its spell's
+        # effect has its own valid name and description.
+        for field in (42, 10):
+            ident = struct.unpack_from("<H", row, field)[0] - 1000
+            if not 0 < ident < STOCK_ITEM_COUNT or ident in candidates:
+                continue
+            index = STOCK_TEXT_START + ident
+            pair = _row_keys(table, index)
+            if b"" in pair:
+                candidates[ident] = pair
+    if not candidates:
+        return {}
+    texts = read_archive(read(ENGLISH))
+    fixes = {}
+    for ident, pair in candidates.items():
+        keys = _text_keys(ident)
+        fixed = tuple(old or (key if texts.get(key.decode("ascii"), b"").strip().upper()
+                              not in (b"", b"NOT USED") else b"")
+                      for old, key in zip(pair, keys))
+        if fixed != pair:
+            fixes[STOCK_TEXT_START + ident] = fixed
+    return fixes
+
+
 def _extend_table(table, fixes, targets, capacity):
     item_fallback = _row_keys(table, STOCK_TEXT_START)
     effect_fallback = _row_keys(table, EFFECT_STOCK_START)
@@ -97,6 +130,8 @@ def prepare(data, read=None):
     if text.row_size != 24 or text.count < STOCK_TEXT_START + STOCK_ITEM_COUNT:
         raise ValueError("Custom item and effect names need the stock battle text layout")
     fixes, extra_effects = _effect_targets(pack, text, read) if read else ({}, {})
+    if read:
+        fixes.update(_stock_spellbook_fixes(table, Xlce(pack.entry(EFFECT_ENTRY)), text, read))
     if not (items or fixes or extra_effects):
         return data, b""
     targets = {EXTRA_TEXT_START + item - STOCK_ITEM_COUNT: _text_keys(item) for item in items}

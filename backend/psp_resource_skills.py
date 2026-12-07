@@ -1,9 +1,10 @@
 """Project overlay for the PSP skills adapted to Reborn's resources."""
 
+import json
 from pathlib import Path
 import struct
 
-from . import weapon_mods
+from . import psp_action_skills, weapon_mods
 from tools.menu_mods.compiler.class_text import patch_archive
 from tools.menu_mods.compiler.tor_formats import Xlce
 
@@ -19,6 +20,7 @@ INFUSIONS = {288: 568, 289: 569}
 BOOKS = {240: (90, 241), 313: (163, 312)}
 RUNTIME_TAG = 0x5350
 SPELL_RECIPE = Path(__file__).resolve().parents[1] / "web/data/mods/psp-spells.json"
+RESOURCE_RECIPE = SPELL_RECIPE.with_name("psp-tp-spells.json")
 
 
 def effect_rows(effects, operations):
@@ -96,16 +98,8 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
     battle = archive.rebuild(weapon_mods.rebuild_pakd(pack, {
         16: effects.replace(effect_edits), 25: skills.replace(skill_edits),
     }))
-    art, bank = weapon_mods.unpack(read(weapon_mods.SKILL_ART))
-    textures = weapon_mods.texture_bank(art.original)
-    additions = {}
-    for ident, donor in ((288, 262), (289, 783)):
-        name = f"icon_skill_{ident:04d}"
-        if name not in textures:
-            additions[name] = weapon_mods.rename_texture(textures[f"icon_skill_{donor:04d}"], name)
-    icons = art.rebuild(weapon_mods.rebuild_pakd(bank, {
-        0: weapon_mods.TextureArc(bank.entry(0)).append(additions),
-    })) if additions else art.original
+    icon_recipe = json.loads(RESOURCE_RECIPE.read_bytes())["infusionIcons"]
+    icons = psp_action_skills.skill_icons(read(weapon_mods.SKILL_ART), icon_recipe)
     text = read(weapon_mods.ENGLISH)
     descriptions = {}
     descriptions[568] = ("HP Infusion", f"Spend all current MP to restore {hp_per_mp} HP per MP spent, up to max HP.")

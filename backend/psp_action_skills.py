@@ -1,5 +1,7 @@
 """Project overlay for the experimental PSP action skills."""
 
+from base64 import b64decode
+from hashlib import sha256
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -48,6 +50,36 @@ def value_ini(value):
     )
 
 
+def skill_icons(data, records):
+    art, bank = weapon_mods.unpack(data)
+    bank_textures = weapon_mods.texture_bank(art.original)
+    icon_arc = weapon_mods.TextureArc(bank.entry(0))
+    resources = {resource.name: resource for resource in icon_arc.resources}
+    additions, upgrades = {}, {}
+    for record in records:
+        name = f"icon_skill_{record['skill']:04d}"
+        current = bank_textures.get(name)
+        if current is not None and not record.get("iconPixels"):
+            continue
+        donor = bank_textures[f"icon_skill_{record['icon']:04d}"]
+        fallback = weapon_mods.rename_texture(donor, name)
+        pixels = record.get("iconPixels")
+        replacement = weapon_mods.make_btx(donor, name, b64decode(pixels, validate=True)) if pixels else fallback
+        if current is None:
+            additions[name] = replacement
+        elif replacement != current and (current == fallback or
+                (record.get("stockIconSHA256") and sha256(current).hexdigest() == record["stockIconSHA256"])):
+            index = resources[name].index
+            offset = u32(icon_arc.data, 48 + 4 * index) + 32
+            upgrades[offset] = replacement
+    textures = bytearray(icon_arc.data)
+    for offset, replacement in upgrades.items():
+        textures[offset:offset + len(replacement)] = replacement
+    return art.rebuild(weapon_mods.rebuild_pakd(bank, {
+        0: weapon_mods.TextureArc(bytes(textures)).append(additions),
+    })) if additions or upgrades else art.original
+
+
 def project(read, gluttony_mp=30, sneak_attack_bonus=50):
     archive, pack = weapon_mods.unpack(read(weapon_mods.BATTLE))
     effects, skills = (Xlce(pack.entry(i)) for i in (16, 25))
@@ -71,17 +103,7 @@ def project(read, gluttony_mp=30, sneak_attack_bonus=50):
     battle = archive.rebuild(weapon_mods.rebuild_pakd(pack, {
         16: effects.replace(effect_edits), 25: skills.replace(skill_edits),
     }))
-    art, bank = weapon_mods.unpack(read(weapon_mods.SKILL_ART))
-    bank_textures = weapon_mods.texture_bank(art.original)
-    additions = {}
-    for record in recipe():
-        name = f"icon_skill_{record['skill']:04d}"
-        if name not in bank_textures:
-            donor = bank_textures[f"icon_skill_{record['icon']:04d}"]
-            additions[name] = weapon_mods.rename_texture(donor, name)
-    icons = art.rebuild(weapon_mods.rebuild_pakd(bank, {
-        0: weapon_mods.TextureArc(bank.entry(0)).append(additions),
-    })) if additions else art.original
+    icons = skill_icons(read(weapon_mods.SKILL_ART), recipe())
     text = read(weapon_mods.ENGLISH)
     gluttony_help = f"Consume a Jack-o'-Lantern to restore up to {gluttony_mp} MP.".encode("ascii")
     sneak_help = f"Deal {sneak_attack_bonus}% more damage with a melee attack from behind.".encode("ascii")

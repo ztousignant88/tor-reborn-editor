@@ -10,8 +10,8 @@ export async function convertSpritePNG(png,palette,{width,height,bpp}={}){
  const image=await readRGBAPNG(png,{width,height}),preservedIndices=indexedPaletteMatches(image,palette)&&image.indices.every(n=>n<2**bpp),mapped=preservedIndices?{indices:image.indices,changedAlpha:0,meanColourError:0}:quantizeBody(image.rgba,palette,bpp);
  return {...mapped,width:image.width,height:image.height,originalRGBA:image.rgba,preservedIndices,png:image.png};
 }
-export async function readSpritePNG(png,palette,{width,height,bpp,colourMode='indexed'}={}){
+export async function readSpritePNG(png,palette,{width,height,bpp,colourMode='indexed',usedSlotsOnly=false}={}){
  if(!['indexed','remap'].includes(colourMode))throw new Error('Invalid sprite colour mode');if(colourMode==='remap')return convertSpritePNG(png,palette,{width,height,bpp});
- const image=await readIndexedPNG(png,palette,{width,height});if(image.indices.some(n=>n>=2**bpp))throw spritePNGCorrection('Some colour slots exceed this sprite’s native palette. Convert and preview to map them to supported colours.');return image;
+ const image=await readIndexedPNG(png,palette,{width,height,usedSlotsOnly});if(image.indices.some(n=>n>=2**bpp))throw spritePNGCorrection('Some colour slots exceed this sprite’s native palette. Convert and preview to map them to supported colours.');return image;
 }
 export function spriteConversionNote(image){return image.preservedIndices?'PNG encoding corrected; the original native colour slots were preserved exactly.':`Colours mapped to the selected native palette; average visible colour difference ${image.meanColourError.toFixed(2)}/255. ${image.changedAlpha} partially transparent pixels made opaque or transparent (50% threshold). Review colours and faction palette variants before saving.`;}

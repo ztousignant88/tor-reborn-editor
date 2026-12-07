@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 4, 2026**
+**December 6, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -61,6 +61,10 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 **Formulas:** Open **Stats & Values → Others → Formulas** to edit HP Damage, Accuracy, HP Healing, and MP Damage weights. Each profile lists its stock values and the equipment and effect records that currently reference it. Select a record from **Used by** to open it. Save and apply the project to use your changes in game.
 
 **Create a class.** Open **Files → Art importer/exporter → Create new class**. Choose the class whose rules you want to copy, enter the in-game name and description, then choose its artwork. You can keep the base class art, reuse a saved project character, or import body sheets and a portrait. The preview shows the new class number and whether it can share the base class mark. Save the preview to your project, then use **Files → Apply project** to test it. You can edit the class later in **Stats & Values → Classes**.
+
+**Create skills, spells, items and equipment.** In **Files → Art importer/exporter**, choose **Create skill or spell** or **Create item or equipment**. Choose an existing entry to copy, enter the in-game name and description, and reuse its icon or import a 64 × 64 PNG. Spell creation can also create a linked spellbook. Equipment copied from a relic inherits the donor's upgrade rules and appears in the Save Editor's relic picker after Apply Project.
+
+**Preview a custom weapon.** Export the base weapon sheet, keep its layout and frame positions, then import your edited PNG. The preview plays the base and new weapon on the same character. Switch directions, pause or step through the attack to check the hand placement. The new weapon uses the donor's timing and projectile settings. Check projectile flight and impact in battle.
 
 **Import character helpers:** In **Files → Art importer/exporter**, choose **Import character** or **Create an independent character**. Beneath the body sheets, enable **Use my own aura and mask sheets** to supply PNGs at the displayed native sizes. Supplied sheets use their full RGBA channels and appear in the rebuild preview. Export with helper artwork enabled to obtain matching templates.
 

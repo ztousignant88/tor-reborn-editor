@@ -315,6 +315,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "dataRoot": str(self.config.data_root),
                     "readOnly": self.config.read_only,
                     "artImportVersion": 2,
+                    "artEntryVersion": 1,
                     "spellVisualVersion": 1,
                     "spellVisuals": project_editor.get("spellVisuals", {}),
                     "customCharacterVersion": 1,
@@ -1101,6 +1102,7 @@ class Handler(SimpleHTTPRequestHandler):
         files = (config.project_dir(name)/PROJECT_FILE, config.project_root/STATE_FILE,
                  Path(map_backdrops.__file__), Path(psp_action_skills.__file__), psp_action_skills.RECIPE,
                  Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE,
+                 psp_resource_skills.RESOURCE_RECIPE,
                  *(config.data_root / rel for rel in (TABLE_NAME, class_change.BATTLE, class_change.MENU,
                                                       map_backdrops.ARCHIVE, map_backdrops.SYSTEM)),
                  *sorted(battle_encounters.ROOT.iterdir()))
@@ -1949,8 +1951,8 @@ def _stage_art_project(config, body, project_view=None):
     if class_sprite is not None:
         if not into_open or entries != [] or new_icon is not None:
             raise ValueError('Save class-list artwork into the open project.')
-    elif not isinstance(entries, list) or len(entries) > 128 or (not entries) != (new_icon is not None):
-        raise ValueError("Choose one new icon or 1 to 128 rebuilt art files")
+    elif not isinstance(entries, list) or len(entries) > 128 or (not entries and new_icon is None):
+        raise ValueError("Choose an icon or rebuilt art files")
     title = body.get("title", "Art import")
     if not isinstance(title, str) or len(title) > 200:
         raise ValueError("invalid art import title")
@@ -1988,8 +1990,8 @@ def _stage_art_project(config, body, project_view=None):
                 raise ValueError('Invalid icon texture payload')
             btx = base64.b64decode(encoded, validate=True)
             rebuilt = icon_import.append(raw, visible, icon, btx)
-            entries = [{'path': rel, 'expectedSHA256': hashlib.sha256(visible).hexdigest(),
-                        'data': base64.b64encode(rebuilt).decode('ascii')}]
+            entries = [*entries, {'path': rel, 'expectedSHA256': hashlib.sha256(visible).hexdigest(),
+                                  'data': base64.b64encode(rebuilt).decode('ascii')}]
         added_registrations = art_registry.registrations(body.get("registrations"))
         added_characters = art_registry.characters(body.get("characters"))
         registered_new = {entry["path"] for entry in added_registrations}
@@ -2051,7 +2053,8 @@ def _stage_art_project(config, body, project_view=None):
             for rel, path, data in changes:
                 copy = stage / "files" / rel
                 base_data = None
-                if rel in content and (icon is not None or class_icon is not None and rel == class_list_art.ARCHIVE) or (class_picture is not None and rel in content and rel == 'menu/texture_x4/com_class.dat'):
+                if rel in content and (icon is not None and rel == icon_import.archive_path(icon["bank"]) or
+                                       class_icon is not None and rel == class_list_art.ARCHIVE) or (class_picture is not None and rel in content and rel == 'menu/texture_x4/com_class.dat'):
                     base_data = read(rel)
                 elif rel in content:
                     base_data = read(rel)

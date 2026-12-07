@@ -38,8 +38,11 @@ class TextureArc:
         if not count or count != n or 48 + 4*n > len(data):
             raise FormatError("Expected one resource offset per texture")
         offsets = [u32(data, 48+4*i) for i in range(n)]
-        if offsets != sorted(set(offsets)) or any(o % 32 for o in offsets):
+        if offsets != sorted(set(offsets)) or any(o % 16 for o in offsets):
             raise FormatError("Invalid ARC resource offsets")
+        # Earlier browser-built archives could carry the stock 16-byte trailer
+        # between the last stock icon and the first appended icon.
+        legacy_alignment = any(o % 32 for o in offsets)
         pos = align(48+4*n)
         last = offsets[-1]
         last_end = last+align(32+u32(data, last))
@@ -61,6 +64,11 @@ class TextureArc:
             stop = offsets[index+1] if index+1 < n else last_end
             if start+32 > stop or u16(data, start+4) != 32 or start+32+u32(data, start) > stop:
                 raise FormatError("Invalid ARC resource wrapper")
+            if legacy_alignment:
+                aligned_end = start + align(32 + u32(data, start))
+                if aligned_end > stop or stop - aligned_end not in (0, 16) or any(data[aligned_end:stop]):
+                    raise FormatError("Invalid padding in a browser-built ARC")
+                stop = aligned_end
             if data[start+32:start+36] != b"btx\0":
                 raise FormatError("Expected BTX texture")
             self.resources.append(Resource(name, big if flag else small, index,

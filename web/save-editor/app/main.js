@@ -10,6 +10,7 @@ import { itemArt, abilityArt } from '/js/ui/iconart.js';
 import { rgbaCanvas, textureCanvas } from '/js/ui/texcanvas.js';
 import { loadIconArchive } from '/js/game/icons.js';
 import { source, useInstalledGameData } from '/js/game/source.js';
+import { relicProfiles } from '/js/game/artnewentry.js';
 import {
   SaveData, UNIT, STATS, EDITABLE_PARTS, SLOT_NAMES, SLOT_TYPES, INVENTORY,
   NAMED_BASE, CUSTOM_BASE, MAX_STOCK, SNAPSHOT, WARREN, CHAOS_FRAME, UNLOCKS,
@@ -674,8 +675,8 @@ function commodityList(test) {
 
 /**
  * Relic equipment ids. The game keeps relics only as numbered copies (3000+n),
- * never as stock counts. The list comes from the TO:R Editor's armament schema
- * (community Nightmare modules), which tags each relic "(relic)".
+ * never as stock counts. Include the installed upgrade profiles so custom
+ * equipment appears alongside stock relics from the schema.
  */
 const isRelic = (id) => !!state.relics?.has(id);
 async function loadRelicIds() {
@@ -687,7 +688,8 @@ async function loadRelicIds() {
     state.enums = { damageType: opts('physical_affinity'), race: opts('tribe_affinity'), element: opts('element_affinity'),
       itemType: opts('item_type').filter((o) => !/not used/.test(o.name)) };
     const field = fields.find((f) => f.options?.some((o) => /\(relic\)/.test(o[1])));
-    return new Set(field.options.filter((o) => o[0] < 1000 && /\(relic\)/.test(o[1])).map((o) => o[0]));
+    return new Set([...(field?.options ?? []).filter((o) => o[0] < 1000 && /\(relic\)/.test(o[1])).map((o) => o[0]),
+      ...relicProfiles(state.tables.dat.pakd).keys()]);
   } catch (e) {
     console.warn('relic list:', e);
     return new Set();
