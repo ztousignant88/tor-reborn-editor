@@ -159,6 +159,7 @@
     "97ac9df13f5ac220a145cdc29ff7ba75e927cc3569cd7a619caa1bd32ba2e130",
     "982a0f1d779789013d923c9f6260fea5d911dd7fb6bf86b2a211c8cd39742cbe",
     "996602baee7fbe32d852ebbf05028dd807f763afbf254a28745ed904c420a95b",
+    "9ade9285816d3353051ec0c2db5b1e6f682eb53aab8b1515407bad0eb27d81b5",
     "9d0090e4d777d39880adce01166d9bb6dc91526543d2f8aa8d15c9566599ca8c",
     "9d05e308e76a43ffc61551666dc8ee7b18e6ff0027a026c2a1390f15c5a7ab0b",
     "9d5344f60acde73426891ffa6852a02c42769457a9e93c494eb9aa4bc5b764cc",
@@ -283,7 +284,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "9ade9285816d3353051ec0c2db5b1e6f682eb53aab8b1515407bad0eb27d81b5",
+      "dllSHA256": "4d1e456abf0ead4234fe828d5936c9e154618ae42b3d3496b90e604735bd30bc",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -350,7 +351,8 @@
         "lizardmanAgile",
         "lamiaAgile",
         "orcAgile",
-        "skeletonAgile"
+        "skeletonAgile",
+        "oneSexClasses"
       ]
     }
   },

@@ -206,7 +206,9 @@ export class RaceRules {
       options.push({ id, name: [...(names.get(id) ?? [])].join(' / ') || `Class art ${id}`,
                      art: () => this.iconCanvas(id, 0.5) });
     }
-    return options.sort((a, b) => Number(!names.has(a.id)) - Number(!names.has(b.id)) || a.name.localeCompare(b.name));
+    options.sort((a, b) => Number(!names.has(a.id)) - Number(!names.has(b.id)) || a.name.localeCompare(b.name));
+    // 255: no picture. With Integrated Mods › Miscellaneous › One-sex classes on, the class is hidden from these units.
+    return [{ id: NO_ICON, name: 'None (not available with One-sex classes)' }, ...options];
   }
 
   async setPicture(set, scale) {
@@ -294,6 +296,19 @@ export class RaceRules {
             art.append(picker);
           }
           card.append(art);
+          // One-sex classes: None (255) art hides the class from that sex only with the Misc switch on.
+          const blank = columns.filter((col) => this.classRow(c)[col] === NO_ICON);
+          if (blank.length) {
+            const oneSex = !!this.ed.menuMods?.value?.oneSexClasses;
+            const who = blank.length === columns.length ? 'every unit in this set'
+              : blank.map((col) => col === ICON_HUMAN_MALE ? 'male units' : col === ICON_HUMAN_FEMALE ? 'female units' : 'this race').join(' and ');
+            const note = document.createElement('small');
+            note.className = 'hint' + (oneSex && blank.length < columns.length ? '' : ' warn');
+            note.textContent = oneSex
+              ? (blank.length === columns.length ? `No menu art: hidden from ${who}.` : `Not available to ${who} (One-sex classes).`)
+              : `No menu art for ${who}: the game shows a placeholder. Turn on Integrated Mods › Miscellaneous › One-sex classes to hide the class from them instead.`;
+            card.append(note);
+          }
         }
         grid.append(card);
       }

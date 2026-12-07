@@ -27,7 +27,8 @@ BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 
 MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
                'faerieFly': 'FaerieFly', 'ghostTeleport': 'GhostTeleport',
                'lizardmanAgile': 'LizardmanAgile', 'lamiaAgile': 'LamiaAgile',
-               'orcAgile': 'OrcAgile', 'skeletonAgile': 'SkeletonAgile'}
+               'orcAgile': 'OrcAgile', 'skeletonAgile': 'SkeletonAgile',
+               'oneSexClasses': 'OneSexClasses'}
 
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
@@ -45,6 +46,7 @@ LABELS['aiDefaultHealingWeights']='Default HP healing weights'
 LABELS['offhandDamageFix']='Two-handed weapon and empty offhand fix'
 LABELS['armorResistanceFix']='Armor physical resistance fix'
 LABELS['dorgaluaXLFix']='XL Dorgalua fix'
+LABELS['oneSexClasses']='One-sex classes'
 LABELS['floatHoverFix']='Floating races keep their hover with Fly or Teleport'
 LABELS.update(gremlinFly='Gremlins fly',faerieFly='Faeries fly',ghostTeleport='Ghosts teleport')
 LABELS.update(lizardmanAgile='Lizardmen are Agile 3/4',lamiaAgile='Lamias are Agile 3/4',
