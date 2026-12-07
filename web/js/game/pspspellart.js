@@ -5,7 +5,6 @@ import { artPixels } from '../ui/artpixels.js';
 import { parsePakd, view } from '../lib/pakd.js';
 import { readRGBAPNG } from '../lib/pngrgba.js';
 import { rebuildTexturePixels } from '../lib/bc7encode.js';
-import { sha256 } from '../lib/artfiles.js';
 
 const circle = (x, y, cx, cy, rx, ry) => Math.hypot((x-cx)/rx, (y-cy)/ry);
 
@@ -55,8 +54,7 @@ export async function pspSpellArtwork(recipe, pack, loadImage) {
       const leaf=record.payload.subarray(at,at+v.getUint32(0,true));
       record.payload.set(patchTextureData(leaf,rebuilt.data),at);
     }
-    const previous = records.get(icon.name);
-    return {...icon,previousDigest:previous ? await sha256(previous.payload) : null,
+    return {...icon,
       header:btoa(String.fromCharCode(...record.header)),
       payload:btoa(String.fromCharCode(...record.payload))};
   }));

@@ -4,6 +4,7 @@ import {parsePakd,parseXlce,view}from '../lib/pakd.js';
 import {parseArc,buildArc}from './artregistry.js';
 import {isCustomIconId}from './customicons.js';
 import {rebuildPakd}from '../lib/artrebuild.js';
+import {sha256} from '../lib/artfiles.js';
 export const PSP_ICON_PATH='menu/texture_x4/spell_icon.dat';
 export const sameBytes=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const hex=s=>Uint8Array.from(s.match(/../g)??[],n=>parseInt(n,16)),base64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -114,7 +115,7 @@ export function planPspReagents(recipe, dat, waive) {
   return staged;
 }
 
-export function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment){
+export async function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment){
  if(recipe.version!==1||!recipe.spells?.length)throw new Error('Unsupported PSP restoration recipe');const staged=new Map(),effects=parseXlce(parsePakd(dats.get('battle/battle_data_release.dat').pack).entries[16].data),legacyTest=recipe.legacySignature?.every(s=>s.rows.some(row=>sameBytes(effects.row(s.id),hex(row))));
  const reagentIds = new Set(reagentSpells(recipe).map(patch => patch.row));
  for(const p of recipe.patches){
@@ -145,8 +146,7 @@ export function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment){
   const current = byName.get(icon.name);
   const payload = base64(icon.payload);
   if (!current || sameBytes(current.payload, payload)) continue;
-  if (!(icon.legacyPayloads ?? []).some(prior => sameBytes(current.payload, base64(prior))) &&
-      !(icon.legacySHA256 ?? []).includes(icon.previousDigest)) {
+  if (!icon.legacySHA256?.length || !icon.legacySHA256.includes(await sha256(current.payload))) {
    throw new Error(`Spell icon ${icon.name} has different custom art. No restoration changes were made.`);
   }
   updated.set(icon.name, {...current, payload});

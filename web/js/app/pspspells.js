@@ -60,7 +60,7 @@ export class PspSpells{
     if(!response.ok)throw new Error('Missing spell illustration: '+path);
     return new Uint8Array(await response.arrayBuffer());
   });
-  const states=planPspSpells(recipe,dats,enable,waive,this.equipment),icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
+  const states=await planPspSpells(recipe,dats,enable,waive,this.equipment),icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
   if(icon)pending=sameBytes(icon.after,this.iconBaseline)?null:{path:PSP_ICON_PATH,bytes:await encodeDat(icon.after,this.iconDat.entryName),originalSize:this.iconDat.originalSize,dat:this.iconDat};
   for(const s of states)if(!sameBytes(s.dat.pack,s.before))throw new Error('Game data changed while preparing the restoration. Try again.');
   for(const s of states){
