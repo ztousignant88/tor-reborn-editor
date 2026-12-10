@@ -1732,9 +1732,11 @@ class Handler(SimpleHTTPRequestHandler):
             forced_restore.update(guest_restore)
             forced_restore.update(set(others) & set(before.get("pspActionSkillFiles", [])))
             skipped_saves = set()
+            save_notes = []
             if before.get("classChangeFiles") and not value["specialClassChange"]:
-                class_change.assert_can_remove(skipped_saves)
-            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), value, skipped_saves)
+                save_notes += class_change.removal_notes(skipped_saves)
+            save_notes += weapon_mods.removal_notes((state.get("menuRuntime") or {}).get("settings", {}), value, skipped_saves)
+            save_notes = sorted(set(save_notes))
             progress(67, "Checking compatibility and runtime files")
             removed = set(others) if body.get("revertOthers") else forced_restore
             if not value[battle_encounters.KEY]:
@@ -1763,7 +1765,7 @@ class Handler(SimpleHTTPRequestHandler):
                     outside_changes.add(rel)
             changed = changed + sorted(outside_changes - set(changed))
             if body.get("dryRun"):
-                return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
+                return {"files": plan, "changed": changed, "saveNotes": save_notes, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
             progress(74, "Checking files to write and restore")
             if not body.get("revertOthers") and "battle/battle_data_release.dat" in files and any(
                 entry["path"].startswith("object/") and entry["path"] not in files
@@ -1922,9 +1924,10 @@ class Handler(SimpleHTTPRequestHandler):
         skipped_saves = set()
         with self.config.write_lock:
             state = self.config.state()
-            if (state.get("applied") or {}).get("classChangeFiles"):
-                class_change.assert_can_remove(skipped_saves)
-            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), menu_runtime.settings(), skipped_saves)
+            notes = class_change.removal_notes(skipped_saves) if (state.get("applied") or {}).get("classChangeFiles") else []
+            notes += weapon_mods.removal_notes((state.get("menuRuntime") or {}).get("settings", {}), menu_runtime.settings(), skipped_saves)
+            if notes:
+                raise ValueError(f"{notes[0]}. Use Apply Project to review the save compatibility warnings before removing mods.")
             runtime = menu_runtime.prepare(self.config, menu_runtime.settings())
             files = self._backed_up_files()
             table_path = self.config.data_root / TABLE_NAME

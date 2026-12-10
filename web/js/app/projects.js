@@ -161,7 +161,8 @@ export class Projects {
       plan.changed.length ? `Changed in the game since "${pick}" was saved (by another mod or a direct save). Applying replaces them:\n${list(plan.changed)}` : '',
       others.length ? `Restore ${plural(others.length, 'file')} to the pre-project game data:\n${list(others)}` : '',
       runtimeFiles.length ? `Updates menu runtime files beside the game executable: ${runtimeFiles.join(', ')}.\nEnabled: ${(plan.runtime.enabled??[]).join(', ')||'normal game behaviour'}. Close the game before applying; these changes take effect on the next launch.` : '',
-      plan.skippedSaves?.length ? `Mod compatibility could not be checked for these saves. Keep any mods those saves rely on before loading them.\n${list(plan.skippedSaves)}` : '',
+      plan.skippedSaves?.length ? `Mod compatibility could only be checked in part or could not be checked for these saves. Keep any mods those saves rely on before loading them.\n${list(plan.skippedSaves)}` : '',
+      plan.saveNotes?.length ? `Saves still holding content this Apply removes:\n${list(plan.saveNotes)}\nRemoved content may appear as placeholders when you load an affected save.` : '',
       'Originals are backed up the first time a file is changed.',
     ].filter(Boolean).join('\n\n');
     if (!confirm(text)) { this.ctx.setStatus('Apply cancelled. Nothing was changed.'); return; }

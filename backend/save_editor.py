@@ -101,17 +101,33 @@ def load_archive(raw):
     return archive, block.payload
 
 
+NORMAL_SAVE_MAIN = 383896
+
+
 def mod_removal_saves(skipped):
+    """Inspect normal saves and the party data in supported extended saves.
+
+    Suspended battles append battle data after the normal save prefix.
+    Check the party and report that the battle data was skipped.
+    """
     folder = Path.home() / "Documents/My Games/Tactics Ogre Reborn/Steam"
     for path in sorted(folder.glob("*/GAME-*.SAV")):
+        where = f"{path.parent.name}/{path.name}"
         try:
             _, main = load_archive(path.read_bytes())
-            if len(main) != 383896:
-                raise FormatError("Unsupported save layout for mod checks")
         except (OSError, FormatError):
-            skipped.add(path.name)
+            skipped.add(where)
             continue
-        yield path, main
+        extra = len(main) - NORMAL_SAVE_MAIN
+        if extra:
+            known_prefix = main[:4] in (b"\x02\x01\x00\x81", b"\x03\x01\x00\x81")
+            suspended = path.name.upper() == "GAME-00000101.SAV" and extra > 1_000_000
+            if not known_prefix or (extra != 300 and not suspended):
+                skipped.add(where)
+                continue
+            if suspended:
+                skipped.add(f"{where} (suspended battle: party checked, battle units unchecked)")
+        yield path, main[:NORMAL_SAVE_MAIN]
 
 
 def summarize(path):

@@ -263,12 +263,14 @@ def runtime(value,battle,menu,community_groups=(),overrides=None):
     return ini,payload
 
 
-def assert_can_remove(skipped_saves):
+def removal_notes(skipped_saves):
     """Keep an installed item provider while a normal PC save holds its marks."""
     r=recipe()
     start=r['itemStart']
     end=start+len(r['itemRows'])
+    notes=[]
     for path, main in mod_removal_saves(skipped_saves):
         at=0xc6+0x7b5*105+5*128+0x5f2
         if any(struct.unpack_from(f'<{end-start}H',main,at+2*start)):
-            raise ValueError(f'{path.name} still holds Special Class Change marks. Keep the mod active for that save.')
+            notes.append(f'{path.parent.name}/{path.name}: holds Special Class Change marks')
+    return notes

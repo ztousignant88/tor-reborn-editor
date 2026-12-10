@@ -432,13 +432,13 @@ def rogue_recruitment(data):
     return {(ROGUE_CLASS,i) for i in range(templates.count) if templates.row(i)[0x14]==1}
 
 
-def assert_can_remove(previous, value, skipped_saves):
-    """Refuse to leave a normal PC save equipped with removed content."""
+def removal_notes(previous, value, skipped_saves):
+    """List PC saves that still hold content from weapon mods being removed."""
     remove_ii = previous.get("proficiencyII") and not value["proficiencyII"]
     remove_throw = previous.get("throwReborn") and not value["throwReborn"]
     remove_rogues = previous.get("rougesReborn") and not value["rougesReborn"]
     if not (remove_ii or remove_throw or remove_rogues):
-        return
+        return []
     recipes = json.loads(checked_file("recipes.json"))
     skills = set(map(int, recipes["proficiencies"]["battleRows"]["25"])) if remove_ii else set()
     if (remove_ii and previous.get("throwReborn")) or (remove_throw and previous.get("proficiencyII")):
@@ -449,22 +449,24 @@ def assert_can_remove(previous, value, skipped_saves):
         rogues = json.loads(checked_file("rogues.json"))
         skills.update(map(int,rogues["battleRows"]["25"]))
     inventory = 0xc6+0x7b5*105+5*128+0x5f2
+    notes = []
     for path, main in mod_removal_saves(skipped_saves):
         if remove_throw and (
             any(struct.unpack_from("<16H",main,inventory+2*591))
             or any(struct.unpack_from("<2H",main,inventory+2*(0x300+579)))
         ):
-            raise ValueError(f"{path.name} still holds Throw Reborn equipment or items")
+            notes.append(f"{path.parent.name}/{path.name}: holds Throw Reborn equipment or items")
         if remove_rogues and struct.unpack_from("<H",main,inventory+2*(0x300+ROGUE_MARK-1000))[0]:
-            raise ValueError(f"{path.name} still holds a Bandit's Mark")
+            notes.append(f"{path.parent.name}/{path.name}: holds a Bandit's Mark")
         for i in range(105):
             unit = 0xc6+i*0x7b5
             if not main[unit]:
                 continue
             if remove_rogues and main[unit+0x88]==ROGUE_CLASS:
-                raise ValueError(f"{path.name} still has a unit in the Rogue class")
+                notes.append(f"{path.parent.name}/{path.name}: unit {i} is in the Rogue class")
             slots = 8 if main[unit+0x128:unit+0x12c] == b"TO8\x01" else 4
             if any(struct.unpack_from("<H",main,unit+0xf0+6*j)[0] in skills for j in range(slots)):
-                raise ValueError(f"{path.name} still has a skill equipped from a weapon mod being removed")
+                notes.append(f"{path.parent.name}/{path.name}: unit {i} has a skill from a mod being removed equipped")
             if remove_throw and any(591<=item<=606 for item in struct.unpack_from("<7H",main,unit+0x93)):
-                raise ValueError(f"{path.name} still has a throwing weapon equipped")
+                notes.append(f"{path.parent.name}/{path.name}: unit {i} has a throwing weapon equipped")
+    return notes
