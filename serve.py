@@ -26,7 +26,7 @@ from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from backend import class_change
 from backend import item_text
-from backend import psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
+from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
 from backend import generic_class_bodies
@@ -1107,6 +1107,7 @@ class Handler(SimpleHTTPRequestHandler):
         files = (config.project_dir(name)/PROJECT_FILE, config.project_root/STATE_FILE,
                  Path(map_backdrops.__file__), Path(psp_action_skills.__file__), psp_action_skills.RECIPE,
                  Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE, Path(psp_status_resists.__file__),
+                 Path(psp_equipment_ranks.__file__), psp_equipment_ranks.RECIPE,
                  Path(psp_ranked_skills.__file__), *sorted(psp_ranked_skills.ART.glob("*.png")),
                  *sorted(psp_status_resists.ART.glob('*.png')),
                  *(config.data_root / rel for rel in (TABLE_NAME, class_change.BATTLE, class_change.MENU,
@@ -1142,7 +1143,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             value = menu_runtime.project_settings(meta)
             if (any(value.get(k) for k in integrated_content.SETTINGS) or world_map.active(meta)
-                    or meta.get("editor", {}).get(map_backdrops.KEY)):
+                    or meta.get("editor", {}).get(map_backdrops.KEY) or meta.get("editor", {}).get("pspEquipmentRankTest")):
                 stored = _content_cache_load(self, name, key)
                 if stored:
                     content, defaults = stored
@@ -1360,6 +1361,7 @@ class Handler(SimpleHTTPRequestHandler):
                   | former_xl | former_loadout | set(applied.get("aiChoiceFiles", [])) | former_encounters
                   | former_addons | former_bodies)
         former.update(applied.get("guestRetreatFiles", []))
+        former.update(applied.get("pspEquipmentFiles", []))
         former.update(applied.get("pspActionSkillFiles", []))
         removed = set(applied.get("files", {})) - set(files) if editor_view or revert_others else set()
         def read(rel):
@@ -1487,6 +1489,10 @@ class Handler(SimpleHTTPRequestHandler):
             )
         if psp_ranked_skills.enabled(value):
             generated.update(psp_ranked_skills.project(effective, value))
+        legacy_gear = meta.get("editor", {}).get("pspEquipmentRankTest") is True
+        if legacy_gear or any(value[key] for key in psp_equipment_ranks.PARENTS):
+            languages = [self.config.rel(path) for path in self.config.resolve("localize").glob("LocalizeText_*.dat")]
+            generated.update(psp_equipment_ranks.project(effective, value, languages, legacy_gear))
         support = value[psp_status_resists.KEY]
         resists = value[psp_status_resists.RESIST_KEY]
         if value["pspSpellRuntime"] and (support or resists):
@@ -1736,6 +1742,7 @@ class Handler(SimpleHTTPRequestHandler):
             if before.get("name") == name:
                 guest_restore.update(set(others) & set(before.get("guestRetreatChapters", [])))
             forced_restore.update(guest_restore)
+            forced_restore.update(set(others) & set(before.get("pspEquipmentFiles", [])))
             forced_restore.update(set(others) & set(before.get("pspActionSkillFiles", [])))
             skipped_saves = set()
             save_notes = []
@@ -1859,6 +1866,9 @@ class Handler(SimpleHTTPRequestHandler):
                     source_chapters = {rel for rel in guest_files if rel.startswith("event/chapter/")}
                     next_state["applied"]["guestRetreatFiles"] = sorted(guest_files - source_chapters)
                     next_state["applied"]["guestRetreatChapters"] = sorted(source_chapters)
+                if meta.get("editor", {}).get("pspEquipmentRankTest") or any(value[k] for k in psp_equipment_ranks.PARENTS):
+                    next_state["applied"]["pspEquipmentFiles"] = sorted(rel for rel in generated
+                        if rel == weapon_mods.BATTLE or rel.startswith("localize/LocalizeText_"))
                 if value[psp_action_skills.KEY] or value[psp_resource_skills.KEY] or psp_ranked_skills.enabled(value):
                     next_state["applied"]["pspActionSkillFiles"] = [
                         class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,

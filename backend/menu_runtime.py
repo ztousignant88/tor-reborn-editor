@@ -17,7 +17,7 @@ from . import shop_hiring
 from . import hire_sprites
 from . import versus
 from . import world_map
-from . import psp_action_skills, psp_resource_skills, psp_ranked_skills
+from . import psp_action_skills, psp_resource_skills, psp_ranked_skills, psp_equipment_ranks
 from . import icon_import
 from tools.menu_mods.compiler import loadout_controls
 
@@ -33,8 +33,8 @@ MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
-FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS)
-LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS)
+FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
+LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 PILOT_MARKER='battle-capacity-pilot.ini'
 FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
@@ -61,6 +61,7 @@ LABELS['pspSpellRuntime']='PSP spell status fixes'
 LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
 LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS['pspSupportSkills']='PSP support skills'
+LABELS.update(psp_equipment_ranks.LABELS)
 LABELS.update({group['key']: group['title'] for group in psp_ranked_skills.CONTROLS})
 LABELS['pspResistSkills']='Restore all Resist skills'
 LABELS.update({'enemyFinishers': 'Automatic enemy finishers', 'enemyProficiency40': 'Enemy weapon proficiency rank 40', 'enemyProficiencyLevel': 'Enemy weapon proficiency follows level', 'enemyRandomSkills': 'Fill empty enemy skill slots', 'enemyRandomSpells': 'Fill empty enemy spell slots'})
@@ -136,6 +137,8 @@ def settings(value=None):
   if not isinstance(cards,list) or len(cards)!=4 or any(type(card)is not int or card not in CARD_IDS for card in cards):
    raise ValueError('Each starting card loadout needs four valid card choices')
  if value['enemyProficiencyLevel'] and value['enemyProficiency40']:raise ValueError('Choose one enemy weapon proficiency mode')
+ for child,parent in psp_equipment_ranks.PARENTS.items():
+  if value[child] and not value[parent]:raise ValueError(f'Enable {LABELS[parent]} to use {LABELS[child]}')
  if value['equipmentSetFreeSkills'] and not value['equipmentSetBonuses']:raise ValueError('Enable Equipment Set Bonuses to use slot-free skills')
  if value['specialClassChange'] and not value['modPreparation']:raise ValueError('Special Class Change requires Mod Preparation')
  if value['advancedBeastFamilies'] and not value['specialClassChange']:raise ValueError('Advanced beast families require Special Class Change')
@@ -182,6 +185,9 @@ def project_settings(meta):
   value={**value,'equipmentSetBonuses':True}
  if value is not None and not isinstance(value,dict):return settings(value)
  result={**(settings() if value is None else value),versus.MOD_KEY:versus.enabled_in(meta)}
+ if editor.get('pspEquipmentRankTest') is True:
+  for child,parent in psp_equipment_ranks.PARENTS.items():
+   result.setdefault(child, bool(result.get(parent)))
  if shop_hiring.PLAN in editor:
   result.update(shop_hiring.flags(shop_hiring.plan(editor[shop_hiring.PLAN])))
  if (value is None or world_map.EXPANSION not in value) and world_map.requires_expansion(editor):
@@ -225,6 +231,8 @@ def ini(value):
   + ('\r\n[PSPResistSkills]\r\nEnabled=1\r\n' if v['pspResistSkills'] and v['pspSpellRuntime'] else '')
   + ('\r\n[PSPResourceSkills]\r\nEnabled=1\r\n' if v[psp_resource_skills.KEY] or v['pspSpellRuntime'] else '')
   + (f"\r\n[PSPRankedSkills]\r\nEnabled=1\r\nLoremaster={int(v[psp_ranked_skills.LORE])}\r\nAugment={int(v[psp_ranked_skills.AUGMENT])}\r\n" if psp_ranked_skills.enabled(v) else '')
+  + (f"\r\n[PSPEquipmentRanks]\r\nLoremaster={int(v[psp_equipment_ranks.LORE])}\r\nAugment={int(v[psp_equipment_ranks.AUGMENT])}\r\n"
+     if any(v[key] for key in psp_equipment_ranks.PARENTS) else '')
   + (psp_action_skills.value_ini(v[psp_action_skills.VALUES]) if v[psp_action_skills.KEY] or v[psp_resource_skills.KEY] or psp_ranked_skills.enabled(v) else '')
   + icon_import.stock_skill_icons_ini(v)
   + ('\r\n[EnemyFinishers]\r\nEnabled=1\r\n' if v['enemyFinishers'] else '')

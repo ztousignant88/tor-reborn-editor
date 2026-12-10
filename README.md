@@ -88,6 +88,10 @@ On Steam 1.0.8.0, open **Integrated Mods → PSP Restoration** to enable **Lorem
 
 Expand the settings beneath either toggle to adjust attack, defense, healing, MP damage, the trained rank cap and extra ranks from equipment. Both trained caps default to 40 and can be set from 1 to 40. Loremaster also lets you set how much each matching rank reduces effective loyalty for recruitment. Save and apply the project, then restart the game.
 
+Under **PSP equipment**, select **Equipment spells**, **Elemental Augment equipment bonuses**, or **Loremaster equipment bonuses**. Selecting a toggle offers to enable its prerequisite. Turning off a prerequisite also turns off its equipment effects.
+
+On Steam 1.0.8.0, 71 items regain their original spells and charges, 143 items can grant Elemental Augment ranks, and 37 can grant Loremaster ranks. Ten relics keep their Reborn +30 weapon proficiency alongside their PSP bonus. Equipment with a conflicting custom rank or spell keeps that value.
+
 ## Expand Skill & Spell Slots
 
 On Steam **1.0.8.0**, open a project and enable **Integrated Mods → Expand Skill & Spell Slots**. It adds a second row of four slots to Spells and Skills in Unit Details. The Battles editor exposes the extra slots for roster assignments. The Save Editor uses the expanded slots after you apply the project.

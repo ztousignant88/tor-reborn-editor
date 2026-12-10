@@ -7,6 +7,7 @@
     "0004fdcc92cc176207d13f492dcb8007ea0bce6ff49cb2d81e23310351b53988",
     "00fc3a041ef632fe8b27bc42d42e80fa0ab12eaa8d1f3414d0fe0ae2ec9e7d7e",
     "021a2538937d240dcfbae9a2d1c00a09d1ce8d956ad3a61182986274c3658f9e",
+    "02a2a71cef79124765281c1282233fb752bb2b6f6a469e13aba968cf1d06a7ab",
     "0329965d15b4708151afc382abf2f582b0a1ff17d0ead811ae1aad68de5463f7",
     "034836f4355eb933bbdb0df36169e65a2d1c549063c521ee80ea52593c711464",
     "035a5bc067d4ed83e7c04c6203a2ba2fd953145ec0602a1fe5d8474a0fda87c5",
@@ -125,6 +126,7 @@
     "63e9263ae05f3836b4c50d0f5cf9bd7860eb1ef0e8c75a8ecc5b9e4158dd8103",
     "64831096c3ddd042ede852d2554b4e2c3ad603fc46596d196ef85ea28a7c1972",
     "65fb697b0c02e63ffc7e3462f6dde32a86ad59b9f0f0aaf825ea1acbfed4a699",
+    "660157053f66e446f0921eced86a627d7b4adcbc025ac7d51fb4509ba386b377",
     "66be1bdbaa5a3f8ff4c48f28afedf413bf773553767a6d16fd1a223240fd08f4",
     "684fb3af151bb3ec8804bbd00d44e7d824d3ea57626250240ae92f3babc795b4",
     "68b3a69723ad6e2bf754d589d3722d6e16afea2fed2741545accaaa74eabfbf7",
@@ -234,6 +236,7 @@
     "bedafc94a82baf440c8790bcbe4a6e7dd0ead2abcc1b18d4278381b365cce9e7",
     "bee14cd86d5cbb9c0d26d43df11b63357034f495cef29657816a2449915f811b",
     "bf0ae625d70464f906ac02a9f50f63a11823eea681ae4c98cef9f3c366ed1a28",
+    "c01a48c101d91b8aef50fb0735f2769075961ab65cf9b931b6d578becaf447ea",
     "c11ac25736152d22b5dc7eb55b608a58b4454925b30983bbfb772472a8f52554",
     "c2a8cf0e7d9f5b9ac5f82506a2055de106a62dedb50687e3a1ef45da1f26b66d",
     "c2d652a8347b3c923379ab8b8c188c28351f48bf815617eaea160131725d45fc",
@@ -319,7 +322,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "660157053f66e446f0921eced86a627d7b4adcbc025ac7d51fb4509ba386b377",
+      "dllSHA256": "534201ee8c2044fea7dd6758068fb91d5c671eeb7f6c30471dd8e33d427232c3",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -391,7 +394,9 @@
         "skeletonAgile",
         "oneSexClasses",
         "pspLoremasterSkills",
-        "pspAugmentSkills"
+        "pspAugmentSkills",
+        "pspLoreEquipment",
+        "pspAugmentEquipment"
       ]
     }
   },

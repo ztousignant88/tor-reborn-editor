@@ -216,6 +216,8 @@ static int ranked_option(const wchar_t *config, const wchar_t *key, int fallback
     return value >= low && value <= high ? value : fallback;
 }
 
+static int ranked_lore_equipment, ranked_augment_equipment;
+
 static void ranked_configure(const wchar_t *config) {
     /* The original combined loader wrote Enabled alone. */
     int lore = GetPrivateProfileIntW(L"PSPRankedSkills", L"Loremaster", 1, config);
@@ -230,9 +232,38 @@ static void ranked_configure(const wchar_t *config) {
     ranked_recruitment = (unsigned)ranked_option(config,L"LoreRecruitment",5,0,100);
 }
 
+/* Ten PSP items became Reborn proficiency relics. Keep
+ * their native +30 field intact. Use the resolved item row for relic copies,
+ * whose equipped IDs point to individual inventory records. */
+static uint8_t ranked_equipment_sum(const uint16_t *equipment, uint16_t skill) {
+    typedef uint8_t (*StockSum)(const uint16_t *,uint16_t);
+    typedef void *(*Manager)(void);
+    typedef const uint8_t *(*Item)(void *,uint16_t);
+    static const struct { uint16_t name; uint8_t native, psp; } relics[] = {
+        {24,1,36}, {49,2,35}, {110,4,34}, {137,5,36}, {165,7,33},
+        {188,8,33}, {219,10,38}, {243,11,25}, {270,12,38}, {338,18,37}
+    };
+    unsigned sum=((StockSum)(mm_base+0x3a1430))(equipment,skill);
+    if (!psp_ranked_enabled(skill) || !(skill < 31 ? ranked_lore_equipment : ranked_augment_equipment))
+        return (uint8_t)sum;
+    void *manager=((Manager)(mm_base+0x2e6f20))();
+    for (unsigned slot=0;slot<7;slot++) {
+        if (!equipment[slot]) continue;
+        const uint8_t *row=((Item)(mm_base+0x2e6ab0))(manager,equipment[slot]);
+        if (!row || row[0x4e]!=30) continue;
+        for (unsigned i=0;i<sizeof relics/sizeof relics[0];i++) {
+            if (relics[i].psp==skill && loadout_word(row+0x86)==relics[i].name &&
+                loadout_word(row+0x4c)==relics[i].native) { sum++; break; }
+        }
+    }
+    return (uint8_t)(sum>255 ? 255 : sum);
+}
+
 static int ranked_install(const wchar_t *config) {
     struct Site { uint32_t at, native; void *replacement; uint8_t size, original[8]; };
     struct Site sites[] = {
+        {0x448b5c,0x3a1430,ranked_equipment_sum,5,{0}},
+        {0x3f7adc,0x3a1430,ranked_equipment_sum,5,{0}},
         {0x388ca9,0x3893b0,ranked_attack_bridge,5,{0}},
         {0x388e41,0x3893b0,ranked_defense_bridge,5,{0}},
         {0x38a49c,0x38a790,ranked_heal_bridge,5,{0}},
@@ -250,9 +281,13 @@ static int ranked_install(const wchar_t *config) {
         {0x51d8d6,0x4474f0,ranked_menu,5,{0}},
     };
     size_t count = sizeof sites/sizeof *sites;
+    int pilot = GetPrivateProfileIntW(L"PSPEquipmentRankTest", L"Enabled", 0, config);
+    int lore_gear = GetPrivateProfileIntW(L"PSPEquipmentRanks", L"Loremaster", pilot, config);
+    int augment_gear = GetPrivateProfileIntW(L"PSPEquipmentRanks", L"Augment", pilot, config);
+    size_t first = (lore_gear || augment_gear) ? 0 : 2;
     /* The Proficiency II UI shim handles the last two calls itself. */
     if (GetPrivateProfileIntW(L"Proficiencies",L"Enabled",0,config)) count -= 2;
-    for (size_t i=0; i<count; ++i) {
+    for (size_t i=first; i<count; ++i) {
         if (sites[i].native) {
             int32_t rel = (int32_t)(sites[i].native - sites[i].at - 5);
             sites[i].original[0]=0xe8; memcpy(sites[i].original+1,&rel,4);
@@ -264,18 +299,20 @@ static int ranked_install(const wchar_t *config) {
     ranked_mask_continue = mm_base + 0x448387;
     ranked_mask_next = mm_base + 0x44839c;
     ranked_init_continue = mm_base + 0x43f29e;
-    for (size_t i=0; i<count; ++i) mm_abs_jump(page+16*i,sites[i].replacement);
+    for (size_t i=first; i<count; ++i) mm_abs_jump(page+16*i,sites[i].replacement);
     FlushInstructionCache(GetCurrentProcess(),page,16*count);
-    for (size_t i=0; i<count; ++i) {
+    for (size_t i=first; i<count; ++i) {
         uint8_t patch[8]; memset(patch,0x90,sizeof patch);
         patch[0]=(sites[i].at==0x448382 || sites[i].at==0x43f299) ? 0xe9 : 0xe8;
         int32_t rel=(int32_t)((intptr_t)(page+16*i)-(intptr_t)(mm_base+sites[i].at+5));
         memcpy(patch+1,&rel,4);
         if (!mm_write(mm_base+sites[i].at,patch,sites[i].size)) {
-            while (i) { --i; mm_write(mm_base+sites[i].at,sites[i].original,sites[i].size); }
+            while (i>first) { --i; mm_write(mm_base+sites[i].at,sites[i].original,sites[i].size); }
             return 0;
         }
     }
+    ranked_lore_equipment = lore_gear;
+    ranked_augment_equipment = augment_gear;
     ranked_configure(config);
     return 1;
 }

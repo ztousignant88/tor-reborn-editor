@@ -5,6 +5,10 @@ import {pspSpellArtwork} from '../game/pspspellart.js';
 import {attachHelp} from './fieldhelp.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BATTLE='battle/battle_data_release.dat',MENU='menu/menu_data.dat';
+const equipmentRanks = [
+ {key:'pspAugmentEquipment', parent:'pspAugmentSkills', label:'Elemental Augment equipment bonuses', prerequisite:'Elemental Augment skills', description:'Restore the original elemental skill ranks on 143 items.'},
+ {key:'pspLoreEquipment', parent:'pspLoremasterSkills', label:'Loremaster equipment bonuses', prerequisite:'Loremaster skills', description:'Restore the original creature-family skill ranks on 37 items.'},
+];
 const actionValues = [
  ['hpPerMp', 'HP Infusion · HP restored per MP spent', 3, 1, 100, 'Uses all current MP and restores this much HP per MP spent, up to the caster’s maximum HP.'],
  ['mpInfusionHpCost', 'MP Infusion · Max HP spent (%)', 25, 0, 99, 'Spends this percentage of maximum HP, rounded down. The caster must survive the cost. Set to 0 to remove the HP cost.'],
@@ -53,12 +57,12 @@ export class PspSpells{
  get dirty(){
   const mods=this.ed.menuMods;
   const saved=mods && JSON.parse(mods.original);
-  return !!this.pendingIcon || ['pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','pspLoremasterSkills','pspAugmentSkills'].some(key=>!!mods?.value[key]!==!!saved?.[key]) ||
+  return !!this.pendingIcon || ['pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','pspLoremasterSkills','pspAugmentSkills',...equipmentRanks.map(option=>option.key)].some(key=>!!mods?.value[key]!==!!saved?.[key]) ||
    [...actionValues,...(mods?.saved?.pspRankedGroups??[]).flatMap(g=>g.fields)].some(([key,,defaultValue])=>(mods?.value.pspActionValues?.[key]??defaultValue)!==(saved?.pspActionValues?.[key]??defaultValue));
  }
  saveFiles(){return this.pendingIcon?[this.pendingIcon]:[];}
  saved(){this.pendingIcon=null;this.iconDat=null;this.iconBaseline=null;}
- async setEnabled(enable){
+ async setEnabled(enable, withEquipment=false){
   const ed=this.ed;
   if(!ed.menuMods?.info.project||ed.menuMods.saved?.error)throw new Error('Open a writable project to configure PSP spell restoration.');
   const paths=[...new Set(this.recipe.patches.map(p=>p.path))],dats=new Map(await Promise.all(paths.map(async path=>[path,path===BATTLE?ed.dat:path===MENU?ed.menu:ed.entryEdits.get(path)?.dat??await loadDat(path)])));
@@ -69,7 +73,17 @@ export class PspSpells{
     if(!response.ok)throw new Error('Missing spell illustration: '+path);
     return new Uint8Array(await response.arrayBuffer());
   });
-  const states=await PspSpells.plan(recipe,dats,enable,waive,this.equipment),icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
+  const states=await PspSpells.plan(recipe,dats,enable,waive,this.equipment);
+  if (withEquipment) {
+   // Validate the casts against the staged spells before committing either operation.
+   let battle=states.find(state=>state.path===BATTLE);
+   if(!battle){
+    battle={path:BATTLE,dat:ed.dat,before:ed.dat.pack.slice(),after:ed.dat.pack};
+    states.push(battle);
+   }
+   battle.after=planPspEquipmentEffects(battle.after,this.equipment,true);
+  }
+  const icon=states.find(s=>s.path===PSP_ICON_PATH);let pending=this.pendingIcon;
   if(icon)pending=sameBytes(icon.after,this.iconBaseline)?null:{path:PSP_ICON_PATH,bytes:await encodeDat(icon.after,this.iconDat.entryName),originalSize:this.iconDat.originalSize,dat:this.iconDat};
   for(const s of states)if(!sameBytes(s.dat.pack,s.before))throw new Error('Game data changed while preparing the restoration. Try again.');
   for(const s of states){
@@ -98,6 +112,27 @@ export class PspSpells{
     return planPspSpells(recipe,dats,enable,waive,equipment,'overwrite');
    throw new Error('PSP Restoration was left unchanged.');
   }
+ }
+ async setEquipment(key,enable){
+  const values=this.ed.menuMods.value;
+  const option=equipmentRanks.find(item=>item.key===key);
+  if(option){
+   if(enable && !values[option.parent]){
+    if(!confirm(`Enable ${option.prerequisite} so this equipment can grant its rank bonuses?`))return false;
+    values[option.parent]=true;
+   }
+   values[key]=enable;
+  }else if(key==='spells'){
+   if(enable && !this.enabled){
+    if(!confirm('Enable PSP spell restoration so equipment can cast the restored spells?'))return false;
+    await this.setEnabled(true,true);
+   }else{
+    this.ed.dat.pack.set(planPspEquipmentEffects(this.ed.dat.pack,this.equipment,enable));
+   }
+  }else{
+   throw new Error('Unknown PSP equipment option.');
+  }
+  return true;
  }
  spellDescription(spell){
   const ed = this.ed;
@@ -144,13 +179,16 @@ export class PspSpells{
   const pspEnabled = !!ed.menuMods?.value.pspSpellRuntime;
   detail.querySelector('.mod-details').insertAdjacentHTML('beforeend', `
    ${steam?'':'<p class="hint">Brimstone and Drain Power require Steam 1.0.8.0.</p>'}
-   <h3>Equipment effects</h3>
-   <p><label><input type="checkbox" data-psp-equipment ${equipmentEnabled?'checked':''}
-    ${disabled||(!ready&&!equipment.count)?'disabled':''}> Restore PSP equipment effects</label></p>
-   <p class="hint">Restores each compatible item’s original spell and charges. Items with a different effect or charge count keep their current values.</p>
-   <p class="hint">${ready?`${equipment.count} of ${equipmentTotal} restored${equipment.occupied?` · ${equipment.occupied} with custom values`:''}.`:'Enable PSP spell restoration to restore the equipment effects.'}</p>
-   <details><summary>Equipment and original effects</summary><table><thead><tr><th>Equipment</th><th>Spell</th><th>Charges</th></tr></thead>
+   <section class="psp-equipment" aria-labelledby="psp-equipment-heading">
+   <h3 id="psp-equipment-heading">PSP equipment</h3>
+   <label class="menu-mod-option"><input type="checkbox" data-psp-equipment="spells" ${equipmentEnabled?'checked':''} ${disabled?'disabled':''}>
+    <span><b>Equipment spells</b><small>Restore the original spells and charges on compatible items. ${equipment.count} of ${equipmentTotal} restored${equipment.occupied?` · ${equipment.occupied} with custom values`:''}.</small></span></label>
+   ${equipmentRanks.map(option=>`<label class="menu-mod-option"><input type="checkbox" data-psp-equipment="${option.key}"
+    ${ed.menuMods?.value[option.key]?'checked':''} ${disabled||!steam?'disabled':''}>
+    <span><b>${option.label}</b><small>${option.description} ${steam?'':'Requires Steam 1.0.8.0.'}</small></span></label>`).join('')}
+   <details><summary>Equipment spells and charges</summary><table><thead><tr><th>Equipment</th><th>Spell</th><th>Charges</th></tr></thead>
    <tbody>${this.equipment.items.map(entry=>`<tr><td>${esc(entry.item)}</td><td>${esc(entry.spell)}</td><td>${entry.charges}</td></tr>`).join('')}</tbody></table></details>
+   <p data-equipment-status role="status"></p></section>
    <h3>Experimental</h3>
    <p><label><input type="checkbox" data-action-skills ${actionSkills&&resourceSkills?'checked':''}
     ${disabled||!steam?'disabled':''}> Restore PSP action skills</label></p>
@@ -182,7 +220,12 @@ export class PspSpells{
    <p class="hint">${!steam?'Requires Steam 1.0.8.0.':ed.menuMods?.value.pspSpellRuntime?'Knockback, Channeling and Absorb MP use class-specific learn levels. Eligible units learn them when they level up. Save and apply to use them in game.':'Enable PSP spell restoration first: these skills use its statuses and loader hooks.'}</p>`);
   for (const toggle of detail.querySelectorAll('[data-ranked-group]')) {
    toggle.onchange = () => {
-    ed.menuMods.value[toggle.dataset.rankedGroup] = toggle.checked;
+    const parent = toggle.dataset.rankedGroup;
+    ed.menuMods.value[parent] = toggle.checked;
+    if(!toggle.checked){
+     const option=equipmentRanks.find(item=>item.parent===parent);
+     if(option)ed.menuMods.value[option.key]=false;
+    }
     onChange();
    };
   }
@@ -198,22 +241,30 @@ export class PspSpells{
    onChange();
    ed.ctx.setStatus('Use Save to update the PSP support skills.');
   };
-  const equipmentToggle = detail.querySelector('[data-psp-equipment]');
-  equipmentToggle.indeterminate = equipment.count > 0 && !equipmentEnabled;
-  equipmentToggle.onchange = () => {
-   if(this.busy||ed.ctx.readOnly?.()||(!ready&&equipmentToggle.checked))return;
-   const enable = equipmentToggle.checked;
-   try{
-    const staged = planPspEquipmentEffects(ed.dat.pack,this.equipment,enable);
-    ed.dat.pack.set(staged);
-    onChange();
-    ed.ctx.setStatus(enable?'PSP equipment effects restored. Use Save.':'PSP equipment effects disabled. Use Save.');
-   }catch(error){
-    equipmentToggle.checked = equipmentEnabled;
-    equipmentToggle.indeterminate = equipment.count > 0 && !equipmentEnabled;
-    detail.querySelector('[data-psp-status]').textContent = error.message;
-   }
-  };
+  for(const toggle of detail.querySelectorAll('[data-psp-equipment]')){
+   const key=toggle.dataset.pspEquipment, isSpell=key==='spells';
+   const previous=isSpell?equipmentEnabled:!!ed.menuMods?.value[key];
+   const mixed=isSpell && equipment.count>0 && !equipmentEnabled;
+   toggle.indeterminate=mixed;
+   toggle.onchange=async()=>{
+    if(disabled||this.busy||ed.ctx.readOnly?.()||(!isSpell&&!steam))return;
+    const controls=[...detail.querySelectorAll('input:not(:disabled), button:not(:disabled)')];
+    const enable=toggle.checked, status=detail.querySelector('[data-equipment-status]');
+    this.busy=true;
+    for(const control of controls)control.disabled=true;
+    let changed=false;
+    try{
+     changed=await this.setEquipment(key,enable);
+    }catch(error){
+     status.textContent=error.message;
+    }finally{
+     this.busy=false;
+     for(const control of controls)control.disabled=false;
+     if(!changed){toggle.checked=previous;toggle.indeterminate=mixed;}
+    }
+    if(changed){onChange();ed.ctx.setStatus('Use Save to keep the PSP equipment changes.');}
+   };
+  }
   const experimental = detail.querySelector('[data-action-skills]');
   experimental.indeterminate = actionSkills !== resourceSkills;
   experimental.onchange = () => {
