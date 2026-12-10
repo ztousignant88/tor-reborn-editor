@@ -216,6 +216,7 @@ int psp_install_status(unsigned char *base, void (*logger)(const char *));
 int psp_install_support(unsigned char *base, void (*logger)(const char *), int resist, int support);
 int psp_install_envenomed(unsigned char *base);
 
+#include "modules/psp_ranked_skills.c"
 #include "modules/psp_action_skills.c"
 
 static DWORD WINAPI mm_initialize(void *module){
@@ -225,6 +226,14 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_base=(unsigned char*)GetModuleHandleW(0);IMAGE_NT_HEADERS64 *nt=(void*)(mm_base+((IMAGE_DOS_HEADER*)mm_base)->e_lfanew);
     if(nt->FileHeader.TimeDateStamp!=MM_TIMESTAMP||nt->OptionalHeader.SizeOfImage!=MM_IMAGE_SIZE){mm_log("Disabled: unsupported game version.\r\n");return 0;}
     wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"menu-mods.ini");
+    if (GetPrivateProfileIntW(L"PSPRankedSkills", L"Enabled", 0, config)) {
+        if (!ranked_install(config)) {
+            mm_log("PSP ranked skills: unsupported combat or equipment code.\r\n");
+            MessageBoxW(NULL,L"Ranked PSP skills could not start. Check menu-mods.log.",L"Tactics Ogre Reborn",MB_OK|MB_ICONERROR);
+            ExitProcess(ERROR_BAD_FORMAT);
+        }
+        mm_log("PSP ranked skills: combat, recruitment, XP and rank display enabled.\r\n");
+    }
     int psp_actions = GetPrivateProfileIntW(L"PSPActionSkills", L"Enabled", 0, config) != 0;
     const int psp_resources = GetPrivateProfileIntW(L"PSPResourceSkills", L"Enabled", 0, config) != 0;
     if (psp_actions && !pas_read_atlases(config)) {

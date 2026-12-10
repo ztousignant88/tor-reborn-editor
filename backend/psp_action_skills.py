@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 import struct
 
-from . import weapon_mods
+from . import weapon_mods, psp_ranked_skills
 from tools.menu_mods.compiler.class_text import patch_archive
 from tools.menu_mods.compiler.tor_formats import Xlce, u32
 
@@ -14,6 +14,7 @@ from tools.menu_mods.compiler.tor_formats import Xlce, u32
 KEY = "pspActionSkills"
 VALUES = "pspActionValues"
 VALUE_FIELDS = {
+    **psp_ranked_skills.VALUE_FIELDS,
     "hpPerMp": ("HpPerMp", "HP restored per MP spent", 3, 1, 100),
     "mpInfusionHpCost": ("MpInfusionHpCost", "MP Infusion HP cost", 25, 0, 99),
     "mpInfusionMpGain": ("MpInfusionMpGain", "MP Infusion MP restored", 25, 1, 100),

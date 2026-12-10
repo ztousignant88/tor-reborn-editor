@@ -7,6 +7,7 @@
     "0004fdcc92cc176207d13f492dcb8007ea0bce6ff49cb2d81e23310351b53988",
     "00fc3a041ef632fe8b27bc42d42e80fa0ab12eaa8d1f3414d0fe0ae2ec9e7d7e",
     "021a2538937d240dcfbae9a2d1c00a09d1ce8d956ad3a61182986274c3658f9e",
+    "0329965d15b4708151afc382abf2f582b0a1ff17d0ead811ae1aad68de5463f7",
     "034836f4355eb933bbdb0df36169e65a2d1c549063c521ee80ea52593c711464",
     "035a5bc067d4ed83e7c04c6203a2ba2fd953145ec0602a1fe5d8474a0fda87c5",
     "03e4ac45e6b76a47e776242e1054cfca2b5af3638210b8ab755260c2ee4a1cab",
@@ -46,6 +47,7 @@
     "18d3c1b5cb23ab351ae86363a48476b8f9a5cb613c495eae6d67681a8eb5a66d",
     "19204e7c71f912b8ad3ef81ead9d650040fe5109b2a7da270fe45abde7ceb813",
     "1c2992e8df2fb73c8258989eacc2d3b9607e445f6ed896196bf8409652bbdd05",
+    "1d81bc211cbb3be167bd2fe63fd7e0fee39fb7624d95633d4c9f80139e27db46",
     "1e664050fdb957c52b1effea68eb3e0250100c6043fa77803fcbbd79b0d00c6e",
     "1e67dade0018451a43b9a6b8b9d780546e377b1705669490492162435a74ebd1",
     "1eb55bd7a6e17130d7165a5e2b7b12f94aad69fd15acb355e430988665f0141d",
@@ -96,6 +98,7 @@
     "4237b4af23ff8afeb8aa7e3a91dbdbf1abc1b3c6f18cbff8698e5afed9a5a2a2",
     "42573077f5485accfb850ca62fab9ce47dc09b4c64abab63bd67d30250332d67",
     "435ccf3b04f442ebaf9faf4a6e6d234ae8d42192de56d7e0a1939a471ac5cfd0",
+    "4398a541d49e3fbd307acc3de0b2f8d0a048af68d257ba4810f582f2ca67c138",
     "46045e3730f41629707593cfa1cdb6949342ef6a6a1a6f1cdb535096247e8226",
     "464398f0cee82420b96559d54751689b428a4feeac9368687ea1be1f87ec837a",
     "48de8f73e392108c0bedeebc13338359f8b4e552bff2d7f5a8a870a5a5c1ab51",
@@ -316,7 +319,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "1d81bc211cbb3be167bd2fe63fd7e0fee39fb7624d95633d4c9f80139e27db46",
+      "dllSHA256": "660157053f66e446f0921eced86a627d7b4adcbc025ac7d51fb4509ba386b377",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -386,7 +389,9 @@
         "lamiaAgile",
         "orcAgile",
         "skeletonAgile",
-        "oneSexClasses"
+        "oneSexClasses",
+        "pspLoremasterSkills",
+        "pspAugmentSkills"
       ]
     }
   },

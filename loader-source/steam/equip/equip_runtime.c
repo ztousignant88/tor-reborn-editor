@@ -45,7 +45,9 @@ static unsigned char weapon_skill_hook(unsigned skill){
     if(eq_is_family((uint16_t)skill))return 1;
     return ((unsigned char(*)(unsigned))(base+0x3374a0))(skill);
 }
+extern int psp_ranked_enabled(unsigned skill);
 static unsigned char ranked_skill_icon_hook(uint16_t skill){
+    if(psp_ranked_enabled(skill))return 1;
     // Classify the alias without changing the actual icon or equipped ID.
     return ((unsigned char(*)(uint16_t))(base+0x4474f0))(eq_canonical_skill(skill));
 }

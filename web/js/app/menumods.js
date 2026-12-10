@@ -112,7 +112,7 @@ const enemyItemCategories = [
 const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -148,7 +148,7 @@ export class MenuMods{
   return this.value.aiPlusProfiles!==saved.aiPlusProfiles ||
    JSON.stringify(this.value.pspActionValues)!==JSON.stringify(saved.pspActionValues) ||
    JSON.stringify(this.value.throwFinisherBalance)!==JSON.stringify(saved.throwFinisherBalance) ||
-   ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
+   ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','pspLoremasterSkills','pspAugmentSkills','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
    .some(key=>!!this.value[key]!==!!saved[key]);
  }
  get enabled(){return !!this.value.formationLimit||options.some(([k])=>this.value[k]);}

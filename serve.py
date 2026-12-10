@@ -26,7 +26,7 @@ from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from backend import class_change
 from backend import item_text
-from backend import psp_action_skills, psp_resource_skills, psp_status_resists
+from backend import psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
 from backend import generic_class_bodies
@@ -916,7 +916,10 @@ class Handler(SimpleHTTPRequestHandler):
             return "raw:" + _sha1(data)
         if options is None:
             options = menu_runtime.selected(self.config)
-        generation = json.dumps({key: options.get(key, False) for key in integrated_content.SETTINGS}, sort_keys=True).encode()
+        generation_settings = {key: options.get(key, False) for key in integrated_content.SETTINGS}
+        if psp_ranked_skills.enabled(options):
+            generation_settings["rankedValues"] = {key: options["pspActionValues"][key] for key in psp_ranked_skills.VALUE_FIELDS}
+        generation = json.dumps(generation_settings, sort_keys=True).encode()
         return _sha1(generation) + ":" + _sha1(data)
 
     def _save_conflict(self, rel, current, revision, recorded, expected, original_size):
@@ -1104,6 +1107,7 @@ class Handler(SimpleHTTPRequestHandler):
         files = (config.project_dir(name)/PROJECT_FILE, config.project_root/STATE_FILE,
                  Path(map_backdrops.__file__), Path(psp_action_skills.__file__), psp_action_skills.RECIPE,
                  Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE, Path(psp_status_resists.__file__),
+                 Path(psp_ranked_skills.__file__), *sorted(psp_ranked_skills.ART.glob("*.png")),
                  *sorted(psp_status_resists.ART.glob('*.png')),
                  *(config.data_root / rel for rel in (TABLE_NAME, class_change.BATTLE, class_change.MENU,
                                                       map_backdrops.ARCHIVE, map_backdrops.SYSTEM)),
@@ -1481,6 +1485,8 @@ class Handler(SimpleHTTPRequestHandler):
             generated[weapon_mods.ENGLISH] = psp_resource_skills.spell_text(
                 effective(weapon_mods.ENGLISH), menu_runtime.battle_capacity_supported(self.config),
             )
+        if psp_ranked_skills.enabled(value):
+            generated.update(psp_ranked_skills.project(effective, value))
         support = value[psp_status_resists.KEY]
         resists = value[psp_status_resists.RESIST_KEY]
         if value["pspSpellRuntime"] and (support or resists):
@@ -1853,7 +1859,7 @@ class Handler(SimpleHTTPRequestHandler):
                     source_chapters = {rel for rel in guest_files if rel.startswith("event/chapter/")}
                     next_state["applied"]["guestRetreatFiles"] = sorted(guest_files - source_chapters)
                     next_state["applied"]["guestRetreatChapters"] = sorted(source_chapters)
-                if value[psp_action_skills.KEY] or value[psp_resource_skills.KEY]:
+                if value[psp_action_skills.KEY] or value[psp_resource_skills.KEY] or psp_ranked_skills.enabled(value):
                     next_state["applied"]["pspActionSkillFiles"] = [
                         class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,
                     ]

@@ -487,6 +487,10 @@ td.num { font-variant-numeric: tabular-nums; color: #cfcac0; }
 .set-entry { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
 .set-row select { flex: none; width: 170px; }
 .mod-details { padding: 6px 18px 30px; }
+.psp-ranked-family { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.psp-ranked-family > .menu-mod-option { padding-bottom: 6px; border-bottom: 0; }
+.psp-ranked-family > details { margin-inline-start: 2.5rem; }
+.psp-ranked-family > details > summary { cursor: pointer; }
 .mod-names { max-width: 900px; line-height: 1.6; color: var(--muted); }
 .data-pics { display: flex; gap: 10px; align-items: flex-end; min-height: 64px; padding: 6px; border-radius: 8px; background: radial-gradient(ellipse at 50% 70%, #2a3140, #161a20 75%); }
 .data-actions { display: flex; gap: 8px; margin-top: 8px; }

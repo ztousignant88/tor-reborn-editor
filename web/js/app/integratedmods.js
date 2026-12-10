@@ -47,7 +47,7 @@ export class IntegratedMods {
       applied:()=>ed.menuMods?.cheatsEnabled,
       changed:()=>ed.menuMods?.cheatsChanged,
       render:(detail,onChange)=>ed.menuMods.renderCheats(detail,onChange,ed)});
-    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP Restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills||!!ed.menuMods?.value.pspSupportSkills||!!ed.menuMods?.value.pspResistSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
+    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP Restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills||!!ed.menuMods?.value.pspSupportSkills||!!ed.menuMods?.value.pspLoremasterSkills||!!ed.menuMods?.value.pspAugmentSkills||!!ed.menuMods?.value.pspResistSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
   }
 
   /** The AI table (battle data entry 27) as it is now. */

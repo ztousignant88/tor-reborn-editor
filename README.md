@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 6, 2026**
+**December 10, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -81,6 +81,12 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** to turn off custom hiring. The random pool can include custom choices, recruitable large monsters, or both. You can reroll after a battle, when reopening Hire, or at both points.
 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
+
+## PSP ranked support skills
+
+On Steam 1.0.8.0, open **Integrated Mods → PSP Restoration** to enable **Loremaster skills** or **Elemental Augment skills**. Each family has its own toggle and settings. The nine Loremaster skills match the opponent’s creature family. The eight Augments match the action’s element. Matching skills can earn XP from the same action.
+
+Expand the settings beneath either toggle to adjust attack, defense, healing, MP damage, the trained rank cap and extra ranks from equipment. Both trained caps default to 40 and can be set from 1 to 40. Loremaster also lets you set how much each matching rank reduces effective loyalty for recruitment. Save and apply the project, then restart the game.
 
 ## Expand Skill & Spell Slots
 

@@ -1,6 +1,6 @@
 """Edit the generated view of a project while retaining its ungenerated source."""
 import struct
-from . import battle_encounters, psp_action_skills, psp_resource_skills
+from . import battle_encounters, psp_action_skills, psp_resource_skills, psp_ranked_skills
 
 from .ai_choices_data import rebuild_pakd
 from .project_merge_formats import BATTLE, MENU, TABLES, fields, pure_rows, table_tail
@@ -10,7 +10,7 @@ from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
 
 
 SETTINGS = ('rougesReborn', 'throwReborn', 'proficiencyII', 'specialClassChange',
-            'aiChoices', 'aiPlusProfiles', 'dorgaluaXLFix', 'pspSpellRuntime', psp_action_skills.KEY, psp_resource_skills.KEY, 'pspSupportSkills', 'pspResistSkills',
+            'aiChoices', 'aiPlusProfiles', 'dorgaluaXLFix', 'pspSpellRuntime', psp_action_skills.KEY, psp_resource_skills.KEY, *psp_ranked_skills.KEYS, 'pspSupportSkills', 'pspResistSkills',
             *battle_encounters.FIGHTS)
 KEY = 'integratedContentEdits'
 
