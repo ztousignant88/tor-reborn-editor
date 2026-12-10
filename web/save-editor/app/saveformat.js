@@ -29,6 +29,7 @@ export const UNIT = {
   extraSpells: 0x120, loadoutSignature: 0x128,
   ranks: 0x251, rankCount: 100, rankStride: 8,  // per skill id: u8 rank, 3 pad, u32 xp (weapon skills 1-21)
   learned: 0x1D1,      // 800-bit set: skills unlocked by level, across all classes
+  learnedRoom: 1024,   // the set has 128 bytes before +0x251: bits 800+ only fill with an expanded skill table
   kept: 0x675,         // 800-bit set: current class's skill list (the skill screen); entries not
                        // in 'learned' persist across class change (Bodysnatch)
   setLevels: 0x575, setCount: 64, // u8 level kept per class skill set (class +0x53); the unit keeps
@@ -93,6 +94,10 @@ export const PROGRESS = {
 export const BIT_FLAGS = 0x4D710;
 export const NIBBLE_FLAGS = 0x4D910;
 export const BYTE_FLAGS = 0x4DB10;
+// Bit slots the TO:R Editor gives its one-time added battles (flag ids 3731+,
+// backend/battle_encounters.py FIRST_COMPLETION_BIT). The game's own flag table
+// stops at bit slot 3217, so a set bit here means an editor-added battle ran.
+export const EDITOR_BATTLE_BITS = { first: 4053, end: 4096 };
 // Feature unlocks: the game's own checks are "flag != 0" (exe 0x2CB750 / 0x2CBAB0).
 // Bit slots from the flag table; both are set in every late save, Chariot is set
 // in each early save that has used it, both clear in the earliest save.
@@ -215,6 +220,14 @@ export class SaveData {
     return out;
   }
   unitCount() { return this.units().filter((u) => u.slot < UNIT.usable).length; }
+  /** Roster units with something in slots 5–8 (Expanded spell and skill slots mod). */
+  extraSlotUnits() { return this.units().filter((u) => u.slot < UNIT.usable && u.usesExtraSlots); }
+  /** How many editor-added one-time battles this save has completed. */
+  editorBattlesDone() {
+    let n = 0;
+    for (let s = EDITOR_BATTLE_BITS.first; s < EDITOR_BATTLE_BITS.end; s++) n += this.flagBit(s);
+    return n;
+  }
 
   // ---- inventory ----
   /**
@@ -501,6 +514,21 @@ export class Unit {
   }
   get canExpandLoadout() {
     return this.hasExpandedLoadout || !this.save.bytes.subarray(this.o + UNIT.extraSkills, this.o + UNIT.spells).some(Boolean);
+  }
+  /** Slots 5–8 (indexes 4–7) of one kind ('skill' or 'spell') that hold something. Units without the marker have none. */
+  extraFilled(kind) {
+    if (!this.hasExpandedLoadout) return [];
+    const spells = kind === 'spell' ? this.equippedSpells(UNIT.expandedSlotCount) : null;
+    const out = [];
+    for (let k = UNIT.skillCount; k < UNIT.expandedSlotCount; k++) if (spells ? spells[k] : this.skill(k).id) out.push(k);
+    return out;
+  }
+  get usesExtraSlots() { return this.extraFilled('skill').length > 0 || this.extraFilled('spell').length > 0; }
+  /** Learned skill ids from `from` up to the set's room (1024); only an expanded skill table fills them. */
+  learnedFrom(from) {
+    const base = this.o + UNIT.learned, out = [];
+    for (let i = Math.max(0, from); i < UNIT.learnedRoom; i++) if ((this.save.bytes[base + (i >> 3)] >> (i & 7)) & 1) out.push(i);
+    return out;
   }
   claimExpandedLoadout() {
     if (!this.canExpandLoadout) throw new Error('This unit already has data in the extra loadout fields.');

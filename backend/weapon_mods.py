@@ -13,7 +13,7 @@ from .modprep_groups import GROUP_START
 from tools.menu_mods.compiler.class_text import Txte
 from tools.menu_mods.compiler.spell_icons import TextureArc, make_btx
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
-from tools.menu_mods.compiler.save_archive import SaveArchive, MAIN_TAG
+from .save_editor import mod_removal_saves
 from .local_game_art import rename_texture, texture_bank
 
 ROOT = Path(__file__).resolve().parents[1] / "tools/weapon_mods"
@@ -146,7 +146,13 @@ def separate_trap_learning(pack, edits, trap_skills):
             (791 <= i <= 799 and original_skills.row(i)[0x10 + n] == 1)
             for i in range(original_skills.count))), None)
         if spare is None:
-            raise ValueError("Rouges Reborn needs unused skill set 62 or 63 to separate Rogue trap learning")
+            def use(n):
+                users = [str(i) for i, row in class_rows.items() if row[0x53] == n]
+                return f"set {n} is used by class{'es' if len(users) > 1 else ''} {', '.join(users)}" if users else \
+                       f"set {n} has learning levels set in the project"
+            raise ValueError("Rouges Reborn needs unused skill set 62 or 63 to separate Rogue trap learning, because other classes "
+                             f"share the Rogue's skill set. Now {use(63)}, and {use(62)}. Give one of them its own set again, "
+                             "or turn off Rouges Reborn in Integrated Mods.")
         for row in shared.values():
             row[0x53] = spare
         edits[14] = classes.replace(shared)
@@ -164,10 +170,22 @@ def separate_trap_learning(pack, edits, trap_skills):
     edits[25] = skills.replace(rows)
 
 
-def merge_battle(data, standard, throwing, rogues, variant):
+TABLE_NAMES = {14: "class table", 16: "effect table", 25: "skill table"}
+
+
+class RowConflict(ValueError):
+    """A battle-table row the mod must change no longer holds what the mod expects."""
+    def __init__(self, mod, index, slot, byte=None):
+        self.mod, self.index, self.slot, self.byte = mod, index, slot, byte
+        where = f"{TABLE_NAMES.get(index, f'battle table {index}')} row {slot}" + (f", byte {byte}" if byte is not None else "")
+        self.where = where
+        super().__init__(f"{mod} conflicts with {where}")
+
+
+def merge_battle(data, standard, throwing, rogues, variant, skill_name=lambda slot: None):
     archive, pack = unpack(data)
     edits = {}
-    for recipe in (standard, throwing, rogues):
+    for recipe, mod in ((standard, "Proficiency II"), (throwing, "Throw Reborn"), (rogues, "Rouges Reborn")):
         for table_id, edits_by_row in recipe.get("battleRows", {}).items():
             index = int(table_id)
             table = Xlce(edits.get(index, pack.entry(index)))
@@ -175,7 +193,7 @@ def merge_battle(data, standard, throwing, rogues, variant):
             for slot, edit in edits_by_row.items():
                 slot = int(slot)
                 if slot >= table.count:
-                    raise ValueError(f"Weapon mod conflicts with battle table {index}, row {slot}")
+                    raise RowConflict(mod, index, slot)
                 row = table.row(slot)
                 before, after = (bytes.fromhex(edit[k]) for k in ("before","after"))
                 if recipe is rogues and index in (14,23):
@@ -185,12 +203,12 @@ def merge_battle(data, standard, throwing, rogues, variant):
                     for at,(old,new) in enumerate(zip(before,after)):
                         if old!=new:
                             if row[at]!=old:
-                                raise ValueError(f"Rouges Reborn conflicts with battle table {index}, row {slot}, byte {at}")
+                                raise RowConflict(mod, index, slot, at)
                             merged[at]=new
                     rows[slot]=bytes(merged)
                 else:
                     if row!=before:
-                        raise ValueError(f"Weapon mod conflicts with battle table {index}, row {slot}")
+                        raise RowConflict(mod, index, slot)
                     if recipe is standard and index == 25:
                         # The mod adds the skills. Class learning is set by the project.
                         after = after[:0x10] + b"\xff" * 64 + after[0x50:]
@@ -201,7 +219,8 @@ def merge_battle(data, standard, throwing, rogues, variant):
         row = bytearray(table.row(variant["original"]))
         slot = variant["variant"]
         if slot >= table.count or any(table.row(slot)):
-            raise ValueError(f"Thrown II needs unused skill row {slot}")
+            raise ValueError(f"Thrown II needs unused skill row {slot}, but it holds {skill_name(slot) or 'another skill'}. "
+                             "Move or clear that skill, or turn off Proficiency II or Throw Reborn in Integrated Mods.")
         if row[7] != variant["weaponCategory"] or struct.unpack_from("<H", row, 0x52)[0] != variant["rankBank"]:
             raise ValueError("Thrown proficiency has an unexpected rank bank")
         row[0x10:0x50] = b"\xff" * 64
@@ -217,7 +236,8 @@ def merge_battle(data, standard, throwing, rogues, variant):
         for slot, row in index_edits.items():
             slot = int(slot)
             if table.row_size != 24 or slot >= table.count or table.row(slot) != bytes.fromhex(row["before"]):
-                raise ValueError(f"Throw Reborn conflicts with battle text index {slot}")
+                raise ValueError(f"Throw Reborn conflicts with battle text index {slot}: that row was changed by this project or another mod. "
+                                 "Undo that change or turn off Throw Reborn in Integrated Mods.")
             offsets = []
             for name in ("nameKey", "helpKey"):
                 offsets.append(len(raw))
@@ -226,6 +246,28 @@ def merge_battle(data, standard, throwing, rogues, variant):
         raw.extend(bytes((len(table.data)-len(raw)) % 16))
         edits[35] = bytes(raw)
     return archive.rebuild(rebuild_pakd(pack, edits))
+
+
+def english_name(read, kind, slot):
+    """The English name of a skill or effect (ability) row, for messages. None if it cannot be read."""
+    table, key = {"skill": (13, f"SKILLTEXT_LC_SKILL_{slot:03d}_NAME"),
+                  "effect": (5, f"EFFECTTEXT_LC_EFFECT_{slot:03d}_NAME")}[kind]
+    try:
+        name = Txte(unpack(read(ENGLISH))[1].entry(table)).mapping().get(key)
+        return name.decode("utf-8", "replace").strip() or None if name else None
+    except Exception:
+        return None
+
+
+def english_skill_name(read, slot):
+    return english_name(read, "skill", slot)
+
+
+def slot_in_use(read, kind, slot):
+    """Message tail saying what holds a slot a mod needs."""
+    name = english_name(read, kind, slot)
+    return (f", but it now holds \"{name}\"" if name else ", but it is already in use") + \
+        " (added by this project or another mod). Move or clear that row, or turn the mod off in Integrated Mods."
 
 
 def merge_text(data, standard, throwing, rogues, variant):
@@ -254,7 +296,9 @@ def merge_text(data, standard, throwing, rogues, variant):
         for key, edit in rows.items():
             prior = edit["before"]
             if mapping.get(key) != (prior.encode("utf-8") if prior is not None else None):
-                raise ValueError("Weapon mod conflicts with text " + key)
+                raise ValueError(f"A weapon mod (Proficiency II, Throw Reborn or Rouges Reborn) conflicts with text {key}: "
+                                 f"it now reads \"{(mapping.get(key) or b'').decode('utf-8', 'replace')[:60]}\". "
+                                 "Undo that text change or turn off the weapon mod in Integrated Mods.")
             updated[key] = edit["after"].encode("utf-8")
         output[index] = table.rebuild(updated)
     return archive.rebuild(rebuild_pakd(pack, output))
@@ -269,7 +313,8 @@ def merge_shop(data, rows, edits):
         raw = bytes.fromhex(row["row"])
         item = row["itemId"]
         if item in ids or shop.row_size != len(raw):
-            raise ValueError(f"Integrated mod conflicts with shop item {item}")
+            raise ValueError(f"Throw Reborn conflicts with shop item {item}: the shop already sells it (added by this project or another mod). "
+                             "Remove it from the shop or turn off Throw Reborn in Integrated Mods.")
         ids[item] = None
         additions.append(raw)
     end = shop.header + shop.count*shop.row_size
@@ -278,7 +323,8 @@ def merge_shop(data, rows, edits):
         item = row["itemId"]
         slot = ids.get(item)
         if slot is None or shop.row(slot)!=bytes.fromhex(row["before"]):
-            raise ValueError(f"Rouges Reborn conflicts with shop item {item}")
+            raise ValueError(f"Rouges Reborn conflicts with shop item {item}: its shop entry was changed by this project or another mod. "
+                             "Undo that change or turn off Rouges Reborn in Integrated Mods.")
         start = shop.header+slot*shop.row_size
         updated[start:start+shop.row_size] = bytes.fromhex(row["after"])
     struct.pack_into("<I", updated, 4, shop.count+len(additions))
@@ -312,7 +358,7 @@ def build(value, read):
             row["after"] = f"{lead} {cost}"
     variant = recipes["thrownII"] if standard and throwing else None
     files = {
-        BATTLE: merge_battle(read(BATTLE), standard, throwing, rogues, variant),
+        BATTLE: merge_battle(read(BATTLE), standard, throwing, rogues, variant, lambda slot: english_skill_name(read, slot)),
         ENGLISH: merge_text(read(ENGLISH), standard, throwing, rogues, variant),
     }
     shop_rows = throwing.get("appendShopRows", [])
@@ -386,7 +432,7 @@ def rogue_recruitment(data):
     return {(ROGUE_CLASS,i) for i in range(templates.count) if templates.row(i)[0x14]==1}
 
 
-def assert_can_remove(previous, value):
+def assert_can_remove(previous, value, skipped_saves):
     """Refuse to leave a normal PC save equipped with removed content."""
     remove_ii = previous.get("proficiencyII") and not value["proficiencyII"]
     remove_throw = previous.get("throwReborn") and not value["throwReborn"]
@@ -402,15 +448,8 @@ def assert_can_remove(previous, value):
     if remove_rogues:
         rogues = json.loads(checked_file("rogues.json"))
         skills.update(map(int,rogues["battleRows"]["25"]))
-    saves = Path.home() / "Documents/My Games/Tactics Ogre Reborn/Steam"
     inventory = 0xc6+0x7b5*105+5*128+0x5f2
-    for path in saves.glob("*/GAME-*.SAV"):
-        try:
-            main = SaveArchive(path.read_bytes()).blocks[MAIN_TAG].payload
-            if len(main) != 383896:
-                raise ValueError("unsupported save layout")
-        except (OSError,ValueError,KeyError) as exc:
-            raise ValueError(f"Could not verify weapon-mod usage in {path.name}") from exc
+    for path, main in mod_removal_saves(skipped_saves):
         if remove_throw and (
             any(struct.unpack_from("<16H",main,inventory+2*591))
             or any(struct.unpack_from("<2H",main,inventory+2*(0x300+579)))

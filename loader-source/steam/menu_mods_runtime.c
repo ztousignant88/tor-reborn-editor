@@ -213,6 +213,7 @@ int equipment_install_all_routes(unsigned char *image,unsigned char *relay,
 int equipment_read_save_namespace(const wchar_t *config);
 
 int psp_install_status(unsigned char *base, void (*logger)(const char *));
+int psp_install_support(unsigned char *base, void (*logger)(const char *), int resist, int support);
 int psp_install_envenomed(unsigned char *base);
 
 #include "modules/psp_action_skills.c"
@@ -279,10 +280,17 @@ static DWORD WINAPI mm_initialize(void *module){
         if(!throw_ready)rr_initialize(module);
         else if(!throw_attach_rogues(module))mm_log("Rouges Reborn refused its native hooks.\r\n");
     }
-    if(GetPrivateProfileIntW(L"PSPSpellRestoration",L"Enabled",0,config))
-        mm_log(psp_install_status(mm_base,mm_log) ?
+    if(GetPrivateProfileIntW(L"PSPSpellRestoration",L"Enabled",0,config)) {
+        int psp_status_ready = psp_install_status(mm_base,mm_log);
+        mm_log(psp_status_ready ?
             "PSP spell status hooks installed.\r\n" :
             "PSP spell status hooks could not be installed.\r\n");
+        if(psp_status_ready) {
+            int resist = GetPrivateProfileIntW(L"PSPResistSkills",L"Enabled",0,config) != 0;
+            int support = GetPrivateProfileIntW(L"PSPSupportSkills",L"Enabled",0,config) != 0;
+            if(resist || support) psp_install_support(mm_base,mm_log,resist,support);
+        }
+    }
     else if (psp_resources)
         mm_log(psp_install_envenomed(mm_base) ? "Envenomed periodic damage enabled.\r\n" :
                                                "Envenomed periodic damage could not be enabled.\r\n");

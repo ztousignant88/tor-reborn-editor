@@ -1,10 +1,11 @@
 import {renderEquipmentSetBonuses} from './equipmentsetbonuses.js';
 import { uiText } from '../ui/interface-language.js';
-import{canRemoveStatusBehaviours}from'../game/aieditor.js';
 import { parseXlce } from '../lib/pakd.js';
-import { AI_ENTRY, AI_PLUS_REMOVAL_DEFAULTS, BEHAVIOURS, STOCK_AI_ROWS, W, addedBehaviours, aiLabels, behaviourRow } from '../game/aiprofiles.js';
+import { AI_ENTRY, AI_PLUS_REMOVAL_DEFAULTS, BEHAVIOURS, STOCK_AI_ROWS, W, aiLabels, behaviourRow } from '../game/aiprofiles.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const TRAP_BEHAVIOUR = {base: 11, set: {[W.friendlyDamage]: -2000}};
 
 export class IntegratedMods {
   constructor(ed) {
@@ -46,55 +47,119 @@ export class IntegratedMods {
       applied:()=>ed.menuMods?.cheatsEnabled,
       changed:()=>ed.menuMods?.cheatsChanged,
       render:(detail,onChange)=>ed.menuMods.renderCheats(detail,onChange,ed)});
-    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP spell restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
+    if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP Restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills||!!ed.menuMods?.value.pspSupportSkills||!!ed.menuMods?.value.pspResistSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
   }
 
   /** The AI table (battle data entry 27) as it is now. */
   aiTable() { return parseXlce(this.ed.dat.pakd.entries[AI_ENTRY].data); }
 
+  ensureStatusProfiles() {
+    const table = this.aiTable();
+    if (table.count < STOCK_AI_ROWS) throw new Error('The game’s original AI profiles are missing.');
+    const firstMissing = table.count - STOCK_AI_ROWS;
+    const rows = BEHAVIOURS.slice(firstMissing).map(preset => behaviourRow(table, preset));
+    for (const row of rows) this.ed.appendEntryRow(AI_ENTRY, row);
+  }
+
+  pendingAIPlusUndo(mods) {
+    if (!mods) return null;
+    const saved = JSON.parse(mods.original);
+    if (saved.aiStatus || saved.aiStatusAll || saved.aiChoices) return null;
+    const table = this.aiTable();
+    const count = this.ed.originalEntries[AI_ENTRY].count;
+    if (count < STOCK_AI_ROWS || table.count < count) return null;
+    if (table.count > count && (this.ed.ctx.battleEditsPending?.() || this.ed.entryEdits?.size)) return null;
+    const trap = mods.value.trapAiProfile;
+    const dropTrap = trap >= count && trap < table.count && trap !== saved.trapAiProfile;
+    for (let id = count; id < table.count; id++) {
+      const preset = dropTrap && id === trap ? TRAP_BEHAVIOUR : BEHAVIOURS[id - STOCK_AI_ROWS];
+      if (!preset || !behaviourRow(table, preset).every((byte, offset) => byte === table.row(id)[offset])) return null;
+    }
+    return {count, saved, dropTrap};
+  }
+
+  undoPendingAIPlus(mods, {count, saved, dropTrap}) {
+    const ed = this.ed;
+    while (this.aiTable().count > count) ed.dropEntryRow(AI_ENTRY);
+    const keys = ['aiStatus', 'aiStatusAll', 'aiChoices', 'aiPlusProfiles', 'aiPlusReplacements'];
+    if (dropTrap) keys.push('trapAiProfile', 'trapAiEnabled');
+    for (const key of keys) {
+      if (Object.hasOwn(saved, key)) mods.value[key] = saved[key];
+      else delete mods.value[key];
+    }
+    ed.ctx.tables?.()?.updateProjectOptions(mods);
+  }
+
   statusBehaviours() {
     const ed = this.ed;
     const mods = ed.menuMods;
-    const ids = BEHAVIOURS.map((_, k) => STOCK_AI_ROWS + k);
     const profilesPresent = () => this.aiTable().count >= STOCK_AI_ROWS + BEHAVIOURS.length;
-    const scoringEnabled = () => !!(mods?.value.aiStatus || mods?.value.aiStatusAll);
-    const canRemove = () => {
-      const table = this.aiTable();
-      return table.count === STOCK_AI_ROWS || canRemoveStatusBehaviours(table, addedBehaviours(table));
-    };
-    const addProfiles = () => {
-      const table = this.aiTable();
-      if (profilesPresent()) return;
-      if (table.count < STOCK_AI_ROWS) throw new Error('The game’s original AI profiles are missing.');
-      const rows = BEHAVIOURS.slice(table.count - STOCK_AI_ROWS).map(preset => behaviourRow(table, preset));
-      for (const row of rows) ed.appendEntryRow(AI_ENTRY, row);
-    };
+    const profilesRequested = () => profilesPresent() || mods?.value.aiPlusProfiles === 'add';
+    const scoringEnabled = () => !!(mods?.value.aiStatus || mods?.value.aiStatusAll || mods?.value.aiChoices);
+    const removing = () => mods?.value.aiPlusProfiles === 'remove';
     return {
       key: 'status-ai',
       title: 'AI Plus',
-      summary: `AI ${ids[0]} prioritizes buffs and AI ${ids[1]} prioritizes ailments. Assign the profiles under Battles → AI behaviour, or enable the Buff and Debuff choices below for player Auto Battle.`,
-      untested: 'The native game scores status effects as zero during AI look-ahead. AI Plus corrects that scoring for the selected profiles.',
-      applyLabel: () => profilesPresent() ? 'Enable AI status scoring' : 'Add AI Plus profiles',
-      ready: () => mods?.value.aiPlusProfiles === 'remove'
-        ? 'Save and apply to remove Support and Ailments. Apply Project checks for any remaining assignments.'
-        : profilesPresent() ? 'Profiles 113 and 114 are present. Save and apply the project to install them.' : '',
-      controls: (detail,onChange) => {
-        mods?.renderOptions(detail,onChange,ed,'ai');
-        this.renderTrapAI(detail,onChange);
-      },
-      applied: () => !!mods?.enabledIn('ai'),
+      applied: () => !removing() && profilesRequested() && scoringEnabled(),
       changed: () => this.aiTable().count !== ed.originalEntries[AI_ENTRY].count || !!mods?.dirtyIn('ai'),
-      applyDisabled: () => profilesPresent() && scoringEnabled(),
-      undoLabel: 'Remove AI Plus',
-      undoChanged: () => !!mods?.info.project && canRemove() &&
-        (mods.enabledIn('ai') || this.aiTable().count > STOCK_AI_ROWS || mods.value.aiPlusProfiles === 'remove'),
-      undoHint: () => !canRemove() ? 'AI Plus rows can be removed when they have their original weights and no later profile uses a higher ID. Use the runtime switches to disable scoring while keeping custom profiles.' : '',
-      apply: () => {
-        if (mods?.info.project && mods.value.aiPlusProfiles === 'remove') mods.restoreAIPlusProfiles();
-        else addProfiles();
-        if (mods?.supported && !scoringEnabled()) mods.value.aiStatus = true;
+      render: (detail, onChange) => {
+        const pendingUndo = removing() ? null : this.pendingAIPlusUndo(mods);
+        const hasPendingProfiles = !!pendingUndo && this.aiTable().count > pendingUndo.count;
+        const checked = !removing() && (scoringEnabled() || hasPendingProfiles);
+        const partial = checked && !(profilesRequested() && scoringEnabled());
+        const canRemove = this.aiTable().count <= STOCK_AI_ROWS + BEHAVIOURS.length;
+        const blocked = !mods?.info.project ? 'Open a project to configure AI Plus.' :
+          !mods.supported ? 'Restart the editor server to enable AI Plus.' :
+          !checked ? mods.saved?.error : '';
+        const undoHelp = pendingUndo?.dropTrap ? 'Turning it off also discards the unsaved Trap AI preset.' :
+          !pendingUndo && !canRemove ? 'Turning it off disables status scoring and preserves existing profiles.' : '';
+        detail.innerHTML = `
+          <div class="data-head"><div>
+            <h1>${esc(uiText('AI Plus'))}</h1>
+            <label class="menu-mod-option">
+              <input type="checkbox" data-ai-plus ${checked?'checked':''} ${blocked||ed.ctx.readOnly?.()?'disabled':''}>
+              <span><b>Enable AI Plus</b><small>Adds the Support and Ailments profiles and fixes how they evaluate buffs and status ailments. ${esc(undoHelp)}</small></span>
+            </label>
+            ${blocked?`<p class="hint warn">${esc(blocked)}</p>`:''}
+            <p class="hint">${removing()?'Save and apply to remove Support and Ailments.':'Save and apply to update the game.'}</p>
+          </div></div>
+          <div class="mod-details"></div>`;
+        const toggle = detail.querySelector('[data-ai-plus]');
+        toggle.indeterminate = partial;
+        toggle.onchange = async () => {
+          if (blocked || ed.ctx.readOnly?.()) return;
+          toggle.disabled = true;
+          try {
+            if (toggle.checked) {
+              this.ensureStatusProfiles();
+              if (removing()) mods.restoreAIPlusProfiles();
+              if (!scoringEnabled()) mods.value.aiStatus = true;
+            } else if (pendingUndo) {
+              const current = this.pendingAIPlusUndo(mods);
+              if (!current) throw new Error('The pending AI profiles changed. Reopen AI Plus to review them.');
+              this.undoPendingAIPlus(mods, current);
+              onChange();
+              ed.ctx.setStatus('Undid the pending AI Plus change.');
+              return;
+            } else if (canRemove) {
+              if (!await this.removeAIPlus(mods)) return;
+            } else {
+              Object.assign(mods.value, {aiStatus: false, aiStatusAll: false, aiChoices: false});
+            }
+            onChange();
+            ed.ctx.setStatus('Use Save to keep the AI Plus change.');
+          } catch (error) {
+            ed.ctx.toast(error.message, true);
+          } finally {
+            toggle.checked = checked;
+            toggle.indeterminate = partial;
+            toggle.disabled = false;
+          }
+        };
+        const options = detail.querySelector('.mod-details');
+        mods?.renderOptions(options,onChange,ed,'ai');
+        this.renderTrapAI(options,onChange);
       },
-      undo: () => this.removeAIPlus(mods),
     };
   }
 
@@ -110,6 +175,7 @@ export class IntegratedMods {
         <label class="field">Ailments (Debuff) <select name="ailments" aria-label="Replacement for Ailments"></select></label>
       </fieldset>
       <p class="hint">Affected battles use the replacements after you apply the project. Saved Versus teams use them when you queue a fight.</p>
+      <p class="hint warn">If you changed the weights of Support or Ailments, those profiles leave the game too. Weights edited in this project stay saved with it and return if you add AI Plus again.</p>
       <div class="pd-actions"><button value="cancel" class="ghost">Cancel</button><button value="remove" class="primary">Remove AI Plus</button></div>
     </form>`;
     const table = this.aiTable();
@@ -131,27 +197,48 @@ export class IntegratedMods {
     return confirmed;
   }
 
-  renderTrapAI(detail,onChange) {
-    const ed=this.ed, mods=ed.menuMods;
-    const table=this.aiTable(), id=mods?.value.trapAiProfile??0;
-    const first=STOCK_AI_ROWS+BEHAVIOURS.length;
-    const added=id>=first && id<table.count;
-    const disabled=!mods?.info.trapAiVersion||!mods.info.project||!mods.value.rougesReborn||ed.ctx.readOnly?.();
-    const section=document.createElement('section');
-    section.innerHTML=`<h3>Trap AI</h3>
-      <p>Strongly prioritizes Booby Trap on valid ground near opponents. Units need the skill equipped and enough MP. Other turns use the preset’s melee priorities.</p>
-      ${added?`<p>Assign <b>Trap AI (#${id})</b> in Battles → AI behaviour. ${mods.value.rougesReborn?'Save and apply the project to use it.':'Enable Rouges Reborn to use trap scoring.'}</p>`:
-        `<p class="hint">${!mods?.info.project?'Open a project to add this preset.':!mods.value.rougesReborn?'Enable Rouges Reborn to add this preset.':table.count<first?'Apply AI Plus above to add the Buff and Debuff profiles first.':table.count>255?'All AI profile slots are occupied.':'Adds a new profile. Existing assignments stay as they are.'}</p>
-         <button data-trap-ai ${disabled||table.count<first||table.count>255?'disabled':''}>Add Trap AI preset</button>`}`;
+  renderTrapAI(detail, onChange) {
+    const ed = this.ed, mods = ed.menuMods;
+    const table = this.aiTable(), id = mods?.value.trapAiProfile ?? 0;
+    const first = STOCK_AI_ROWS + BEHAVIOURS.length;
+    const added = id >= first && id < table.count;
+    const enabled = added && mods.value.trapAiEnabled !== false;
+    const aiPlusQueued = mods?.value.aiPlusProfiles === 'add';
+    const blocked = !mods?.info.project ? 'Open a project to configure Trap AI.' :
+      mods.info.trapAiVersion < 2 || !mods.info.trapAiVersion ? 'Restart the editor server to use this toggle.' :
+      !added && (mods.value.aiPlusProfiles === 'remove' || (table.count < first && !aiPlusQueued))
+        ? 'Select Enable AI Plus above to make the preset available.' :
+      !added && table.count > 255 ? 'All AI profile slots are occupied.' : '';
+    const section = document.createElement('section');
+    section.innerHTML = `<h3>Trap AI</h3>
+      <label class="menu-mod-option">
+        <input type="checkbox" data-trap-ai ${enabled?'checked':''} ${blocked||ed.ctx.readOnly?.()?'disabled':''}>
+        <span><b>Enable Trap AI preset</b><small>Prioritizes Booby Trap on valid ground near opponents. Units need the skill equipped and enough MP.</small></span>
+      </label>
+      <p class="hint">${blocked || (added
+        ? `Assign Trap AI (#${id}) in Battles → AI behaviour. Turning it off keeps that profile and its assignments. Save and apply to update trap scoring.`
+        : 'You can save and apply AI Plus and the Trap AI preset together.')}</p>
+      ${!blocked && !mods.value.rougesReborn
+        ? '<p class="hint">Enable Rouges Reborn to activate Booby Trap scoring in game.</p>' : ''}`;
     detail.append(section);
-    const button=section.querySelector('[data-trap-ai]');
-    if(button)button.onclick=()=>{
-      const latest=this.aiTable();
-      if(disabled||latest.count<first||latest.count>255)return;
-      const row=behaviourRow(latest,{base:11,set:{[W.friendlyDamage]:-2000}});
-      const profile=ed.appendEntryRow(AI_ENTRY,row);
-      mods.value.trapAiProfile=profile;
-      ed.ctx.tables?.()?.updateProjectOptions(mods);
+    const toggle = section.querySelector('[data-trap-ai]');
+    toggle.onchange = () => {
+      if (blocked || ed.ctx.readOnly?.()) return;
+      if (toggle.checked && !added) {
+        try {
+          if (aiPlusQueued) this.ensureStatusProfiles();
+          const latest = this.aiTable();
+          if (latest.count < first || latest.count > 255) throw new Error('No AI profile slot is available for Trap AI.');
+          const row = behaviourRow(latest, TRAP_BEHAVIOUR);
+          mods.value.trapAiProfile = ed.appendEntryRow(AI_ENTRY, row);
+          ed.ctx.tables?.()?.updateProjectOptions(mods);
+        } catch (error) {
+          toggle.checked = false;
+          ed.ctx.toast(error.message, true);
+          return;
+        }
+      }
+      mods.value.trapAiEnabled = toggle.checked;
       onChange();
     };
   }
@@ -229,7 +316,7 @@ export class IntegratedMods {
         <div>
           <h1>${esc(uiText(m.title))}</h1>
           <div class="meta">Integrated mod · ${on ? 'applied' : 'not applied'} · saved with the game data (battle_data_release.dat)</div>
-          <p class="mod-summary">${esc(m.summary)}</p>
+          ${m.summary ? `<p class="mod-summary">${esc(m.summary)}</p>` : ''}
           <p class="hint warn">${esc(m.untested ?? 'Not tested in game yet: check a few special characters in different classes (sprite, skills, equipment) before relying on it.')}</p>
           <div class="data-actions">
             ${canApply ? `<button id="mod-apply">${esc(m.applyLabel?.() ?? 'Apply')}</button>` : ''}

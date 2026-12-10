@@ -23,6 +23,24 @@ SUMMARY_TAG = 0x10000004
 SUMMARY_NAME, NAME_SIZE = 0x1BD, 37
 UNIT_START, UNIT_SIZE, UNIT_SLOTS = 0xC6, 0x7B5, 105
 GOTH = 0x50
+# Expanded spell and skill slots mod (loader-source/steam/modules/expanded_loadout_storage.h):
+# skills 5-8, spells 5-8 and a "TO8" marker sit in unit bytes the game saves but never uses.
+LOADOUT_SKILLS, LOADOUT_SPELLS, LOADOUT_MARK = 0x108, 0x120, 0x128
+LOADOUT_SIGNATURE = b"TO8\x01"
+ROSTER_SLOTS = 100
+
+
+def expanded_units(main):
+    """Roster units with something in slots 5-8 of the Expanded spell and skill slots mod."""
+    count = 0
+    for slot in range(ROSTER_SLOTS):
+        unit = UNIT_START + slot * UNIT_SIZE
+        if not main[unit] or main[unit + LOADOUT_MARK:unit + LOADOUT_MARK + 4] != LOADOUT_SIGNATURE:
+            continue
+        skills = (struct.unpack_from("<H", main, unit + LOADOUT_SKILLS + 6 * k)[0] for k in range(4))
+        spells = struct.unpack_from("<4H", main, unit + LOADOUT_SPELLS)
+        count += any(skills) or any(spells)
+    return count
 
 
 def save_path(folder, name):
@@ -83,6 +101,19 @@ def load_archive(raw):
     return archive, block.payload
 
 
+def mod_removal_saves(skipped):
+    folder = Path.home() / "Documents/My Games/Tactics Ogre Reborn/Steam"
+    for path in sorted(folder.glob("*/GAME-*.SAV")):
+        try:
+            _, main = load_archive(path.read_bytes())
+            if len(main) != 383896:
+                raise FormatError("Unsupported save layout for mod checks")
+        except (OSError, FormatError):
+            skipped.add(path.name)
+            continue
+        yield path, main
+
+
 def summarize(path):
     raw = path.read_bytes()
     info = {
@@ -96,7 +127,7 @@ def summarize(path):
         leader = main[UNIT_START + 1:UNIT_START + 1 + NAME_SIZE].split(b"\0", 1)[0]
         count = sum(bool(main[UNIT_START + i * UNIT_SIZE]) for i in range(UNIT_SLOTS))
         info.update(ok=True, units=count, goth=struct.unpack_from("<I", main, GOTH)[0],
-                    leader=leader.decode("utf-8", "replace"))
+                    leader=leader.decode("utf-8", "replace"), expandedUnits=expanded_units(main))
     except FormatError as exc:
         info.update(ok=False, error=str(exc))
     return info

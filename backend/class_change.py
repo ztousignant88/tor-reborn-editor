@@ -9,7 +9,7 @@ from . import modprep_groups
 from .class_art import build_textures
 from tools.menu_mods.compiler.spell_icons import TextureArc
 from tools.menu_mods.compiler.class_text import patch_archive,read_archive
-from tools.menu_mods.compiler.save_archive import SaveArchive,MAIN_TAG
+from .save_editor import mod_removal_saves
 from tools.menu_mods.compiler.tor_formats import DatArchive,Pakd,Xlce
 
 ROOT=Path(__file__).resolve().parents[1]/'tools/class_change'
@@ -263,19 +263,12 @@ def runtime(value,battle,menu,community_groups=(),overrides=None):
     return ini,payload
 
 
-def assert_can_remove():
+def assert_can_remove(skipped_saves):
     """Keep an installed item provider while a normal PC save holds its marks."""
     r=recipe()
     start=r['itemStart']
     end=start+len(r['itemRows'])
-    saves=Path.home()/'Documents/My Games/Tactics Ogre Reborn/Steam'
-    for path in saves.glob('*/GAME-*.SAV'):
-        try:
-            main=SaveArchive(path.read_bytes()).blocks[MAIN_TAG].payload
-            if len(main)!=383896:
-                raise ValueError('unsupported save layout')
-        except (OSError,ValueError,KeyError) as exc:
-            raise ValueError(f'Could not verify whether {path.name} holds Special Class Change marks') from exc
+    for path, main in mod_removal_saves(skipped_saves):
         at=0xc6+0x7b5*105+5*128+0x5f2
         if any(struct.unpack_from(f'<{end-start}H',main,at+2*start)):
             raise ValueError(f'{path.name} still holds Special Class Change marks. Keep the mod active for that save.')

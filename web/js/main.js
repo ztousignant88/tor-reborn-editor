@@ -30,6 +30,7 @@ import {genericRoster,makeGeneric} from './game/genericroster.js';
 import {installCharacterPickers} from './ui/characterpickers.js';
 import {loadCastIndex,actorSlot} from './game/cutscene.js';
 import {installVersus, versusSettings} from './app/versus.js';
+const RELOAD_HINT = /\b[Rr]eload\b|[Rr]ebuild (?:the preview|before)/; // see offerReload
 
 const $ = (sel) => document.querySelector(sel);
 const LANG_KEY = 'tor-editor:lang';
@@ -1071,6 +1072,7 @@ function openDataEditor() {
       onChange: () => { state.tables?.updateProjectOptions(editor.menuMods); updateToolbar(); }, readOnly: () => !!state.info?.readOnly,
       createModProject: () => projects.saveAs(),
       pending: () => pendingChanges().total, saveChanges: () => save(),
+      battleEditsPending: () => state.battles.some(doc => doc.dirty),
       stageLabels: () => {
         const labels = new Map();
         for (const doc of state.battles) {
@@ -1240,10 +1242,11 @@ async function restore() {
   if (!files.length) { toast('No backups yet: nothing has been changed by the editor.'); return; }
   const ok = confirm(`Restore ${files.length} original file${files.length > 1 ? 's' : ''} from the editor's backups?\n\n${files.slice(0, 12).join('\n')}${files.length > 12 ? '\n…' : ''}\n\nUnsaved edits will be discarded.`);
   if (!ok) return;
-  const { restored } = await source.restore();
-  toast(`Restored ${restored.length} file${restored.length > 1 ? 's' : ''}. Reloading…`);
+  const { restored, skippedSaves } = await source.restore();
+  const warning = skippedSaves?.length ? ` Mod compatibility could not be checked for ${skippedSaves.join(', ')}.` : '';
+  toast(`Restored ${restored.length} file${restored.length > 1 ? 's' : ''}.${warning} Reloading…`);
   leaving = true;
-  setTimeout(() => location.reload(), 800);
+  setTimeout(() => location.reload(), warning ? 3500 : 800);
 }
 
 let leaving = false; // a reload the user already agreed to: no "leave site?" prompt
@@ -1407,8 +1410,41 @@ function toast(text, error = false) {
   el.textContent = uiText(text);
   el.className = `toast show${error ? ' error' : ''}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.className = 'toast'; }, error ? 5000 : 3000);
+  // A "reload before…" message stays long enough to use its Reload button.
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, RELOAD_HINT.test(text) ? 15000 : error ? 5000 : 3000);
 }
+
+/*
+ * Many guards say the open data is out of date ("… changed. Reload before saving.", "Rebuild the
+ * preview"). Wherever such a message appears (toast, status bar or a panel's own status line), put
+ * a Reload button next to it. Reloading still asks first if there are unsaved edits.
+ */
+function offerReload(el) {
+  if (!el || el.nodeType !== 1 || el.closest('button,select,option,textarea,input,script,style,[data-no-reload]')) return;
+  if (el.querySelector(':scope > .reload-offer')) return;
+  const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('');
+  if (!RELOAD_HINT.test(own)) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'reload-offer';
+  button.textContent = 'Reload';
+  button.title = 'Reload the editor from disk (asks first if you have unsaved edits)';
+  button.addEventListener('click', e => { e.stopPropagation(); location.reload(); });
+  el.append(' ', button);
+}
+new MutationObserver(records => {
+  for (const r of records) {
+    if (r.type === 'characterData') { offerReload(r.target.parentElement); continue; }
+    offerReload(r.target);
+    for (const n of r.addedNodes) {
+      if (n.nodeType === 3) offerReload(n.parentElement);
+      else if (n.nodeType === 1 && RELOAD_HINT.test(n.textContent)) {
+        const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) if (RELOAD_HINT.test(t.data)) offerReload(t.parentElement);
+      }
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

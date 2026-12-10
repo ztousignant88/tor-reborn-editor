@@ -26,7 +26,7 @@ from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from backend import class_change
 from backend import item_text
-from backend import psp_action_skills, psp_resource_skills
+from backend import psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
 from backend import generic_class_bodies
@@ -349,7 +349,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "levelCap99Enabled": menu_options["levelCap99"],
                     "startingCardsVersion": 1,
                     "startingStatusVersion": 1,
-                    "trapAiVersion": 1,
+                    "trapAiVersion": 2,
                     "trapAiProfile": menu_options["trapAiProfile"],
                     "backupRoot": str(self.config.backup_root),
                     "projectRoot": str(self.config.project_root),
@@ -488,6 +488,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(project_merge.handle(self, self._body(), menu_runtime, _now, _atomic_replace))
             if route == "/api/project/apply":
                 return self._project_apply()
+            if route == "/api/project/accept-file":
+                return self._json(self._project_accept_file(self._body()))
             return self._error(HTTPStatus.NOT_FOUND, "unknown endpoint")
         except PermissionError as e:
             return self._error(HTTPStatus.FORBIDDEN, str(e))
@@ -974,7 +976,7 @@ class Handler(SimpleHTTPRequestHandler):
             raise ValueError("Save tracked game files individually to update FileTable.bin.")
         content, defaults, read = self._integrated_view() if integrated_content.preview_path(rel) else ({}, {}, None)
         if rel.startswith("menu/mapname/") and self._map_banner_files(read, rel):
-            raise ValueError('This archive is generated from the projectÃ¢â‚¬â„¢s world map or encounter settings.')
+            raise ValueError('This archive is generated from the project’s world map or encounter settings.')
         current = content[rel] if rel in content else self.config.read_editable(path)
         revision = self._file_revision(rel, current, content)
         expected = self.headers.get("X-TOR-File-Revision", "")
@@ -1072,7 +1074,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.config._integrated_cache = None
             return {"size": len(data), "view": _sha1(data)}
         if rel.startswith(('event/scene/', 'menu/mapname/')):
-            raise ValueError('This archive is generated from the projectÃ¢â‚¬â„¢s world map or encounter settings.')
+            raise ValueError('This archive is generated from the project’s world map or encounter settings.')
         raw = read(rel)
         original_meta = json.loads(json.dumps(meta))
         edits = meta.setdefault("editor", {}).setdefault(integrated_content.KEY, {})
@@ -1101,8 +1103,8 @@ class Handler(SimpleHTTPRequestHandler):
         config = self.config
         files = (config.project_dir(name)/PROJECT_FILE, config.project_root/STATE_FILE,
                  Path(map_backdrops.__file__), Path(psp_action_skills.__file__), psp_action_skills.RECIPE,
-                 Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE,
-                 psp_resource_skills.RESOURCE_RECIPE,
+                 Path(psp_resource_skills.__file__), psp_resource_skills.SPELL_RECIPE, Path(psp_status_resists.__file__),
+                 *sorted(psp_status_resists.ART.glob('*.png')),
                  *(config.data_root / rel for rel in (TABLE_NAME, class_change.BATTLE, class_change.MENU,
                                                       map_backdrops.ARCHIVE, map_backdrops.SYSTEM)),
                  *sorted(battle_encounters.ROOT.iterdir()))
@@ -1161,6 +1163,28 @@ class Handler(SimpleHTTPRequestHandler):
     def _integrated_text_keys(generated, read):
         battle = generated.get(class_change.BATTLE)
         return integrated_content.text_keys(read(class_change.BATTLE), battle) if battle else set()
+
+    def _row_conflict_message(self, error, read, effective, in_project):
+        """Say who changed the battle-table row a weapon mod needs, and what to do about it."""
+        rel = weapon_mods.BATTLE
+
+        def row(data):
+            try:
+                table = weapon_mods.Xlce(weapon_mods.unpack(data)[1].entry(error.index))
+                return table.row(error.slot) if error.slot < table.count else None
+            except Exception:
+                return None
+        backup = self.backup_root / rel
+        original = row(backup.read_bytes() if backup.is_file() else self.config.resolve(rel).read_bytes())
+        source, built = row(read(rel)), row(effective(rel))
+        if built != source:
+            owner = "another Integrated Mod built before it in this project (AI Plus, Special Class Change or loadout options)"
+        elif source != original:
+            owner = "this project's own edits" if in_project else "the installed game file (another mod or a direct edit)"
+        else:
+            owner = "nobody: the game's own row differs from what the mod expects (a different game version?)"
+        return (f"{error}. That row was changed by {owner}. "
+                f"Undo that change, or turn off {error.mod} in Integrated Mods.")
 
     @staticmethod
     def _integrated_edits(meta, generated, read):
@@ -1301,9 +1325,15 @@ class Handler(SimpleHTTPRequestHandler):
             self._set_open(name, save_as=True)
         self._json({"ok": True, "project": name, "files": sorted(meta["files"])})
 
-    def _project_payload(self, name, meta, state, revert_others=False, progress=None, editor_view=False, touched=None, reader_only=False, guest_files=None):
+    def _project_payload(self, name, meta, state, revert_others=False, progress=None, editor_view=False, touched=None, reader_only=False, guest_files=None, outside_changes=None):
         if progress is None:
             progress = lambda percent, message: None
+        def outside(rel, what):
+            # Apply passes a set: installed mod files changed by something else are listed in its
+            # confirmation (like ordinary files) instead of stopping. Other callers still stop.
+            if outside_changes is None:
+                raise ValueError(f"Installed {what} changed outside the editor: {rel}")
+            outside_changes.add(rel)
         files = meta.get("files", {})
         source = self.config.project_dir(name) / "files"
         value = menu_runtime.project_settings(meta)
@@ -1335,17 +1365,17 @@ class Handler(SimpleHTTPRequestHandler):
             if touched is not None:
                 touched.add(rel)  # the editor's content cache checks these files before reuse
             if rel in former_weapons and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
-                raise ValueError("Installed weapon mod data changed outside the editor: " + rel)
+                outside(rel, "weapon mod data")
             if rel in former_sets and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
-                raise ValueError("Installed permission set data changed outside the editor: " + rel)
+                outside(rel, "permission set data")
             if rel in former_cap and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
-                raise ValueError("Installed level cap data changed outside the editor: " + rel)
+                outside(rel, "level cap data")
             if rel in former_xl and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
-                raise ValueError("Installed XL Dorgalua data changed outside the editor: " + rel)
+                outside(rel, "XL Dorgalua data")
             if rel in former_bodies and (not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]):
-                raise ValueError("Installed generic class fix data changed outside the editor: " + rel)
+                outside(rel, "generic class fix data")
             if rel in former_encounters and (not game.is_file() or _sha1(game.read_bytes()) != applied['files'][rel]):
-                raise ValueError('Installed Hard Mode encounter data changed outside the editor: ' + rel)
+                outside(rel, "Hard Mode encounter data")
             if rel in files:
                 path = (source / rel).resolve()
                 if source.resolve() not in path.parents:
@@ -1356,7 +1386,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return data
             if rel in former:
                 if not game.is_file() or _sha1(game.read_bytes()) != applied["files"][rel]:
-                    raise ValueError("Installed Class Change data changed outside the editor: " + rel)
+                    outside(rel, "Class Change data")
             if rel in former or rel in removed:
                 base = self.config.applied_base(rel, applied)
                 if base is None:
@@ -1372,12 +1402,9 @@ class Handler(SimpleHTTPRequestHandler):
         if profile_mode and not value["aiChoices"]:
             source_battle = read(ai_choices_data.BATTLE)
             if profile_mode == "remove":
-                overrides = meta.get("editor", {}).get(integrated_content.KEY, {})
-                edited = overrides.get(ai_choices_data.BATTLE, {}).get(str(ai_choices_data.AI_PROFILES), {})
-                if any(str(ident) in edited for ident in range(ai_choices_data.STOCK_AI_ROWS,
-                                                              ai_choices_data.STOCK_AI_ROWS + len(ai_choices_data.PROFILES))):
-                    raise ValueError("Support or Ailments has custom weights. Keep that profile and disable AI Plus using its individual switches.")
-                profiles = ai_choices_data.without_profiles(source_battle)
+                # Edits to Support or Ailments stay in the project; replay skips rows that are gone,
+                # so they come back if AI Plus is added again. The Remove dialog says so.
+                profiles = ai_choices_data.without_profiles(source_battle, allow_custom=True)
             else:
                 profiles = ai_choices_data.with_profiles(source_battle)
             if profiles != source_battle:
@@ -1392,7 +1419,7 @@ class Handler(SimpleHTTPRequestHandler):
         if value[loadout_controls.KEY] and not editor_view:
             generated.update(loadout_controls.project(effective))
 
-        if value["rougesReborn"] and value["trapAiProfile"]:
+        if value["rougesReborn"] and value["trapAiEnabled"]:
             _, pack = weapon_mods.unpack(effective(class_change.BATTLE))
             if value["trapAiProfile"] >= weapon_mods.Xlce(pack.entry(27)).count:
                 raise ValueError("Save the Trap AI profile with this project before applying it")
@@ -1420,7 +1447,10 @@ class Handler(SimpleHTTPRequestHandler):
             generated.update(class_files)
         if weapon_mods.active(value):
             progress(32, "Building Rogue, weapon and proficiency changes")
-            weapon_files = weapon_mods.build(value, effective)
+            try:
+                weapon_files = weapon_mods.build(value, effective)
+            except weapon_mods.RowConflict as error:
+                raise ValueError(self._row_conflict_message(error, read, effective, weapon_mods.BATTLE in files)) from None
             if value["rougesReborn"] and not editor_view:
                 recruitment = weapon_mods.rogue_recruitment(weapon_files[class_change.BATTLE])
                 for path in sorted(self.config.resolve("battle/entry").glob("entry_unit_*.dat")):
@@ -1451,6 +1481,10 @@ class Handler(SimpleHTTPRequestHandler):
             generated[weapon_mods.ENGLISH] = psp_resource_skills.spell_text(
                 effective(weapon_mods.ENGLISH), menu_runtime.battle_capacity_supported(self.config),
             )
+        support = value[psp_status_resists.KEY]
+        resists = value[psp_status_resists.RESIST_KEY]
+        if value["pspSpellRuntime"] and (support or resists):
+            generated.update(psp_status_resists.project(effective, support=support, resists=resists))
         editor = meta.get('editor', {})
         custom = world_map.custom(value, editor)
         if any(value[key] for key in battle_encounters.FIGHTS) or world_map.active(meta):
@@ -1498,7 +1532,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                          replacements or defaults)
                 if pending and not replacements:
                     sample = ', '.join(sorted(pending)[:3])
-                    raise ValueError(f"Support or Ailments is used in {len(pending)} battle or scene files, including {sample}. Choose replacements under AI Plus Ã¢â€ â€™ Remove AI Plus, or update those assignments first.")
+                    raise ValueError(f"Support or Ailments is used in {len(pending)} battle or scene files, including {sample}. Choose replacements under AI Plus → Remove AI Plus, or update those assignments first.")
                 generated.update(pending)
                 ai_files.update(pending)
             for rel, original in extra_text.items():
@@ -1620,6 +1654,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _project_accept_file(self, body):
+        """Record a project file's current bytes as its saved version (the user chose to keep a
+        file that was copied in, edited by another tool or restored from a backup)."""
+        name = body.get("project") or self.config.open_project()
+        rel = body.get("path") or ""
+        if not name:
+            raise ValueError("Open a project first")
+        with self.config.write_lock:
+            meta = self.config.project(name)
+            info = meta.get("files", {}).get(rel)
+            if not info:
+                raise ValueError(f"{rel} is not in the project {name}")
+            root = (self.config.project_dir(name) / "files").resolve()
+            source = (root / rel).resolve()
+            if root not in source.parents:
+                raise PermissionError("project file escapes its folder")
+            if not source.is_file():
+                raise FileNotFoundError(f"{rel} is missing from the project {name}")
+            data = source.read_bytes()
+            info["sha1"], info["size"] = _sha1(data), len(data)
+            self.config.save_project(name, meta)
+        return {"accepted": True, "project": name, "path": rel}
+
     def _project_apply(self):
         body = self._body()
         with self.config.apply_progress.track(body.get("progress")) as progress:
@@ -1635,8 +1692,9 @@ class Handler(SimpleHTTPRequestHandler):
             state = self.config.state()
             before = state.get("applied") or {}
             guest_files = set()
+            outside_changes = set()
             value, generated, class_files, weapon_files, set_files, ai_files, class_payload, read, item_text_section = self._project_payload(
-                name, meta, state, bool(body.get("revertOthers")), progress, guest_files=guest_files)
+                name, meta, state, bool(body.get("revertOthers")), progress, guest_files=guest_files, outside_changes=outside_changes)
             progress(53, "Comparing project and game files")
             files = dict(project_files)
             for rel, data in generated.items():
@@ -1673,9 +1731,10 @@ class Handler(SimpleHTTPRequestHandler):
                 guest_restore.update(set(others) & set(before.get("guestRetreatChapters", [])))
             forced_restore.update(guest_restore)
             forced_restore.update(set(others) & set(before.get("pspActionSkillFiles", [])))
+            skipped_saves = set()
             if before.get("classChangeFiles") and not value["specialClassChange"]:
-                class_change.assert_can_remove()
-            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), value)
+                class_change.assert_can_remove(skipped_saves)
+            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), value, skipped_saves)
             progress(67, "Checking compatibility and runtime files")
             removed = set(others) if body.get("revertOthers") else forced_restore
             if not value[battle_encounters.KEY]:
@@ -1698,8 +1757,13 @@ class Handler(SimpleHTTPRequestHandler):
             runtime = menu_runtime.prepare(self.config, value, name, class_payload, custom_action_icons,
                                            read=lambda rel: generated[rel] if rel in generated else read(rel),
                                            item_text_section=item_text_section)
+            for rel in sorted(removed & forced_restore):
+                game = self.config.resolve(rel)
+                if not game.is_file() or _sha1(game.read_bytes()) != (before.get("files") or {}).get(rel):
+                    outside_changes.add(rel)
+            changed = changed + sorted(outside_changes - set(changed))
             if body.get("dryRun"):
-                return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"]}
+                return {"files": plan, "changed": changed, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
             progress(74, "Checking files to write and restore")
             if not body.get("revertOthers") and "battle/battle_data_release.dat" in files and any(
                 entry["path"].startswith("object/") and entry["path"] not in files
@@ -1730,8 +1794,8 @@ class Handler(SimpleHTTPRequestHandler):
             for rel in sorted(removed):
                 game = self.config.resolve(rel)
                 old = game.read_bytes() if game.is_file() else None
-                if rel in forced_restore and (old is None or _sha1(old) != before["files"][rel]):
-                    raise ValueError("Installed mod data changed outside the editor: " + rel)
+                # A mod file changed by something else since the last apply is listed in the
+                # Apply confirmation ("changed"), so restoring it here is what the user accepted.
                 base = self.config.applied_base(rel, before)
                 data = base.read_bytes() if base is not None else None
                 if rel in base_files and _sha1(data) != base_files[rel]:
@@ -1792,7 +1856,9 @@ class Handler(SimpleHTTPRequestHandler):
                         class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,
                     ]
                 elif value["pspSpellRuntime"]:
-                    next_state["applied"]["pspActionSkillFiles"] = [weapon_mods.ENGLISH]
+                    next_state["applied"]["pspActionSkillFiles"] = [
+                        class_change.BATTLE, weapon_mods.SKILL_ART, weapon_mods.ENGLISH,
+                    ]
                 if value["levelCap99"]:
                     next_state["applied"]["levelCapFiles"] = [class_change.BATTLE]
                 if value["dorgaluaXLFix"]:
@@ -1830,7 +1896,7 @@ class Handler(SimpleHTTPRequestHandler):
                     menu_runtime.snapshot_restore(self.config, runtime, _atomic_replace)
                 self.config.save_state(state)
                 raise
-        return {"ok": True, "written": written, "reverted": reverted, "same": [p["path"] for p in plan if p["status"] == "same"], "runtimeFiles": runtime_files}
+        return {"ok": True, "written": written, "reverted": reverted, "same": [p["path"] for p in plan if p["status"] == "same"], "runtimeFiles": runtime_files, "skippedSaves": sorted(skipped_saves)}
 
     def _backup(self, path: Path) -> bool:
         """Copy the file into the backup folder the first time the editor touches it."""
@@ -1853,11 +1919,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _restore(self):
         restored = []
+        skipped_saves = set()
         with self.config.write_lock:
             state = self.config.state()
             if (state.get("applied") or {}).get("classChangeFiles"):
-                class_change.assert_can_remove()
-            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), menu_runtime.settings())
+                class_change.assert_can_remove(skipped_saves)
+            weapon_mods.assert_can_remove((state.get("menuRuntime") or {}).get("settings", {}), menu_runtime.settings(), skipped_saves)
             runtime = menu_runtime.prepare(self.config, menu_runtime.settings())
             files = self._backed_up_files()
             table_path = self.config.data_root / TABLE_NAME
@@ -1906,7 +1973,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if backup.is_file():
                     os.chmod(backup, backup.stat().st_mode | stat.S_IWRITE)
                     backup.unlink()
-        self._json({"ok": True, "restored": restored, "runtimeFiles": runtime_files})
+        self._json({"ok": True, "restored": restored, "runtimeFiles": runtime_files, "skippedSaves": sorted(skipped_saves)})
 
 
 def _class_list_sprite_entries(config, spec, content, read):
@@ -2337,7 +2404,7 @@ def main():
     print(f"  projects  : {project_root}")
     print("Press Ctrl+C to stop.")
     if Handler.config.open_project():
-        print(f"  preparing project {Handler.config.open_project()!r} in the backgroundÃ¢â‚¬Â¦")
+        print(f"  preparing project {Handler.config.open_project()!r} in the background…")
         _warm_integrated(Handler.config)
     if not args.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

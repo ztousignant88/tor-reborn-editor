@@ -112,7 +112,7 @@ const enemyItemCategories = [
 const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -148,7 +148,7 @@ export class MenuMods{
   return this.value.aiPlusProfiles!==saved.aiPlusProfiles ||
    JSON.stringify(this.value.pspActionValues)!==JSON.stringify(saved.pspActionValues) ||
    JSON.stringify(this.value.throwFinisherBalance)!==JSON.stringify(saved.throwFinisherBalance) ||
-   ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
+   ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
    .some(key=>!!this.value[key]!==!!saved[key]);
  }
  get enabled(){return !!this.value.formationLimit||options.some(([k])=>this.value[k]);}
@@ -166,6 +166,7 @@ export class MenuMods{
  dirtyIn(scope){
   const saved=JSON.parse(this.original);
   if(scope==='versus')return this.value.versusEnabled!==saved.versusEnabled;
+  if(scope==='ai'&&(this.value.trapAiEnabled!==saved.trapAiEnabled||this.value.trapAiProfile!==saved.trapAiProfile))return true;
   if(scope==='ai'&&(this.value.aiPlusProfiles!==saved.aiPlusProfiles||JSON.stringify(this.value.aiPlusReplacements??[])!==JSON.stringify(saved.aiPlusReplacements??[])))return true;
   if(scope==='menu'&&(this.value.expandedBattleLimit!==saved.expandedBattleLimit||this.shopHiringDirty))return true;
   return scopedOptions(scope).some(([key])=>!!this.value[key]!==!!saved[key]);
@@ -280,10 +281,13 @@ export class MenuMods{
  renderCheats(detail,onChange,ed){
   const disabled=!this.supported||!Object.hasOwn(this.value,'formationLimit')||this.saved?.error||ed.ctx.readOnly?.();
   const capDisabled=disabled||!this.info.project||!this.info.levelCap99Version;
+  const capReason = this.saved?.error || (ed.ctx.readOnly?.() ? 'Restart the editor in editing mode to change these settings.' :
+   !this.supported || !this.info.levelCap99Version ? 'Start the editor server from the current download to configure level 99.' :
+   !this.info.project ? 'Create or load a project to enable level 99.' : '');
   const limit=this.value.formationLimit??0;
   detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Cheats'))}</h1><p class="muted">Integrated mods · ${this.info.project?'Project settings':'Game settings'}</p></div></div>
    <label class="menu-mod-option"><input type="checkbox" data-level-cap-99 ${this.value.levelCap99?'checked':''} ${capDisabled?'disabled':''}>
-    <span><b>Raise player level cap to 99</b><small>Bypasses the story level cap and extends the XP curve beyond level 51. ${this.info.project?'Level 99 starts at 194,040 total XP on the standard curve.':'Open a project to enable this cheat.'}</small></span></label>
+    <span><b>Raise player level cap to 99</b><small>Bypasses the story level cap and extends the XP curve beyond level 51. ${capReason?esc(capReason):'Level 99 starts at 194,040 total XP on the standard curve.'}</small></span></label>
    <label class="menu-mod-option">
     <select data-formation-limit aria-label="Formation limit" ${disabled?'disabled':''}>
      ${Array.from({length:13},(_,n)=>`<option value="${n}" ${limit===n?'selected':''}>${n||'Map default'}</option>`).join('')}
@@ -648,7 +652,7 @@ export class MenuMods{
   this.renderOptions(detail.querySelector('.mod-details'),onChange,ed,'expanded-loadout');
  }
  renderOptions(detail,onChange,ed,scope){
-  const resetLabel={menu:'Reset general controls',ai:'Disable AI Plus runtime options','bug-fixes':'Disable all fixes',misc:'Disable all'}[scope];
+  const resetLabel={menu:'Reset general controls','bug-fixes':'Disable all fixes',misc:'Disable all'}[scope];
   const applyHint=scope==='menu'?'':this.info.project?'Save these choices with the project, then apply it for the next game launch.':scope==='expanded-loadout'?'':'Save these choices with the game closed, then restart it.';
   const readOnly=!this.supported||ed.ctx.readOnly?.();
   const option=([key,label,about])=>{

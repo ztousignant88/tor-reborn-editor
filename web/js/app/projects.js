@@ -133,21 +133,27 @@ export class Projects {
     });
     if (!pick) return;
     const revertOthers = !!this.dialog.querySelector('#pd-revert')?.checked;
+    // Never stop without a word: say why Apply did not go on.
+    const stopped = why => { this.ctx.setStatus(`Apply stopped: ${why}`, true); this.ctx.toast(`Apply stopped: ${why}`, true); };
     const saving = this.ctx.finishSave();
-    if (saving && !(await saving)) return;
+    if (saving) {
+      this.ctx.setStatus('Apply is waiting for the save in progress to finish…');
+      if (!(await saving)) return stopped('the save before it was cancelled or failed. Nothing was applied.');
+    }
     if (pick === this.open && this.ctx.pending().total) {
       if (confirm(`"${pick}" has unsaved changes. Save them into the project first?\n\nOK: save, then apply. Cancel: apply what was saved last.`)) {
-        if (!(await this.ctx.save({ quiet: true }))) return;
+        if (!(await this.ctx.save({ quiet: true }))) return stopped('saving the unsaved changes was cancelled or failed. Nothing was applied.');
       }
     }
+    this.ctx.setStatus(`Preparing to apply "${pick}"…`);
     const request = this.ctx.info().applyProgressVersion ? runProjectApply : body => source.project('apply', body);
     const plan = await request({ name: pick, dryRun: true, revertOthers });
-    if (!plan) return;
+    if (!plan) return stopped('the Apply preview could not be prepared (see the message it showed).');
     const write = plan.files.filter((f) => f.status !== 'same').map((f) => f.path);
     const same = plan.files.filter((f) => f.status === 'same').length;
     const others = revertOthers ? plan.others : [...new Set([...(plan.classRestore ?? []), ...(plan.weaponRestore ?? []), ...(plan.spellRestore ?? []), ...(plan.levelCapRestore ?? []), ...(plan.aiChoiceRestore ?? []), ...(plan.dorgaluaXLRestore ?? []), ...(plan.encounterRestore ?? []), ...(plan.guestRetreatRestore ?? []), ...(plan.expandedLoadoutRestore ?? []), ...(plan.addonRestore ?? [])])];
     const runtimeFiles=plan.runtime?.changed??[];
-    if (!write.length && !others.length && !runtimeFiles.length) { this.ctx.toast(`Everything in "${pick}" is already in the game.`); return; }
+    if (!write.length && !others.length && !runtimeFiles.length) { const same = `Everything in "${pick}" is already in the game.`; this.ctx.setStatus(same); this.ctx.toast(same); return; }
     const text = [
       `Apply "${pick}" to the game in:\n${this.ctx.info().dataRoot}`,
       write.length ? `Writes ${plural(write.length, 'file')}:\n${list(write)}` : 'Writes no files.',
@@ -155,9 +161,10 @@ export class Projects {
       plan.changed.length ? `Changed in the game since "${pick}" was saved (by another mod or a direct save). Applying replaces them:\n${list(plan.changed)}` : '',
       others.length ? `Restore ${plural(others.length, 'file')} to the pre-project game data:\n${list(others)}` : '',
       runtimeFiles.length ? `Updates menu runtime files beside the game executable: ${runtimeFiles.join(', ')}.\nEnabled: ${(plan.runtime.enabled??[]).join(', ')||'normal game behaviour'}. Close the game before applying; these changes take effect on the next launch.` : '',
+      plan.skippedSaves?.length ? `Mod compatibility could not be checked for these saves. Keep any mods those saves rely on before loading them.\n${list(plan.skippedSaves)}` : '',
       'Originals are backed up the first time a file is changed.',
     ].filter(Boolean).join('\n\n');
-    if (!confirm(text)) return;
+    if (!confirm(text)) { this.ctx.setStatus('Apply cancelled. Nothing was changed.'); return; }
     const r = await request({ name: pick, revertOthers });
     if (!r) return;
     await this.ctx.refreshInfo();

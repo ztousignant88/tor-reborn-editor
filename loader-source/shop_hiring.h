@@ -58,6 +58,9 @@ static const unsigned hire_sync_call = 0xcf4cc;
 static const unsigned hire_status_rect_call = 0x3fe586;
 static const uint8_t hire_status_rect_original[] = {0xe8,0x05,0x23,0xe6,0xff};
 static const unsigned hire_party_sex = 0x333440;
+static const unsigned hire_class_name = 0x2d3a40;
+static const unsigned hire_class_name_call = 0x3ff0c1;
+static const uint8_t hire_class_name_original[] = {0xe8,0x7a,0x49,0xed,0xff};
 static const unsigned hire_name_table = 0xd68290;
 static const unsigned hire_lookup_name = 0x2d4750;
 static const struct { unsigned at; uint8_t original[5]; } hire_art_calls[] = {
@@ -96,6 +99,9 @@ static const unsigned hire_sync_call = 0xce84c;
 static const unsigned hire_status_rect_call = 0x3fb3ea;
 static const uint8_t hire_status_rect_original[] = {0xe8,0xc1,0x32,0xe6,0xff};
 static const unsigned hire_party_sex = 0x3305e0;
+static const unsigned hire_class_name = 0x2d19e0;
+static const unsigned hire_class_name_call = 0x3fbf31;
+static const uint8_t hire_class_name_original[] = {0xe8,0xaa,0x5a,0xed,0xff};
 static const unsigned hire_name_table = 0xd78dd0;
 static const unsigned hire_lookup_name = 0x2d26f0;
 static const struct { unsigned at; uint8_t original[5]; } hire_art_calls[] = {
@@ -192,6 +198,19 @@ static unsigned hire_count_sex(const void *member, const uint8_t *shop, unsigned
     /* The native comparison uses the row's sex, so translate a match against
        the recruit's actual sex to the row expected by the original code. */
     return sheet && sheet[3] < 2 && member_sex < 2 ? member_sex ^ sheet[3] ^ row_sex : member_sex;
+}
+
+/* A custom roster can put a male or female recruit on either row.
+   Keep the game's localized lookup and supply the selected recruit's sex. */
+static const char *hire_tooltip_class_name(const void *texts, unsigned klass, int slot, const uint8_t *shop) {
+    unsigned sex = slot >= HIRE_BANK;
+    if (slot >= 0 && slot < HIRE_COUNT) {
+        const uint8_t *sheet = hire_sheet(shop + HIRE_UNIT_START + slot * HIRE_UNIT_STRIDE);
+        if (sheet && sheet[3] < 2)
+            sex = sheet[3];
+    }
+    const char *(*lookup)(const void *, unsigned, unsigned) = (void *)(mm_base + hire_class_name);
+    return lookup(texts, klass, sex);
 }
 
 /* The offer's class picture, 255 when the class has none (the Templar classes). */
@@ -786,6 +805,10 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         mm_log("Shop hiring: purchase fingerprint differs.\r\n");
         return;
     }
+    if (memcmp(mm_base + hire_class_name_call, hire_class_name_original, sizeof(hire_class_name_original))) {
+        mm_log("Shop hiring: class tooltip fingerprint differs.\r\n");
+        return;
+    }
     uint8_t commit_call[5];
     hire_make_call(commit_call, hire_sync_call, mm_base + hire_sync_picture);
     if (memcmp(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original)) ||
@@ -860,7 +883,13 @@ static void mm_install_shop_hiring(const wchar_t *config) {
     uint8_t status_rect[5];
     mm_abs_jump(relay + 416, (void *)hire_status_rect);
     hire_make_call(status_rect, hire_status_rect_call, relay + 416);
-    FlushInstructionCache(GetCurrentProcess(), relay, 448);
+    uint8_t class_name[5];
+    /* mov r8d, edi (selected slot); mov r9, rbp (shop object) */
+    static const uint8_t tooltip_args[] = {0x41,0x89,0xf8,0x49,0x89,0xe9};
+    memcpy(relay + 448, tooltip_args, sizeof(tooltip_args));
+    mm_abs_jump(relay + 448 + sizeof(tooltip_args), (void *)hire_tooltip_class_name);
+    hire_make_call(class_name, hire_class_name_call, relay + 448);
+    FlushInstructionCache(GetCurrentProcess(), relay, 480);
     if (!mm_write(mm_base + hire_class_table, classes, sizeof(classes)) ||
         !mm_write(mm_base + hire_sites[0].at, patches[0], sizeof(patches[0])) ||
         !mm_write(mm_base + hire_sites[1].at, patches[1], sizeof(patches[1])) ||
@@ -874,7 +903,8 @@ static void mm_install_shop_hiring(const wchar_t *config) {
         !mm_write(mm_base + hire_art_calls[5].at, art[5], sizeof(art[5])) ||
         !mm_write(mm_base + hire_art_calls[6].at, art[6], sizeof(art[6])) ||
         !mm_write(mm_base + hire_purchase_call, purchase, sizeof(purchase)) ||
-        !mm_write(mm_base + hire_status_rect_call, status_rect, sizeof(status_rect))) {
+        !mm_write(mm_base + hire_status_rect_call, status_rect, sizeof(status_rect)) ||
+        !mm_write(mm_base + hire_class_name_call, class_name, sizeof(class_name))) {
         mm_write(mm_base + hire_class_table, original_classes, sizeof(original_classes));
         for (unsigned i = 0; i < 2; ++i)
             mm_write(mm_base + hire_sites[i].at, hire_sites[i].original, sizeof(hire_sites[i].original));
@@ -884,6 +914,7 @@ static void mm_install_shop_hiring(const wchar_t *config) {
             mm_write(mm_base + hire_art_calls[i].at, hire_art_calls[i].original, sizeof(art[i]));
         mm_write(mm_base + hire_purchase_call, hire_purchase_original, sizeof(hire_purchase_original));
         mm_write(mm_base + hire_status_rect_call, hire_status_rect_original, sizeof(hire_status_rect_original));
+        mm_write(mm_base + hire_class_name_call, hire_class_name_original, sizeof(hire_class_name_original));
         mm_log("Shop hiring: could not install the roster.\r\n");
         return;
     }

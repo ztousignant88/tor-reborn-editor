@@ -688,10 +688,397 @@ static int install_hooks(void) {
 }
 
 #if defined(PSP_SHARED_RUNTIME)
+/* Status resist skills. The native routine at STATUS_RESIST_SKILL maps a status
+ * to the skill whose hit-rate column (found by its row-0 skill number) resists it.
+ * Reborn left out the PSP statuses, so Resist Bind, Resist Shackle and Resist
+ * Venom had columns and weights but were never used. This keeps the 11 native
+ * pairs and adds the three PSP ones. */
+enum { STATUS_RESIST_SKILL = 0x38be20, STATUS_RESIST_SKILL_END = 0x38bea6 };
+
+static unsigned status_resist_skill(uint16_t status) {
+    switch (status) {
+    case 11: return 42;          /* Petrified -> Resist Petrify */
+    case 9: return 43;           /* Stunned -> Resist Stun */
+    case 4: return 44;           /* Asleep -> Resist Sleep */
+    case CHARMED: return 45;     /* Resist Charm */
+    case POISONED: return 46;    /* Resist Poison */
+    case 10: return 47;          /* Silenced -> Resist Silence */
+    case 24: return 48;          /* Slowed -> Resist Slow */
+    case BOUND: return 49;       /* PSP: Resist Bind */
+    case SHACKLED: return 50;    /* PSP: Resist Shackle */
+    case 14: return 51;          /* Stopped -> Resist Stop */
+    case 18: return 52;          /* Leadened -> Resist Leaden */
+    case 22: return 53;          /* Frightened -> Resist Fear */
+    case ENVENOMED: return 54;   /* PSP: Resist Venom */
+    case 21: return 55;          /* Cursed -> Resist Curse */
+    default: return 0;
+    }
+}
+
+static int install_status_resists(void) {
+    static const uint8_t start[] = {0x66, 0x83, 0xf9, 0x0b, 0x75, 0x06, 0xb8, 0x2a, 0, 0, 0, 0xc3};
+    static const uint8_t end[] = {0x66, 0x83, 0xf9, 0x15, 0x0f, 0x44, 0xc2, 0xc3};  /* cmp cx,21; cmove eax,edx; ret */
+    uint8_t *site = image + STATUS_RESIST_SKILL;
+    if (memcmp(site, start, sizeof start) || memcmp(image + STATUS_RESIST_SKILL_END - 7, end, sizeof end))
+        return 0;
+    uint8_t jump[14];
+    absolute_jump(jump, (const void *)status_resist_skill);
+    return patch(site, jump, sizeof jump);
+}
+
+/* Foolproof and Venomproof. The native immunity check (STATUS_IMMUNE, called
+ * from two places) reads every proof skill but has no case for Spendthrift,
+ * Paranoia or Envenomed, so Foolproof (170) and Venomproof (177) do nothing.
+ * Both calls are routed through status_immune(), which asks the original first
+ * and then checks those two skills. */
+enum {
+    STATUS_IMMUNE = 0x393800, UNIT_SKILLS = 0x3418c0, SKILL_LEVEL = 0x333730,
+    FOOLPROOF = 170, VENOMPROOF = 177
+};
+static const unsigned immune_call_sites[] = {0x391e39, 0x392d93};
+typedef uint8_t (*ImmuneCheck)(void *, void *, unsigned);
+static ImmuneCheck immune_next;
+
+static int unit_has_skill(void *unit, unsigned skill) {
+    uint8_t scratch[64] = {0};
+    uint8_t *(*skills)(void *, void *) = (uint8_t *(*)(void *, void *))(void *)(image + UNIT_SKILLS);
+    int (*level)(void *, unsigned) = (int (*)(void *, unsigned))(void *)(image + SKILL_LEVEL);
+    uint8_t *list = skills(unit, scratch);
+    return list && !list[8] && level(*(void **)list, skill) != 0;
+}
+
+static uint8_t status_immune(void *owner, void *unit, unsigned status) {
+    if (immune_next(owner, unit, status)) return 1;
+    unsigned skill = status == SPENDTHRIFT || status == PARANOIA ? FOOLPROOF : status == ENVENOMED ? VENOMPROOF : 0;
+    return skill && unit && unit_has_skill(unit, skill);
+}
+
+static int install_status_immunities(void) {
+    static const uint8_t start[] = {0x40, 0x53, 0x56, 0x48, 0x83, 0xec, 0x68, 0x48, 0x89, 0x7c, 0x24, 0x60};
+    if (memcmp(image + STATUS_IMMUNE, start, sizeof start)) return 0;
+    uint8_t *target = NULL;
+    for (size_t i = 0; i < sizeof immune_call_sites / sizeof immune_call_sites[0]; i++) {
+        uint8_t *site = image + immune_call_sites[i];
+        if (site[0] != 0xe8) return 0;
+        int32_t rel;
+        memcpy(&rel, site + 1, 4);
+        uint8_t *now = site + 5 + rel;
+        if (target && now != target) return 0;  /* another mod rerouted one call only */
+        target = now;
+    }
+    uint8_t *relay = near_page();
+    if (!relay) return 0;
+    absolute_jump(relay, (const void *)status_immune);
+    FlushInstructionCache(GetCurrentProcess(), relay, 14);
+    immune_next = (ImmuneCheck)(void *)target;
+    for (size_t i = 0; i < sizeof immune_call_sites / sizeof immune_call_sites[0]; i++) {
+        uint8_t *site = image + immune_call_sites[i];
+        int32_t rel = (int32_t)(relay - (site + 5));
+        uint8_t call[5] = {0xe8};
+        memcpy(call + 1, &rel, 4);
+        if (!patch(site, call, sizeof call)) return 0;
+    }
+    return 1;
+}
+
+/* Knockback I-IV (skills 91-94). Reborn left the skills' chances in game rules
+ * 132-135 (25/50/75/100%) but nothing reads them. Two attack setups copy a
+ * knockback chance into the hit context (+3A), which the roll (0x453130) skips
+ * when 0:
+ *   0x451230 (abilities and the normal attack) copies the action row's +92 at
+ *   0x4514D8; the attacker holder is its 3rd argument, kept at [rsp+0x50].
+ *   0x450BE0 copies the item row's +8C at 0x450D17; the attacker holder is its
+ *   3rd argument, kept in r15.
+ * Hooking those copies didn't work in game, so the bonus is added where the
+ * roll's caller reads the chance (0x44E5C0), with the roll's own attacker.
+ * Capped at 100. Critical hits and shields use their own forced flag.
+ * Only attacks and thrown items get the bonus (10 December 2026: it also
+ * boosted spells such as Deadshot, which then knocked back every time). */
+enum {
+    KNOCKBACK_COPY = 0x450d17, KNOCKBACK_RETURN = 0x450d24,
+    ACTION_KNOCKBACK_COPY = 0x4514d8, ACTION_KNOCKBACK_RETURN = 0x4514e4,
+    TIER_LOOKUP = 0x448e90, ROLL_KNOCKBACK_READ = 0x44e5c0, ROLL_KNOCKBACK_RETURN = 0x44e5c9,
+    GAME_RULES = 0xd68400, KNOCKBACK_RULE = 132, KNOCKBACK_SKILL = 91
+};
+
+static int game_rule(unsigned row) {
+    const uint8_t *rules = pointer(image + GAME_RULES);
+    if (!rules || row >= dword(rules + 4)) return 0;
+    int32_t value;
+    memcpy(&value, rules + (int32_t)dword(rules + 8) + (size_t)dword(rules + 12) * row, sizeof value);
+    return value;
+}
+
+/* `type` is the first byte of the action being resolved: 1 = the Attack
+ * command (melee or ranged weapon), 2 = using an item such as Cast Stones or a
+ * Throwing Dagger (0x44CE9F sends type 2 to the item setup 0x450BE0), 3 and up
+ * = abilities and spells. PSP Knockback boosts weapon attacks only. */
+static uint16_t add_knockback(unsigned chance, uint8_t *attacker, unsigned type) {
+    if (attacker && (type == 1 || type == 2)) {
+        int (*level)(void *, unsigned) = (int (*)(void *, unsigned))(void *)(image + SKILL_LEVEL);
+        /* The game's skill check (0x333730) matches a tier group by tier I's
+         * number and only says yes or no. Its helper 0x448E90 returns the
+         * skill it actually found (u16) and its tier (u16); call it with the
+         * same arguments 0x333730 builds and use the returned skill. */
+        uint8_t *unit = attacker + 0x138;
+        uint16_t key[3] = {unit[0x49], unit[0x114], (uint16_t)word(unit)};
+        uint16_t out[2] = {0, 0};
+        typedef void *(*TierLookup)(void *, void *, unsigned, void *, int, void *);
+        ((TierLookup)(void *)(image + TIER_LOOKUP))(unit + 0xbe, out, KNOCKBACK_SKILL, key,
+                                                    (int)(int8_t)unit[0x51], unit + 0x1a);
+        int rank = 0;
+        if (out[0] >= KNOCKBACK_SKILL && out[0] < KNOCKBACK_SKILL + 4)
+            rank = out[0] - KNOCKBACK_SKILL + 1;
+        if (rank && !level(unit, KNOCKBACK_SKILL)) rank = 0;  /* found but not equipped */
+        if (rank) {
+            int bonus = game_rule(KNOCKBACK_RULE + rank - 1);
+            if (bonus > 0) chance += (unsigned)bonus;
+        }
+    }
+    if (chance > 100) chance = 100;
+    return (uint16_t)chance;
+}
+
+/* Replace `size` bytes at `site` with a jump to a relay: save volatile
+ * registers, run `load` (sets ecx = base chance, rdx = attacker, r8 = action type), call
+ * add_knockback, restore, run `store` (writes ax), jump to `back`. */
+static int knockback_relay(uint32_t at, const uint8_t *expect, size_t size,
+                           const uint8_t *load, size_t load_size,
+                           const uint8_t *store, size_t store_size, uint32_t back) {
+    uint8_t *site = image + at;
+    if (memcmp(site, expect, size)) return 0;
+    uint8_t *relay = near_page();
+    if (!relay) return 0;
+    static const uint8_t head[] = {
+        0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,  /* push rcx, rdx, r8-r11 */
+        0x48, 0x83, 0xec, 0x20};                                     /* sub rsp, 32 */
+    static const uint8_t call[] = {0x48, 0xb8};                      /* mov rax, imm64 */
+    static const uint8_t tail[] = {
+        0xff, 0xd0,                                                  /* call rax */
+        0x48, 0x83, 0xc4, 0x20,                                      /* add rsp, 32 */
+        0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5a, 0x59}; /* pop r11-r8, rdx, rcx */
+    uint8_t *p = relay;
+    const void *function = (const void *)add_knockback;
+    memcpy(p, head, sizeof head); p += sizeof head;
+    memcpy(p, load, load_size); p += load_size;
+    memcpy(p, call, sizeof call); p += sizeof call;
+    memcpy(p, &function, sizeof function); p += sizeof function;
+    memcpy(p, tail, sizeof tail); p += sizeof tail;
+    memcpy(p, store, store_size); p += store_size;
+    absolute_jump(p, image + back); p += 14;
+    FlushInstructionCache(GetCurrentProcess(), relay, (size_t)(p - relay));
+    uint8_t jump[16];
+    memset(jump, 0x90, size);
+    jump[0] = 0xe9;
+    int32_t rel = (int32_t)(relay - (site + 5));
+    memcpy(jump + 1, &rel, 4);
+    if (patch(site, jump, size)) return 1;
+    VirtualFree(relay, 0, MEM_RELEASE);
+    return 0;
+}
+
+static int install_knockback_skills(void) {
+    /* 0x44E5C0, just before the knockback roll (0x453130):
+     *   movzx eax, word [rax+0x3A]; mov [rsp+0x4E], ax
+     * The roll's attacker holder is [rbp-0x78] (its 5th argument), so the
+     * bonus applies whichever attack setup filled the chance. rbx still holds
+     * the action holder loaded at 0x44E52A ([rbx] = the action). */
+    static const uint8_t roll_copy[] = {0x0f, 0xb7, 0x40, 0x3a, 0x66, 0x89, 0x44, 0x24, 0x4e};
+    static const uint8_t roll_load[] = {
+        0x0f, 0xb7, 0x48, 0x3a,                                      /* movzx ecx, word [rax+0x3A] */
+        0x48, 0x8b, 0x55, 0x88,                                      /* mov rdx, [rbp-0x78] */
+        0x48, 0x85, 0xd2, 0x74, 0x03,                                /* test rdx, rdx; jz +3 */
+        0x48, 0x8b, 0x12,                                            /* mov rdx, [rdx] (attacker) */
+        0x4c, 0x8b, 0x03,                                            /* mov r8, [rbx] (action) */
+        0x4d, 0x85, 0xc0, 0x74, 0x04,                                /* test r8, r8; jz +4 */
+        0x45, 0x0f, 0xb6, 0x00};                                     /* movzx r8d, byte [r8] (type) */
+    static const uint8_t roll_store[] = {0x66, 0x89, 0x44, 0x24, 0x4e}; /* mov [rsp+0x4E], ax */
+    return knockback_relay(ROLL_KNOCKBACK_READ, roll_copy, sizeof roll_copy,
+                           roll_load, sizeof roll_load, roll_store, sizeof roll_store,
+                           ROLL_KNOCKBACK_RETURN);
+}
+
 int psp_install_status(unsigned char *base, void (*logger)(const char *)) {
     image = base;
     shared_log = logger;
     return install_hooks();
+}
+
+/* Channeling I-IV (161-164) and Absorb MP I-II (218, 219).
+ * Native code is still there but, like Knockback, asks the skill check
+ * (0x333730) for each tier, and 0x333730 only matches a tier group by tier I's
+ * number. So every holder got tier I: Channeling 5%, Absorb MP 20%. The tier
+ * checks are rerouted to tier_has(), which answers yes only for the tier the
+ * unit actually has (found with 0x448E90, as Knockback does).
+ *   Channeling (0x449DC0) checks 161, 162, 163, 164 in turn, each with its own
+ *   game rule (124-127). Absorb MP (0x44DFE1) checks 219 (rule 49), else 218 (50).
+ * The spell menu, the "not enough MP" check and the afford check read the raw
+ * cost (0x3BFD60), so Channeling never showed and never let a unit cast with
+ * less MP. Those three calls now take the cost from 0x449DC0.
+ * A diagnostic loader showed these hooks must not disturb registers the game
+ * keeps across the calls, so each goes through register_safe_relay(). */
+enum {
+    CHANNEL_COST = 0x449dc0, RAW_COST = 0x3bfd60, UNIT_STATUS = 0x25e,
+    CHANNELING = 161, ABSORB_MP = 218
+};
+static const uint32_t tier_check_sites[] = {
+    0x449e88, 0x449ed7, 0x449f2d, 0x449f76,  /* Channeling I-IV */
+    0x44dfe6, 0x44e018,                      /* Absorb MP II, I */
+};
+static const uint32_t raw_cost_sites[] = {0x3311d6, 0x3c0a3f, 0x3ca0ca};
+
+/* Tier I's number for a tiered PSP skill this hook handles, else 0. */
+static unsigned tier_one(unsigned skill) {
+    if (skill >= CHANNELING && skill < CHANNELING + 4) return CHANNELING;
+    if (skill == ABSORB_MP || skill == ABSORB_MP + 1) return ABSORB_MP;
+    return 0;
+}
+
+/* `unit` is the skill holder 0x333730 takes (battle unit +0x138). */
+static uint32_t tier_has(uint8_t *unit, unsigned skill) {
+    int (*level)(void *, unsigned) = (int (*)(void *, unsigned))(void *)(image + SKILL_LEVEL);
+    if (!unit) return 0;
+    unsigned first = tier_one(skill & 0xffff);
+    if (!first) return (uint32_t)level(unit, skill & 0xffff);
+    if (!level(unit, first)) return 0;  /* no tier of this group equipped */
+    uint16_t key[3] = {unit[0x49], unit[0x114], (uint16_t)word(unit)};
+    uint16_t out[2] = {0, 0};
+    typedef void *(*TierLookup)(void *, void *, unsigned, void *, int, void *);
+    ((TierLookup)(void *)(image + TIER_LOOKUP))(unit + 0xbe, out, first, key, (int)(int8_t)unit[0x51], unit + 0x1a);
+    return out[0] == (skill & 0xffff);
+}
+
+/* Replaces 0x3BFD60(action, unit + 0x25E) where the caller only wants the cost. */
+static uint32_t channeled_cost(void *action, uint8_t *status) {
+    typedef uint32_t (*Cost)(void *, void *);
+    uint32_t raw = ((Cost)(void *)(image + RAW_COST))(action, status);
+    if (!status || !(uint16_t)raw) return raw;
+    uint32_t both = ((Cost)(void *)(image + CHANNEL_COST))(status - UNIT_STATUS, action);
+    return (raw & 0xffff0000u) | (both >> 16);
+}
+
+/* Save every volatile register except rax (rcx, rdx, r8-r11, xmm0-5), call
+ * `target` with the original rcx and rdx, restore, return its rax. */
+static size_t register_safe_relay(uint8_t *c, const void *target) {
+    static const uint8_t head[] = {
+        0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,  /* push rcx, rdx, r8-r11 */
+        0x48, 0x81, 0xec, 0x88, 0x00, 0x00, 0x00,                    /* sub rsp, 0x88 */
+    };
+    size_t n = 0;
+    memcpy(c, head, sizeof head);
+    n += sizeof head;
+    for (unsigned x = 0; x < 6; x++) {  /* movdqu [rsp+0x20+16x], xmmx */
+        const uint8_t save[] = {0xf3, 0x0f, 0x7f, (uint8_t)(0x44 | x << 3), 0x24, (uint8_t)(0x20 + 16 * x)};
+        memcpy(c + n, save, sizeof save);
+        n += sizeof save;
+    }
+    c[n++] = 0xff; c[n++] = 0x15;  /* call [rip+target] */
+    size_t disp = n;
+    n += 4;
+    for (unsigned x = 0; x < 6; x++) {  /* movdqu xmmx, [rsp+0x20+16x] */
+        const uint8_t load[] = {0xf3, 0x0f, 0x6f, (uint8_t)(0x44 | x << 3), 0x24, (uint8_t)(0x20 + 16 * x)};
+        memcpy(c + n, load, sizeof load);
+        n += sizeof load;
+    }
+    static const uint8_t tail[] = {
+        0x48, 0x81, 0xc4, 0x88, 0x00, 0x00, 0x00,                    /* add rsp, 0x88 */
+        0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58, 0x5a, 0x59,  /* pop r11-r8, rdx, rcx */
+        0xc3,
+    };
+    memcpy(c + n, tail, sizeof tail);
+    n += sizeof tail;
+    n = (n + 7) & ~(size_t)7;
+    int32_t rel = (int32_t)(n - (disp + 4));
+    memcpy(c + disp, &rel, 4);
+    memcpy(c + n, &target, sizeof target);
+    return n + sizeof target;
+}
+
+/* Point every call in `sites` (which must still call `expect`) at `relay`. */
+static int reroute_calls(const uint32_t *sites, size_t count, uint32_t expect, const uint8_t *relay) {
+    for (size_t i = 0; i < count; i++) {
+        uint8_t *site = image + sites[i];
+        int32_t rel;
+        memcpy(&rel, site + 1, 4);
+        if (site[0] != 0xe8 || site + 5 + rel != image + expect) return 0;
+    }
+    for (size_t i = 0; i < count; i++) {
+        uint8_t *site = image + sites[i];
+        int32_t rel = (int32_t)(relay - (site + 5));
+        uint8_t call[5] = {0xe8};
+        memcpy(call + 1, &rel, 4);
+        if (!patch(site, call, sizeof call)) return 0;
+    }
+    return 1;
+}
+
+/* The spell menu builds each entry at 0x421D56 from the ability table's raw
+ * cost (0x345290(ability)), with rsi = the battle unit. A hardware-watchpoint
+ * trace found it after hooking 0x3CA0CA changed nothing on screen. A stub puts
+ * rsi in rdx (0x345290 overwrites rdx itself) and menu_cost() returns the
+ * Channeling cost for MP spells (ability kind 2, 0x345270). */
+enum { ABILITY_KIND = 0x345270, ABILITY_COST = 0x345290, MENU_COST_SITE = 0x421d56 };
+static uint32_t menu_cost(unsigned ability, uint8_t *unit) {
+    typedef uint32_t (*Field)(unsigned);
+    typedef uint32_t (*Cost)(void *, void *);
+    ability &= 0xffff;
+    uint32_t raw = ((Field)(void *)(image + ABILITY_COST))(ability);
+    if (!unit || !(raw & 0xffff) || (((Field)(void *)(image + ABILITY_KIND))(ability) & 0xff) != 2) return raw;
+    uint16_t action[4] = {3, (uint16_t)ability, 0, (uint16_t)ability};  /* as 0x3C1520 builds it */
+    uint32_t reduced = ((Cost)(void *)(image + CHANNEL_COST))(unit, action) >> 16;
+    return reduced && reduced <= (raw & 0xffff) ? reduced : raw;
+}
+
+static int install_mp_tiers(void) {
+    uint8_t *page = near_page();
+    if (!page) return 0;
+    size_t used = register_safe_relay(page, (const void *)tier_has);
+    uint8_t *cost_relay = page + ((used + 15) & ~(size_t)15);
+    register_safe_relay(cost_relay, (const void *)channeled_cost);
+    FlushInstructionCache(GetCurrentProcess(), page, 4096);
+    if (!reroute_calls(tier_check_sites, sizeof tier_check_sites / sizeof tier_check_sites[0], SKILL_LEVEL, page))
+        return 0;
+    /* Tiers work even if another mod already took the cost calls. */
+    int costs = reroute_calls(raw_cost_sites, sizeof raw_cost_sites / sizeof raw_cost_sites[0], RAW_COST, cost_relay);
+    uint8_t *menu_stub = page + 0x200, *menu_relay = page + 0x240;
+    register_safe_relay(menu_relay, (const void *)menu_cost);
+    menu_stub[0] = 0x48; menu_stub[1] = 0x89; menu_stub[2] = 0xf2;  /* mov rdx, rsi */
+    menu_stub[3] = 0xe9;                                             /* jmp menu_relay */
+    int32_t rel = (int32_t)(menu_relay - (menu_stub + 8));
+    memcpy(menu_stub + 4, &rel, 4);
+    FlushInstructionCache(GetCurrentProcess(), page, 4096);
+    static const uint32_t menu_site[] = {MENU_COST_SITE};
+    int menu = reroute_calls(menu_site, 1, ABILITY_COST, menu_stub);
+    /* Absorb MP's gain is applied by 0x342D60(unit, gain, show) at 0x4CA86B with
+     * show forced to 0 (xor r8d, r8d), so no coloured MP number appears. Pass the
+     * applier's own show flag (ebx), as the MP-change effect just above does. */
+    static const uint8_t no_popup[] = {0x45, 0x33, 0xc0}, popup[] = {0x44, 0x8b, 0xc3};  /* mov r8d, ebx */
+    uint8_t *absorb_show = image + 0x4ca865;
+    int shown = !memcmp(absorb_show, popup, 3) || (!memcmp(absorb_show, no_popup, 3) && patch(absorb_show, popup, 3));
+    return costs && menu && shown ? 2 : 1;
+}
+
+/* PSP support skills ([PSPSupportSkills] in menu-mods.ini): needs the status
+ * hooks above, so it is only installed after psp_install_status succeeds. */
+int psp_install_support(unsigned char *base, void (*logger)(const char *), int resist, int support) {
+    image = base;
+    shared_log = logger;
+    if (resist && logger)
+        logger(install_status_resists() ? "PSP status resists: Resist Bind, Shackle and Venom now work.\r\n"
+                                        : "PSP status resists could not be installed.\r\n");
+    if (support && logger)
+        logger(install_status_immunities() ? "PSP status immunities: Foolproof and Venomproof now work.\r\n"
+                                           : "PSP status immunities could not be installed.\r\n");
+    if (support && logger)
+        logger(install_knockback_skills() ? "PSP Knockback I-IV: attacks and thrown items add game rules 132-135.\r\n"
+                                          : "PSP Knockback I-IV could not be installed.\r\n");
+    if (support && logger) {
+        int tiers = install_mp_tiers();
+        logger(tiers == 2 ? "PSP Channeling I-IV and Absorb MP I-II: each tier uses its own rule; menus show Channeling costs; Absorb MP shows its gain.\r\n"
+               : tiers ? "PSP Channeling I-IV and Absorb MP I-II: tiers fixed; menu cost or Absorb MP popup could not be installed (another mod?).\r\n"
+                       : "PSP Channeling / Absorb MP tier fix could not be installed.\r\n");
+    }
+    return 1;
 }
 
 int psp_install_envenomed(unsigned char *base) {

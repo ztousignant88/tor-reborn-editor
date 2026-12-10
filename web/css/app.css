@@ -928,3 +928,6 @@ details[data-psp-section] > summary { cursor: pointer; }
 /* End buried treasure */
 
 .others-entry > .data-name:only-child { grid-column: 1 / -1; }
+
+/* Reload button added next to "reload before…" messages (main.js offerReload) */
+.reload-offer { pointer-events: auto; margin-left: 6px; padding: 1px 8px; font-size: 12px; cursor: pointer; }

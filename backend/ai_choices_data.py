@@ -196,7 +196,7 @@ def project(read):
     return out
 
 
-def without_profiles(battle):
+def without_profiles(battle, allow_custom=False):
     """Trim only the original AI Plus rows at the end of the table."""
     archive = DatArchive.read(battle)
     pack = Pakd(archive.pack)
@@ -214,7 +214,7 @@ def without_profiles(battle):
         if actual == expected:
             continue
         expected[0x0a:0x0c] = table.row(base)[0x0a:0x0c]
-        if actual != expected:
+        if actual != expected and not allow_custom:
             raise ValueError(f'AI {ident} has custom weights. Keep that profile and disable AI Plus using its individual switches.')
     end = table.header + table.count * table.row_size
     if len(table.data) - end > 16 or any(table.data[end:]):

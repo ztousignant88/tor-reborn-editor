@@ -1,10 +1,9 @@
 """Project overlay for the PSP skills adapted to Reborn's resources."""
 
-import json
 from pathlib import Path
 import struct
 
-from . import psp_action_skills, weapon_mods
+from . import weapon_mods
 from tools.menu_mods.compiler.class_text import patch_archive
 from tools.menu_mods.compiler.tor_formats import Xlce
 
@@ -20,16 +19,16 @@ INFUSIONS = {288: 568, 289: 569}
 BOOKS = {240: (90, 241), 313: (163, 312)}
 RUNTIME_TAG = 0x5350
 SPELL_RECIPE = Path(__file__).resolve().parents[1] / "web/data/mods/psp-spells.json"
-RESOURCE_RECIPE = SPELL_RECIPE.with_name("psp-tp-spells.json")
 
 
-def effect_rows(effects, operations):
+def effect_rows(effects, operations, read=None):
     effect_edits = {}
     # Use the stock area gas and dark missile targeting and animation sequences.
     # Infusions use the native self-targeted action layout.
     for ident, donor, process in operations:
         if any(effects.row(ident)):
-            raise ValueError(f"Experimental PSP resource skills need unused ability slot {ident}.")
+            raise ValueError(f"Experimental PSP resource skills need unused ability slot {ident}"
+                             + (weapon_mods.slot_in_use(read, "effect", ident) if read else "."))
         row = bytearray(effects.row(donor))
         poison = row[42:68] if ident == 90 else b""
         row[42:120] = bytes(78)
@@ -80,12 +79,13 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
     if effects.row_size != 180 or skills.row_size not in (102, 166):
         raise ValueError("Experimental PSP resource skills require the stock or expanded skill table")
 
-    effect_edits = effect_rows(effects, ((568, 543, 10), (569, 543, 11)))
+    effect_edits = effect_rows(effects, ((568, 543, 10), (569, 543, 11)), read)
     skill_edits = {}
     for ident, effect in INFUSIONS.items():
         original = skills.row(ident)
         if any(original[:102]) or any(value not in (0, 255) for value in original[102:]):
-            raise ValueError(f"Experimental PSP resource skills need unused skill slot {ident}.")
+            raise ValueError(f"Experimental PSP resource skills need unused skill slot {ident}"
+                             + weapon_mods.slot_in_use(read, "skill", ident))
         row = bytearray(skills.row(262))
         row[0:16] = b"\0\0\x02" + bytes(13)
         row[16:80] = b"\xff" * 64
@@ -98,8 +98,16 @@ def project(read, hp_per_mp=3, hp_cost=25, mp_gain=25):
     battle = archive.rebuild(weapon_mods.rebuild_pakd(pack, {
         16: effects.replace(effect_edits), 25: skills.replace(skill_edits),
     }))
-    icon_recipe = json.loads(RESOURCE_RECIPE.read_bytes())["infusionIcons"]
-    icons = psp_action_skills.skill_icons(read(weapon_mods.SKILL_ART), icon_recipe)
+    art, bank = weapon_mods.unpack(read(weapon_mods.SKILL_ART))
+    textures = weapon_mods.texture_bank(art.original)
+    additions = {}
+    for ident, donor in ((288, 262), (289, 783)):
+        name = f"icon_skill_{ident:04d}"
+        if name not in textures:
+            additions[name] = weapon_mods.rename_texture(textures[f"icon_skill_{donor:04d}"], name)
+    icons = art.rebuild(weapon_mods.rebuild_pakd(bank, {
+        0: weapon_mods.TextureArc(bank.entry(0)).append(additions),
+    })) if additions else art.original
     text = read(weapon_mods.ENGLISH)
     descriptions = {}
     descriptions[568] = ("HP Infusion", f"Spend all current MP to restore {hp_per_mp} HP per MP spent, up to max HP.")

@@ -28,7 +28,7 @@ GROUPS = {
     'communitySkillSets': ('Skill permission groups', lambda rows: modprep_spellsets.settings(rows,'skill'), modprep_spellsets.FIRST, modprep_spellsets.SKILL_LIMIT, 'classes'),
     'communityEquipmentPermissions': ('Equipment permission groups', modprep_equipperms.settings, modprep_equipperms.FIRST, modprep_equipperms.LIMIT, 'classes'),
 }
-LINKED_SETTINGS = {'aiChoices', 'trapAiProfile', 'specialClassChange', 'advancedBeastFamilies',
+LINKED_SETTINGS = {'aiChoices', 'trapAiProfile', 'trapAiEnabled', 'specialClassChange', 'advancedBeastFamilies',
                    'genericSpecialRecruitment', 'equipmentSetBonuses', 'equipmentSetFreeSkills',
                    'modPreparation', 'rougesReborn', 'throwReborn', 'proficiencyII', 'pspSpellRuntime',
                    'pspActionSkills', 'pspResourceSkills', 'pspActionValues', 'rogueBalance', 'throwFinisherBalance'}
@@ -352,7 +352,7 @@ def merge_editor(choose, runtime, left_meta, right_meta, left, right, linked):
         ai_keys=('aiPlusProfiles','aiPlusReplacements','aiChoices','aiStatus','aiStatusAll')
         choices=[{key:source[key] for key in ai_keys if key in source} for source in (defaults,a,b)]
         settings.update(choose(('Integrated mods','AI Plus profiles and status scoring'),*choices))
-    labels={**runtime.LABELS,'formationLimit':'Formation limit','trapAiProfile':'Trap AI profile',
+    labels={**runtime.LABELS,'formationLimit':'Formation limit','trapAiProfile':'Trap AI profile','trapAiEnabled':'Enable Trap AI preset',
             'enemyStartingCards':'Enemy starting cards','playerStartingCards':'Player starting cards',
             'enemyStartingStatus':'Enemy starting statuses','playerStartingStatus':'Player starting statuses',
             'startingStatusAllowCure':'Allow cures for persistent starting statuses'}

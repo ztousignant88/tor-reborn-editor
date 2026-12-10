@@ -12,7 +12,30 @@ async function check(res) {
   if (res.ok) return res;
   let message = `${res.status} ${res.statusText}`;
   try { message = (await res.json()).error || message; } catch { /* not JSON */ }
+  const changed = /^Project file changed(?: in (.+?))?: (.+)$/.exec(message);
+  if (changed && await acceptChangedProjectFile(changed[1], changed[2])) {
+    throw new Error(`Now using ${changed[2]} as it is on disk. Try that again.`);
+  }
   throw new Error(message);
+}
+
+/**
+ * A project file that differs from the checksum in project.json (copied in by hand, edited by
+ * another tool, restored from a backup) can be accepted as it is instead of being a dead end.
+ * One question per file, however many requests hit it at once.
+ */
+const acceptPrompts = new Map();
+function acceptChangedProjectFile(project, path) {
+  const key = `${project ?? ''}|${path}`;
+  if (!acceptPrompts.has(key)) {
+    acceptPrompts.set(key, (async () => {
+      const where = project ? `the project "${project}"` : 'the open project';
+      if (!confirm(`${path} in ${where} was changed outside the editor since the project last saved it.\n\nOK: use the file as it is now on disk.\nCancel: stop here and leave everything as it is.`)) return false;
+      const res = await fetch('/api/project/accept-file', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ project: project ?? null, path }) });
+      return res.ok;
+    })().finally(() => setTimeout(() => acceptPrompts.delete(key), 2000)));
+  }
+  return acceptPrompts.get(key);
 }
 
 const q = (params) => new URLSearchParams(params).toString();

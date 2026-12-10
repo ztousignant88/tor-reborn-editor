@@ -4,11 +4,11 @@ import {parsePakd,parseXlce,view}from '../lib/pakd.js';
 import {parseArc,buildArc}from './artregistry.js';
 import {isCustomIconId}from './customicons.js';
 import {rebuildPakd}from '../lib/artrebuild.js';
-import {sha256} from '../lib/artfiles.js';
 export const PSP_ICON_PATH='menu/texture_x4/spell_icon.dat';
 export const sameBytes=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 const hex=s=>Uint8Array.from(s.match(/../g)??[],n=>parseInt(n,16)),base64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 export function restoredSpellCount(recipe,dat){const table=parseXlce(parsePakd(dat.pack).entries[16].data);return recipe.spells.filter(s=>{const row=table.row(s.id);return (view(row).getUint16(0xaa,true)===s.id||isCustomIconId(view(row).getUint16(0xaa,true)))&&row[0xac]===1&&row[2]!==0&&(!s.requiresManualCast||row[0x8e]===0);}).length;}
+import {sha256} from '../lib/artfiles.js';
 const BATTLE = 'battle/battle_data_release.dat';
 const EFFECTS = 16;
 const REAGENT = 0x0a;
@@ -115,9 +115,10 @@ export function planPspReagents(recipe, dat, waive) {
   return staged;
 }
 
-export async function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment){
+/** conflictMode: 'strict' throws listing every row with the user's own edits; 'keep' leaves those rows alone; 'overwrite' replaces them. */
+export async function planPspSpells(recipe,dats,enable,waiveReagents=false,equipment,conflictMode='strict'){
  if(recipe.version!==1||!recipe.spells?.length)throw new Error('Unsupported PSP restoration recipe');const staged=new Map(),effects=parseXlce(parsePakd(dats.get('battle/battle_data_release.dat').pack).entries[16].data),legacyTest=recipe.legacySignature?.every(s=>s.rows.some(row=>sameBytes(effects.row(s.id),hex(row))));
- const reagentIds = new Set(reagentSpells(recipe).map(patch => patch.row));
+ const reagentIds = new Set(reagentSpells(recipe).map(patch => patch.row)),conflicts=[];
  for(const p of recipe.patches){
   const dat=dats.get(p.path);if(!dat)throw new Error('Missing restoration source: '+p.path);let state=staged.get(p.path);if(!state){state={path:p.path,dat,before:dat.pack.slice(),after:dat.pack.slice()};staged.set(p.path,state);}
   const entry=parsePakd(state.after).entries[p.entry];if(!entry)throw new Error('Missing PSP restoration table: '+p.path);const table=parseXlce(entry.data),before=hex(p.before),after=hex(p.after);if(p.row<0||p.row>=table.count||p.offset+before.length>table.rowSize||before.length!==after.length)throw new Error('PSP restoration layout changed: '+p.label);
@@ -131,26 +132,39 @@ export async function planPspSpells(recipe,dats,enable,waiveReagents=false,equip
   let comparable = current;
   if (p.path === BATTLE && p.entry === EFFECTS && p.offset === 0 && row[0xac] === 1 &&
       isCustomIconId(view(row).getUint16(0xaa,true)) && after[0xac] === 1) {
-    if (!enable) throw new Error(`${p.label} uses a custom icon. Restore its original icon before disabling PSP spell restoration.`);
+    if (!enable && conflictMode === 'keep') continue;
+    if (!enable && conflictMode !== 'overwrite') {
+      conflicts.push(`${p.label} (custom icon)`);
+      continue;
+    }
     comparable = current.slice();
     comparable.set(after.subarray(0xaa,0xad),0xaa);
-    target = target.slice();
-    target.set(current.subarray(0xaa,0xad),0xaa);
+    if (enable) {
+      target = target.slice();
+      target.set(current.subarray(0xaa,0xad),0xaa);
+    }
   }
-  if(!sameBytes(comparable,before)&&!sameBytes(comparable,after)&&!sameBytes(comparable,waived)&&!((!p.legacyOnly||legacyTest)&&(p.legacy??[]).some(s=>sameBytes(comparable,hex(s)))))throw new Error(`${p.label} has custom or conflicting edits in ${p.path}. The restoration was left unchanged. Keep those edits or use an unmodified entry before changing this mod.`);
+  if(!sameBytes(comparable,before)&&!sameBytes(comparable,after)&&!sameBytes(comparable,waived)&&!((!p.legacyOnly||legacyTest)&&(p.legacy??[]).some(s=>sameBytes(comparable,hex(s))))){
+   if(conflictMode==='keep')continue;
+   if(conflictMode!=='overwrite'){conflicts.push(p.label);continue;}
+  }
   current.set(target);
  }
  const dat=dats.get(PSP_ICON_PATH);if(!dat)throw new Error('Missing spell icon archive');const pack=parsePakd(dat.pack),arc=parseArc(pack.entries[0].data),byName=new Map(arc.records.map(r=>[r.name,r])),owned=new Set(recipe.icons.map(r=>r.name));
- const updated = new Map();
+ const updated = new Map(), customIcons = new Set();
  for (const icon of recipe.icons) {
   const current = byName.get(icon.name);
   const payload = base64(icon.payload);
   if (!current || sameBytes(current.payload, payload)) continue;
-  if (!icon.legacySHA256?.length || !icon.legacySHA256.includes(await sha256(current.payload))) {
-   throw new Error(`Spell icon ${icon.name} has different custom art. No restoration changes were made.`);
+  if (!(icon.legacyPayloads ?? []).some(prior => sameBytes(current.payload, base64(prior))) &&
+      !(icon.legacySHA256 ?? []).includes(icon.previousDigest ?? await sha256(current.payload))) {
+   // Custom art: listed with the other edited rows; 'keep' leaves it (also when turning off).
+   if (conflictMode === 'keep') { customIcons.add(icon.name); continue; }
+   if (conflictMode !== 'overwrite') { conflicts.push(`Spell icon ${icon.name} (your own art)`); continue; }
   }
   updated.set(icon.name, {...current, payload});
  }
+ if(conflicts.length){const error=new Error(`${conflicts.length} PSP Restoration row${conflicts.length===1?' has':'s have'} your own edits: ${conflicts.slice(0,3).join(', ')}${conflicts.length>3?', …':''}.`);error.pspConflicts=conflicts;throw error;}
  const nextIdentifier = arc.records.reduce((next, record) => {
   const header = view(record.header), id = record.header[13] ? header.getUint32(16,true) : header.getUint16(4,true);
   return Math.max(next,id+1);
@@ -164,7 +178,7 @@ export async function planPspSpells(recipe,dats,enable,waiveReagents=false,equip
       view(header).setUint32(16,nextIdentifier+index,true);
       return {name: icon.name, header, payload: base64(icon.payload)};
      })]
-  : arc.records.filter(record => !owned.has(record.name));
+  : arc.records.filter(record => !owned.has(record.name) || customIcons.has(record.name));
  if (records.length !== arc.records.length || (enable && updated.size)) {const after=rebuildPakd(dat.pack,new Map([[0,buildArc({...arc,records})]])),check=parseArc(parsePakd(after).entries[0].data);for(const r of arc.records)if(!owned.has(r.name)&&!sameBytes(check.records.find(c=>c.name===r.name)?.payload??[],r.payload))throw new Error('An unrelated spell icon changed');staged.set(PSP_ICON_PATH,{path:PSP_ICON_PATH,dat,before:dat.pack.slice(),after});}
  if(!enable && equipment?.items.length){
   const battle = staged.get(BATTLE);

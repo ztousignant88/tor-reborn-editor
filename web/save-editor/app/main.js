@@ -27,6 +27,8 @@ const state = {
   name: null, sha: null, original: null, data: null, slot: 0, dirty: false,
   syncStock: true, invFilter: '', invOwnedOnly: true, tab: 'units',
   relics: new Set(), relicBonus: 0, // relic equipment ids; bonus for a brand-new relic copy
+  shownRows: new Map(),  // `${slot}:skill|spell` -> loadout rows shown (see slotRows)
+  warnedUnknown: false,  // the "IDs the installed game doesn't have" save warning was accepted
 };
 
 // ---------------------------------------------------------------- helpers
@@ -204,18 +206,20 @@ async function api(path, options = {}) {
   return res;
 }
 /**
- * Label for a value a list doesn't offer. Ids past the end of this game's
- * tables come from saves made with a modded copy (ChatGPT's mod installs add
- * items and skills that this install's Data folder doesn't have).
+ * Label for a value a list doesn't offer. Names come from the installed game's
+ * Data folder (whatever project is applied to it now). Ids past the end of its
+ * tables come from a save made with bigger tables: another project, or another
+ * modded copy of the game sharing this save folder.
  */
+const NOT_INSTALLED = '(not in the installed game)';
 function missingLabel(kind, id) {
   const t = T().tables;
-  if (kind === 'skill') return T().skillName(id) || (id >= t.skill.count ? `Skill ${id} (modded game only)` : `Skill ${id}`);
+  if (kind === 'skill') return T().skillName(id) || (id >= t.skill.count ? `Skill ${id} ${NOT_INSTALLED}` : `Skill ${id}`);
   if (kind === 'item') {
-    if (id >= 1000 && id < 2000) return T().commodityName(id - 1000) || (id - 1000 >= t.commodity.count ? `Item ${id} (modded game only)` : `Item ${id}`);
-    return T().armsName(id) || `Equipment ${id}`;
+    if (id >= 1000 && id < 2000) return T().commodityName(id - 1000) || (id - 1000 >= t.commodity.count ? `Item ${id} ${NOT_INSTALLED}` : `Item ${id}`);
+    return T().armsName(id) || (id < 1000 && id >= t.armament.count ? `Equipment ${id} ${NOT_INSTALLED}` : `Equipment ${id}`);
   }
-  if (kind === 'effect') return T().effectName(id) || `Effect ${id}`;
+  if (kind === 'effect') return T().effectName(id) || (id >= t.effect.count ? `Effect ${id} ${NOT_INSTALLED}` : `Effect ${id}`);
   if (kind === 'class') return className(id);
   return `#${id}`;
 }
@@ -317,6 +321,7 @@ function markDirty() {
   state.dirty = true;
   $('dirty').hidden = false;
   updateSaveControls();
+  renderCompat();
 }
 function clearDirty() {
   state.dirty = false;
@@ -532,7 +537,7 @@ function itemLabel(id) {
   }
   if (id >= CUSTOM_BASE && id < CUSTOM_BASE + INVENTORY.customCount) {
     const base = d.baseOf(id);
-    return `◆ ${base ? T().armsName(base) : 'Relic'} (relic #${id - CUSTOM_BASE})`;
+    return `◆ ${base ? T().armsName(base) || `Equipment ${base}` : 'Relic'} (relic #${id - CUSTOM_BASE})`;
   }
   return `#${id}`;
 }
@@ -749,6 +754,7 @@ async function loadSaveList(keep = state.name, profile = state.profile) {
     ...list.saves.map((s) => h('option', { value: s.name, disabled: !s.ok },
       s.ok
         ? `${s.slot === 0 ? 'Autosave' : `Slot ${s.slot}`} · ${s.leader} · ${s.units} units · ${fmt(s.goth)} Goth · ${s.modified.replace('T', ' ')}`
+          + (s.expandedUnits ? ` · Expanded slots: ${s.expandedUnits} unit${s.expandedUnits > 1 ? 's' : ''}${state.expandedLoadout ? '' : ' (mod off)'}` : '')
         : `${s.name} · cannot read: ${s.error}`)));
   sel.value = keep && list.saves.some((s) => s.name === keep) ? keep : '';
   updateSaveControls();
@@ -776,6 +782,8 @@ async function openSave(name) {
   state.original = bytes.slice();
   state.data = new SaveData(bytes);
   state.slot = 0;
+  state.shownRows.clear();
+  state.warnedUnknown = false;
   clearDirty();
   render();
   const d = state.data;
@@ -788,6 +796,7 @@ async function openSave(name) {
 
 // ---------------------------------------------------------------- rendering
 function render() {
+  renderCompat();
   renderRoster();
   renderUnit();
   if (state.tab === 'inventory') renderInventory();
@@ -804,7 +813,8 @@ function renderRoster() {
     class: u.slot === state.slot ? 'sel' : '',
     onclick: () => { state.slot = u.slot; renderRoster(); renderUnit(); },
   }, h('span', { class: 'num' }, u.slot + 1), art(() => unitSprite(u, 0.5), 'sprite'),
-    h('span', { class: 'who' }, h('span', {}, u.name || '(no name)'), h('span', { class: 'cls' }, className(u.cls))),
+    h('span', { class: 'who' }, h('span', {}, u.name || '(no name)'), h('span', { class: 'cls' }, className(u.cls),
+      u.usesExtraSlots ? h('span', { class: 'slot-tag', tip: EXTRA_SLOT_TIP() }, 'slots 5–8') : null)),
     h('span', { class: 'lvl' }, `Lv ${u.level}`))));
 }
 
@@ -916,16 +926,49 @@ function equipmentCard(u) {
       '★ snapshot weapons and ◆ relics exist once each.'));
 }
 
-function loadoutSlots(unit) {
-  return state.expandedLoadout && unit.canExpandLoadout ? UNIT.expandedSlotCount : UNIT.skillCount;
+// ---- Slots 5–8 (Expanded spell and skill slots mod) ----
+// The mod keeps skills 5–8, spells 5–8 and a "TO8" marker in unit bytes the
+// game saves but never uses. Slots 5–8 show only when they hold something, or
+// after "+ Add slot" while the mod is on in the installed game. A row stays
+// once shown (until another save opens), so clearing a slot doesn't make it jump away.
+const EXTRA_SLOT_TIP = () => ({
+  title: 'Slots 5–8',
+  text: state.expandedLoadout
+    ? 'From the Expanded spell and skill slots mod (on in the installed game).'
+    : 'From the Expanded spell and skill slots mod. It is off in the installed game, so the game ignores these slots; they stay in the save.',
+});
+function slotRows(u, kind) {
+  const key = `${u.slot}:${kind}`;
+  const filled = u.extraFilled(kind);
+  // only a unit that has (or may take) the marker keeps extra rows
+  const sticky = u.hasExpandedLoadout || (state.expandedLoadout && u.canExpandLoadout) ? state.shownRows.get(key) ?? 0 : 0;
+  const rows = Math.min(UNIT.expandedSlotCount, Math.max(UNIT.skillCount, filled.length ? filled.at(-1) + 1 : 0, sticky));
+  state.shownRows.set(key, rows);
+  return rows;
 }
+function addSlotButton(u, kind, rows) {
+  if (!state.expandedLoadout || !u.canExpandLoadout || rows >= UNIT.expandedSlotCount) return null;
+  return h('button', { type: 'button', class: 'add-slot', tip: 'Adds one more slot (up to 8). Nothing is written to the save until you pick something in it.',
+    onclick: () => { state.shownRows.set(`${u.slot}:${kind}`, rows + 1); renderUnit(); } },
+  kind === 'skill' ? '+ Add skill slot' : '+ Add spell slot');
+}
+function extraSlotNote(rows) {
+  if (rows <= UNIT.skillCount || state.expandedLoadout) return null;
+  return h('p', { class: 'note' }, 'Slots 5–8 come from the Expanded spell and skill slots mod, which is off in the installed game. ',
+    'The game ignores them while it is off; they stay in the save.');
+}
+const slotLabel = (word, k) => k < UNIT.skillCount ? h('label', {}, `${word} ${k + 1}`)
+  : h('label', { tip: EXTRA_SLOT_TIP }, `${word} ${k + 1}`, h('span', { class: 'slot-tag' }, 'extra'));
 
 function carriedCard(u) {
-  const spells = u.equippedSpells(loadoutSlots(u)), items = u.items;
+  const rows = slotRows(u, 'spell');
+  const spells = u.equippedSpells(rows), items = u.items;
   return h('div', { class: 'card' }, h('h3', {}, 'Items and spells'),
     h('div', { class: 'grid2' },
       ...items.flatMap((id, k) => [h('label', {}, `Item ${k + 1}`), iconSelect(state.lists.items, id, (v) => { u.setItem(k, v); markDirty(); renderUnit(); }, itemIconFor, 'item')]),
-      ...spells.flatMap((id, k) => [h('label', {}, `Spell ${k + 1}`), iconSelect(state.lists.spells, id, (v) => { u.setSpell(k, v); markDirty(); renderUnit(); }, spellIconFor, 'item')])));
+      ...spells.flatMap((id, k) => [slotLabel('Spell', k), iconSelect(state.lists.spells, id, (v) => { u.setSpell(k, v); markDirty(); renderRoster(); renderUnit(); }, spellIconFor, 'item')])),
+    // one note is enough: the Skills card carries it when both cards show slots 5–8
+    addSlotButton(u, 'spell', rows), slotRows(u, 'skill') > UNIT.skillCount ? null : extraSlotNote(rows));
 }
 
 // Any skill can be equipped: the user's own unedited saves already hold
@@ -938,11 +981,13 @@ function skillsCard(u) {
     ...state.lists.skills.filter((o) => o.id && current.has(o.id)).map((o) => ({ ...o, group: 'Current class skills' })),
     ...state.lists.skills.filter((o) => o.id && !current.has(o.id) && unlocked.has(o.id)).map((o) => ({ ...o, group: 'Unlocked by level (other classes)' })),
     ...state.lists.skills.filter((o) => o.id && !current.has(o.id) && !unlocked.has(o.id)).map((o) => ({ ...o, group: 'Other skills' }))];
-  const rows = [];
-  for (let k = 0; k < loadoutSlots(u); k++) {
+  const rows = [], count = slotRows(u, 'skill'), numbered = count > UNIT.skillCount;
+  for (let k = 0; k < count; k++) {
     const sk = u.skill(k);
     rows.push(h('tr', {},
-      h('td', {}, iconSelect(options, sk.id, (v) => { u.setSkill(k, { id: v }); markDirty(); renderUnit(); }, skillIconFor, 'skill')),
+      numbered ? h('td', { class: 'slot-num', tip: k >= UNIT.skillCount ? EXTRA_SLOT_TIP : null }, k + 1,
+        k >= UNIT.skillCount ? h('span', { class: 'slot-tag' }, 'extra') : null) : null,
+      h('td', {}, iconSelect(options, sk.id, (v) => { u.setSkill(k, { id: v }); markDirty(); renderRoster(); renderUnit(); }, skillIconFor, 'skill')),
       h('td', { class: 'num' }, sk.id ? numberInput(sk.rank, (v) => { u.setSkill(k, { rank: v }); markDirty(); renderUnit(); }, { min: 0, max: 255 }) : '')));
   }
   const fin = u.finishers;
@@ -951,7 +996,8 @@ function skillsCard(u) {
   return h('div', { class: 'card' }, h('h3', {}, 'Skills'),
     state.expandedLoadout && !u.canExpandLoadout
       ? h('p', { class: 'note' }, 'Existing data in this unit’s reserved loadout fields prevents editing slots 5–8.') : null,
-    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Equipped skill'), h('th', { class: 'num' }, 'Rank'))), h('tbody', {}, rows)),
+    h('table', {}, h('thead', {}, h('tr', {}, numbered ? h('th', { class: 'slot-num' }, '#') : null, h('th', {}, 'Equipped skill'), h('th', { class: 'num' }, 'Rank'))), h('tbody', {}, rows)),
+    addSlotButton(u, 'skill', count), extraSlotNote(count),
     h('h3', { style: 'margin-top:14px' }, 'Finishing moves'),
     h('table', {}, h('tbody', {}, finRows)));
 }
@@ -1092,6 +1138,7 @@ function removeUnit() {
   if (!confirm(`Remove ${u.name} from the roster?\n\nTheir plain equipment stays in the inventory; snapshot weapons and relics become free to equip. Later units move up one slot.`)) return;
   try {
     d.removeUnit(state.slot);
+    state.shownRows.clear(); // later units moved up a slot
     state.slot = Math.max(0, state.slot - 1);
     markDirty();
     render();
@@ -1146,6 +1193,7 @@ async function importUnitFile(fileObj) {
     if (replace !== null && replace === 0 && !confirm(`Replace your leader ${cur.name}? The load menu will show the new name.`)) return;
     try {
       const { unit, notes } = d.importUnit(pack, replace);
+      state.shownRows.clear();
       state.slot = unit.slot;
       markDirty(); close(); render();
       status(`Imported ${unit.name} into slot ${unit.slot + 1}.${notes.length ? ' ' + notes.join(' ') : ''}`, notes.length > 0);
@@ -1430,6 +1478,99 @@ async function renderBackups() {
   } catch (e) { pane.replaceChildren(h('p', { class: 'pad bad' }, e.message)); }
 }
 
+// ---------------------------------------------------------------- compatibility report
+/**
+ * What in the open save comes from mods, or doesn't fit the installed game.
+ * Names come from the installed Data folder (the project applied to the game
+ * now), so an id past the end of one of its tables has no name here: the save
+ * was made with bigger tables. Read only; nothing here changes the save.
+ */
+function compatReport(d) {
+  const t = T().tables, unknown = [], learned = [];
+  const add = (where, text) => unknown.push({ where, text });
+  const notBook = (id) => id && (id < 1000 || id >= 2000 || id - 1000 >= t.commodity.count);
+  for (const u of d.units()) {
+    if (u.slot >= UNIT.usable) continue;
+    const who = `${u.name || '(no name)'} (slot ${u.slot + 1})`;
+    if (u.cls >= t.class.count) add(who, `Class ${u.cls}`);
+    // relics are checked once, in the inventory below
+    u.equipment.forEach((id, k) => { if (id && id < 1000 && id >= t.armament.count) add(who, `${SLOT_NAMES[k]}: Equipment ${id}`); });
+    const slots = u.hasExpandedLoadout ? UNIT.expandedSlotCount : UNIT.skillCount;
+    for (let k = 0; k < slots; k++) { const id = u.skill(k).id; if (id >= t.skill.count) add(who, `Skill slot ${k + 1}: Skill ${id}`); }
+    u.equippedSpells(slots).forEach((id, k) => { if (notBook(id)) add(who, `Spell slot ${k + 1}: Item ${id}`); });
+    u.items.forEach((id, k) => { if (notBook(id)) add(who, `Item slot ${k + 1}: Item ${id}`); });
+    u.finishers.forEach((id, k) => { if (id && id >= t.effect.count) add(who, `Finishing move ${k + 1}: Effect ${id}`); });
+    const past = u.learnedFrom(t.skill.count);
+    if (past.length) learned.push(`${who}: ${past.length} skill${past.length > 1 ? 's' : ''} (${past.slice(0, 6).join(', ')}${past.length > 6 ? '…' : ''})`);
+  }
+  if (d.knownLayout) {
+    // one line per kind: saves from ChatGPT's modded copies hold ~90 extra item types
+    const items = [], arms = [], relics = [];
+    for (let c = t.commodity.count; c < INVENTORY.itemsCount; c++) if (d.itemStock(1000 + c)) items.push(1000 + c);
+    for (let a = t.armament.count; a < INVENTORY.armsCount; a++) if (d.armsStock(a)) arms.push(a);
+    for (let i = 0; i < INVENTORY.customCount; i++) if (d.customOwned(i) && d.customBase(i) >= t.armament.count) relics.push(d.customBase(i));
+    if (items.length) add('Inventory', `${plural(items.length, 'item type')} in stock: ${idRanges(items)}`);
+    if (arms.length) add('Inventory', `${plural(arms.length, 'equipment type')} in stock: ${idRanges(arms)}`);
+    if (relics.length) add('Inventory', `${plural(relics.length, 'relic copy', 'relic copies')} of equipment ${idRanges(relics)}`);
+  }
+  return { extra: d.extraSlotUnits(), unknown, learned, battles: d.knownLayout ? d.editorBattlesDone() : 0 };
+}
+const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+/** "1732–1824, 1900" from a list of ids. */
+function idRanges(ids) {
+  const sorted = [...new Set(ids)].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    out.push(j > i ? `${sorted[i]}–${sorted[j]}` : `${sorted[i]}`);
+    i = j;
+  }
+  return out.join(', ');
+}
+/** The bar under the tabs: shown only when the save has something worth knowing. */
+function renderCompat() {
+  const bar = $('compat');
+  const r = state.data && state.tables ? compatReport(state.data) : null;
+  if (!r || !(r.extra.length || r.unknown.length || r.learned.length)) { bar.replaceChildren(); return; }
+  bar.replaceChildren(...[h('span', { class: 'muted' }, 'This save:'),
+    r.extra.length ? h('span', { class: state.expandedLoadout ? 'compat-chip' : 'compat-chip warn', tip: EXTRA_SLOT_TIP },
+      `Expanded slots: ${plural(r.extra.length, 'unit')}${state.expandedLoadout ? '' : ' (mod off in the installed game)'}`) : null,
+    r.unknown.length ? h('span', { class: 'compat-chip bad', tip: 'Ids past the end of the installed game’s tables. Click Details for the list.' },
+      `${plural(r.unknown.length, 'thing')} the installed game doesn’t have`) : null,
+    r.learned.length ? h('span', { class: 'compat-chip warn', tip: 'Only an expanded skill table fills these.' },
+      `Learned skills past the installed skill table: ${plural(r.learned.length, 'unit')}`) : null,
+    h('button', { type: 'button', onclick: showCompatDetails }, 'Details')].filter(Boolean));
+}
+function showCompatDetails() {
+  const r = compatReport(state.data);
+  const dlg = h('dialog', { class: 'compat-dialog' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const MAX = 200;
+  const list = (lines) => h('ul', {}, lines.slice(0, MAX).map((l) => h('li', {}, l)),
+    lines.length > MAX ? h('li', { class: 'muted' }, `…and ${lines.length - MAX} more`) : null);
+  const slotsOf = (u, kind) => u.extraFilled(kind).map((k) => k + 1).join(', ');
+  dlg.append(...[h('h2', {}, 'This save and the installed game'),
+    h('p', { class: 'note' }, 'Names in the editor come from the installed game’s Data folder, so from the project applied to it now. Nothing here changes the save.'),
+    r.extra.length ? [h('h3', {}, 'Expanded spell and skill slots'),
+      h('p', { class: 'note' }, state.expandedLoadout ? 'The mod is on in the installed game.'
+        : 'The mod is off in the installed game. The game ignores slots 5–8 until the mod is on again; they stay in the save.'),
+      list(r.extra.map((u) => `${u.name || '(no name)'} (slot ${u.slot + 1}): `
+        + [slotsOf(u, 'skill') && `skill slots ${slotsOf(u, 'skill')}`, slotsOf(u, 'spell') && `spell slots ${slotsOf(u, 'spell')}`].filter(Boolean).join(' · ')))] : null,
+    r.unknown.length ? [h('h3', {}, 'Not in the installed game'),
+      h('p', { class: 'note' }, 'These ids are past the end of the installed tables, so they have no name here. The save was made with bigger tables: ',
+        'another project, or another modded copy of the game that shares this save folder. The editor keeps them as they are unless you change them. ',
+        'Play this save with that project installed.'),
+      list(r.unknown.map((x) => `${x.where}: ${x.text}`))] : null,
+    r.learned.length ? [h('h3', {}, 'Learned skills past the installed skill table'),
+      h('p', { class: 'note' }, 'Only an expanded skill table fills these bits (the learned-skill set has room for 1024).'), list(r.learned)] : null,
+    r.battles ? [h('h3', {}, 'Battles added by the TO:R Editor'),
+      h('p', { class: 'note' }, `${plural(r.battles, 'one-time added battle')} completed (the editor’s own story flags, which the game’s flag table never uses).`)] : null,
+    h('menu', {}, h('button', { class: 'primary', onclick: close }, 'Close'))].flat().filter(Boolean));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 // ---------------------------------------------------------------- saving
 function toBase64(bytes) {
   let s = '';
@@ -1439,6 +1580,13 @@ function toBase64(bytes) {
 
 async function write(target) {
   if (state.writing || !state.data || writeRestriction()) return;
+  const unknown = compatReport(state.data).unknown;
+  if (unknown.length && !state.warnedUnknown) {
+    const list = unknown.slice(0, 8).map((x) => `• ${x.where}: ${x.text}`).join('\n') + (unknown.length > 8 ? `\n…and ${unknown.length - 8} more` : '');
+    if (!confirm(`This save has ${plural(unknown.length, 'thing')} the installed game doesn't have:\n\n${list}\n\n`
+      + 'The editor keeps them as they are. Save anyway?')) return;
+    state.warnedUnknown = true;
+  }
   const bytes = state.data.bytes.slice();
   const sourceName = state.name;
   const profile = state.profile;
@@ -1510,6 +1658,7 @@ $('revert').addEventListener('click', () => {
   if (!confirm('Undo every change since the save was opened or last saved?')) return;
   state.data = new SaveData(state.original.slice());
   state.slot = Math.min(state.slot, state.data.unitCount() - 1);
+  state.shownRows.clear();
   clearDirty();
   render();
   status('Changes undone.');

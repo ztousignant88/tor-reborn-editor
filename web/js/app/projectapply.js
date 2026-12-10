@@ -48,7 +48,9 @@ export async function runProjectApply(options) {
   try {
     const result = await source.project('apply', { ...options, progress: token });
     stopPolling();
-    if (preview) dialog.close();
+    // Closing it ourselves: return at once. A hidden page may never deliver the 'close'
+    // event, which left Apply waiting with nothing on screen.
+    if (preview) { dialog.close(); return result; }
     else {
       wait.hidden = true;
       update({percent: 100, message: 'Project applied. You can now launch the game.'});
