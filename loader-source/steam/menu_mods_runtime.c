@@ -195,6 +195,43 @@ static int mfx_spellbook_capacity_active;
 #include "modules/one_sex_classes.c"
 #include "modules/equipment_sets.c"
 #include "modules/skill_slots.c"
+#include "modules/class_levels.c"
+#include "modules/enemy_careers.c"
+
+/* Both callers already validated allegiance, recruitability, statuses
+ * and the skill's target family. Keep the original RNG draw and join flow. */
+static int mm_recruit_chance(const uint8_t *caster, const uint8_t *target) {
+    typedef int (*Chance)(const uint8_t *, const uint8_t *);
+    if (caster[0x188] == 1) return 100;
+    return ((Chance)(mm_base + 0x451af0))(caster, target);
+}
+
+static void mm_install_recruit_cheat(void) {
+    static const unsigned sites[] = {0x44d0e8, 0x44fa35}; /* forecast, resolution */
+    uint8_t original[2][5];
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!mp_read_call(sites[i], 0x451af0)) {
+            mm_log("100% Recruit: unexpected recruitment call. Disabled.\r\n");
+            return;
+        }
+        memcpy(original[i], mm_base + sites[i], 5);
+    }
+    uint8_t *relay = mm_near_page();
+    if (!relay) { mm_log("100% Recruit: no relay available.\r\n"); return; }
+    mm_abs_jump(relay, (void *)mm_recruit_chance);
+    FlushInstructionCache(GetCurrentProcess(), relay, 14);
+    for (unsigned i = 0; i < 2; ++i) {
+        uint8_t patch[5] = {0xe8};
+        int32_t offset = (int32_t)(relay - (mm_base + sites[i] + 5));
+        memcpy(patch + 1, &offset, 4);
+        if (!mm_write(mm_base + sites[i], patch, sizeof patch)) {
+            for (unsigned j = 0; j <= i; ++j) mm_write(mm_base + sites[j], original[j], 5);
+            mm_log("100% Recruit: installation failed. Rolled back.\r\n");
+            return;
+        }
+    }
+    mm_log("100% Recruit: enabled for player-side recruitment.\r\n");
+}
 #include "modules/effect_runtime.c"
 #include "modules/custom_icon_lookup.c"
 #include "modules/item_text_runtime.c"
@@ -315,6 +352,7 @@ static DWORD WINAPI mm_initialize(void *module){
     if(GetPrivateProfileIntW(L"BuffCardSpawns",L"Disabled",0,config))mm_disable_buff_card_spawns();
     mm_install_starting_status(config);
     mm_install_enemy_starting_cards(config);
+    if (GetPrivateProfileIntW(L"GuaranteedRecruit", L"Enabled", 0, config)) mm_install_recruit_cheat();
     mm_install_enemy_levels(config);
     if (!mm_install_versus_pilot(config)) {
         mm_log("Versus: the spectator hooks could not start.\r\n");
@@ -329,6 +367,7 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_trap_ai(GetPrivateProfileIntW(L"TrapAI",L"Profile",0,config));
     mm_install_equipment_sets(config);
     mm_install_skill_slots(config);
+    if (mm_install_class_levels(config)) ec_install(config);
     mm_install_effect_slots(config);
     mm_install_custom_icons(config);
     mm_install_item_text(config);

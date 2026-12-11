@@ -686,6 +686,8 @@ def get(handler, route):
             "maps": [{"id": ident, "name": name} for ident, name, _, _ in MAPS],
             "ai": game.profiles(),
             "themes": versus_generic_teams.catalog(),
+            "classRatings": bool(game.runtime_settings.get("enemyClassLevels") and
+                                 game.runtime_settings.get("classLevels")),
         })
     return handler._error(HTTPStatus.NOT_FOUND, "Unknown Versus endpoint.")
 

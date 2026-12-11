@@ -1,3 +1,4 @@
+import {classExperienceTitle, renderClassLevels} from './classlevels.js';
 import {renderEquipmentSetBonuses} from './equipmentsetbonuses.js';
 import { uiText } from '../ui/interface-language.js';
 import { parseXlce } from '../lib/pakd.js';
@@ -15,6 +16,10 @@ export class IntegratedMods {
       applied:()=>!!ed.menuMods?.value.expandedLoadout,
       changed:()=>!!ed.menuMods?.dirtyIn('expanded-loadout'),
       render:(detail,onChange)=>ed.menuMods.renderExpandedLoadout(detail,onChange,ed)});
+    this.mods.push({key:'class-experience',title:classExperienceTitle,
+      applied:()=>!!ed.menuMods?.enabledIn('class-experience'),
+      changed:()=>!!ed.menuMods?.dirtyIn('class-experience'),
+      render:(detail,onChange)=>renderClassLevels(detail,ed.menuMods,ed,onChange)});
     this.mods.push({key:'bug-fixes',title:'Bug Fixes',
       applied:()=>!!ed.menuMods?.enabledIn('bug-fixes'),
       changed:()=>!!ed.menuMods?.dirtyIn('bug-fixes'),
@@ -299,6 +304,7 @@ export class IntegratedMods {
       const b = document.createElement('button');
       b.className = `data-item${i === selected ? ' active' : ''}`;
       b.dataset.index = String(i);
+      b.dataset.mod = m.key;
       b.style.gridTemplateColumns = 'minmax(0, 1fr) auto';
       b.innerHTML = `<span class="data-name">${esc(uiText(m.title))}${m.changed() ? ' <span class="dirty">●</span>' : ''}</span><span class="picker-id">${esc(uiText(m.applied() ? 'on' : 'off'))}</span>`;
       b.onclick = () => onSelect(i);

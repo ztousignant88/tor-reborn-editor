@@ -11,6 +11,52 @@ const ENTRY_DIR = 'battle/entry';
 
 const sameBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+// Alignment bytes in the 196-byte entry, shared with enemy_careers.c.
+// Store battle defaults on each row so reinforcements inherit them too.
+const BATTLE_AT = 0x21, UNIT_AT = 0xb1;
+function tagged(value, tag) { return value >= tag && value <= tag + 10; }
+export function ratingControl(doc, slot, options, history, refresh) {
+  if (!options?.classLevels || !doc.units.length) return null;
+  const single = slot != null;
+  if (single && doc.row(slot)[0x10] !== 2) return null;
+  const offset = single ? UNIT_AT : BATTLE_AT, tag = single ? 0xd0 : 0xc0;
+  const rows = single ? [doc.units[slot]] : doc.units;
+  const value = rows[0].row[offset];
+  const conflict = rows.some(u => u.row[offset] && !tagged(u.row[offset], tag));
+  const mixed = rows.some(u => u.row[offset] !== value);
+  const label = document.createElement('label'), title = document.createElement('span');
+  label.className = single ? 'field' : 'map-pick';
+  if (single) title.className = 'field-label';
+  title.textContent = single ? 'Enemy class rating' : 'Battle class rating';
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', title.textContent);
+  const battle = doc.row(single ? slot : 0)[BATTLE_AT];
+  const fallback = single && tagged(battle, 0xc0) ? 'battle ' + (battle - 0xc0) : 'chapter';
+  select.add(new Option('Inherit (' + fallback + ')', ''));
+  for (let i = 0; i <= 10; ++i) select.add(new Option(String(i), String(i)));
+  if (mixed || conflict) {
+    const extra = new Option(conflict ? 'Custom data' : 'Mixed', 'mixed');
+    extra.disabled = true;
+    select.add(extra);
+    select.value = 'mixed';
+  } else select.value = value ? String(value - tag) : '';
+  select.disabled = conflict || !options.enemyClassLevels || options.readOnly;
+  label.title = conflict ? 'Reserved bytes contain custom data. No changes will be made.'
+    : !options.enemyClassLevels ? 'Enable Enemy class levels in the Class Experience Mod to use ratings.'
+    : (single ? 'Overrides this battle for this enemy only.' : 'Applies to enemies in every use of this battle file unless an enemy has its own rating.')
+      + ' 0 uses the current class only. 10 uses all eligible classes at the unit’s level.';
+  if (!options.enemyClassLevels) title.textContent += ' (enemy levels off)';
+  select.onchange = () => {
+    if (select.disabled || !/^(?:[0-9]|10)?$/.test(select.value)) return;
+    const after = select.value === '' ? 0 : tag + Number(select.value);
+    const changes = rows.filter(u => u.row[offset] !== after).map(u => ({u, before:u.row[offset]}));
+    if (changes.length) history.push({kind:'rating', doc, offset, changes, after, label:title.textContent});
+    refresh();
+  };
+  label.append(title, select);
+  return label;
+}
+
 export class BattleDoc {
   constructor(dat, fileName) {
     this.dat = dat;
@@ -114,6 +160,11 @@ export class History {
 
   /** `effect(forward)`, when given, runs after the step is done (true) or undone (false): stage counts, cutscenes. */
   insert(doc, index, unit, label, effect = null) {
+    // A newly placed character takes the destination battle's default.
+    const rating = doc.units[0]?.row[BATTLE_AT] ?? 0;
+    if ((!rating || tagged(rating, 0xc0)) && (!unit.row[BATTLE_AT] || tagged(unit.row[BATTLE_AT], 0xc0)))
+      unit.row[BATTLE_AT] = rating;
+    if (tagged(unit.row[UNIT_AT], 0xd0)) unit.row[UNIT_AT] = 0;
     this.push({ kind: 'insert', doc, index, unit, label, effect });
   }
 
@@ -145,7 +196,9 @@ export class History {
 
 function run(op, forward) {
   const { doc } = op;
-  if (op.kind === 'patch') {
+  if (op.kind === 'rating') {
+    for (const {u, before} of op.changes) u.row[op.offset] = forward ? op.after : before;
+  } else if (op.kind === 'patch') {
     const unit = doc.units[op.slot];
     unit.row.set(forward ? op.after : op.before, op.offset);
     unit.sprite = [...(forward ? op.spriteAfter : op.spriteBefore)];

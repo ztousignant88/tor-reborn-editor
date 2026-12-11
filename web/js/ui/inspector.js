@@ -72,6 +72,7 @@ export class Inspector {
       group('identity', 'Identity',
         this.field('name'), this.templateField(tpl), this.field('class'), this.spriteField(),
         h('div', { class: 'pair' }, this.field('levelBase'), this.field('levelMod')),
+        this.ctx.classRating?.(slot),
         h('div', { class: 'pair' }, this.field('randomName'), this.field('event'))),
       group('placement', 'Placement & role',
         h('div', { class: 'pair' }, this.field('x'), this.field('z')),

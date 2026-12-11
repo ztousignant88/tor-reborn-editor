@@ -1,10 +1,10 @@
 {
   "executableSHA256": "ad67a5aa73c8676413160a7a6b3b338f8bd42ccdba26f0d42752ccaed9bc3648",
   "files": {
-    "recipes.json": "3ceabd2fe1c6a791d0f86c66b06ff628fa1cbc6c7a8d6366719802d011b03565",
+    "recipes.json": "e6ae59e799d12dc62c0cf2390ca0ffd0d2e715d64932cee4c99a1ddd4bc1b6d9",
     "standard.dll": "a28f040981f28ec484278365cfa835ef285e0a30928f2ef5d3b4031d10520e63",
     "throw.dll": "00a43ae7a83bc8b9e38fcb8d94132341dd7ca88cb0f21af36687e9f92d353aac",
-    "rogues.json": "d943f3b123af01218151b0f3a07fa6bb092c87e6ae6cf4b95b47b371cfde7b29"
+    "rogues.json": "a027a20cf56dc95e10396196993986bf1e0b8b8910fd683b7c99d660d0b5c3cf"
   },
   "replaces": [
     "0385fa65203f0ef8d97db7f4a48f4d2a1f010febe59d0fd1c4ad00f09727e290",

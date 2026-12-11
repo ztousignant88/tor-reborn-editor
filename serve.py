@@ -24,8 +24,9 @@ from backend import project_merge
 from backend import ai_validation
 from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
+from tools.menu_mods.compiler import class_level_layout
 from backend import class_change
-from backend import item_text
+from backend import item_text, class_xp_charms
 from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
@@ -338,6 +339,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "hardModeVersion": 11,
                     "expandedBattlesSupported": menu_runtime.battle_capacity_supported(self.config),
                     "expandedLoadout": bool(project and menu_options[loadout_controls.KEY]),
+                    "classLevels": bool(project and menu_options["classLevels"]),
+                    "enemyClassLevels": bool(project and menu_options["enemyClassLevels"]),
                     "versusModsVersion": 1,
                     "versusEnabled": bool(project and menu_options[versus.MOD_KEY]),
                     "expandedBattleUnitLimit": battle_encounters.CAPACITY,
@@ -345,6 +348,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "encounterLinks": battle_encounters.links(menu_options if project else (state.get('menuRuntime') or {}).get('settings', {}),
                                                                world_map.custom(menu_options, project_editor) if project else None),
                     "enemyLevelsVersion": 1,
+                    "classLevelsVersion": 3,
+                    "guaranteedRecruitVersion": 1,
                     "levelCap99Version": 1,
                     "levelCap99Enabled": menu_options["levelCap99"],
                     "startingCardsVersion": 1,
@@ -1353,6 +1358,7 @@ class Handler(SimpleHTTPRequestHandler):
         former_xl = set(applied.get("dorgaluaXLFiles", []))
         former_bodies = set(applied.get("genericClassBodyFiles", []))
         former_loadout = set(applied.get("expandedLoadoutFiles", []))
+        former_loadout |= set(applied.get("classLevelFiles", []))
         former_addons = set(applied.get("playableGilbaldFiles", []))  # Earlier integrated test receipt.
         former_encounters = set(applied.get('encounterFiles', []))
         if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, applied):
@@ -1425,6 +1431,9 @@ class Handler(SimpleHTTPRequestHandler):
         if value[loadout_controls.KEY] and not editor_view:
             generated.update(loadout_controls.project(effective))
 
+        if value.get(class_level_layout.KEY) and not editor_view:
+            generated.update(class_level_layout.project(effective))
+
         if value["rougesReborn"] and value["trapAiEnabled"]:
             _, pack = weapon_mods.unpack(effective(class_change.BATTLE))
             if value["trapAiProfile"] >= weapon_mods.Xlce(pack.entry(27)).count:
@@ -1493,6 +1502,9 @@ class Handler(SimpleHTTPRequestHandler):
         if legacy_gear or any(value[key] for key in psp_equipment_ranks.PARENTS):
             languages = [self.config.rel(path) for path in self.config.resolve("localize").glob("LocalizeText_*.dat")]
             generated.update(psp_equipment_ranks.project(effective, value, languages, legacy_gear))
+        if value.get(class_level_layout.KEY):
+            languages = [self.config.rel(path) for path in self.config.resolve("localize").glob("LocalizeText_*.dat")]
+            generated.update(class_xp_charms.project(effective, languages, value["classCharmAmounts"]))
         support = value[psp_status_resists.KEY]
         resists = value[psp_status_resists.RESIST_KEY]
         if value["pspSpellRuntime"] and (support or resists):
@@ -1733,7 +1745,7 @@ class Handler(SimpleHTTPRequestHandler):
             xl_restore = set(others) & set(before.get("dorgaluaXLFiles", []))
             bodies_restore = set(others) & set(before.get("genericClassBodyFiles", []))
             encounter_restore = set(others) & set(before.get('encounterFiles', []))
-            loadout_restore = set(others) & set(before.get("expandedLoadoutFiles", []))
+            loadout_restore = set(others) & (set(before.get("expandedLoadoutFiles", [])) | set(before.get("classLevelFiles", [])))
             addon_restore = set(others) & set(before.get("playableGilbaldFiles", []))
             if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, before):
                 encounter_restore.update(others)
@@ -1898,6 +1910,9 @@ class Handler(SimpleHTTPRequestHandler):
                         }
                 if value[loadout_controls.KEY]:
                     next_state["applied"]["expandedLoadoutFiles"] = list(loadout_controls.PATHS)
+                if value.get(class_level_layout.KEY):
+                    languages = [rel for rel in generated if rel.startswith("localize/LocalizeText_")]
+                    next_state["applied"]["classLevelFiles"] = [class_level_layout.PATH, *class_xp_charms.files(languages)]
                 encounter_paths = world_map.owned_paths(value, meta.get('editor', {}))
                 if map_backdrops.ARCHIVE in generated:
                     encounter_paths.add(map_backdrops.ARCHIVE)

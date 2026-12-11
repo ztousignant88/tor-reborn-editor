@@ -128,9 +128,20 @@ def create(config, body, atomic_replace):
         raise ValueError("Give each team a distinct name.")
     game, teams = versus.prepare_teams(config, selections, count, omit_snapshots)
     used = set()
-    for team in teams:
+    for selection, team in zip(selections, teams, strict=True):
+        rating = selection.get("classRating")
+        if rating is not None:
+            if type(rating) is not int or not 0 <= rating <= 10 or "theme" not in selection:
+                raise ValueError("Choose a class rating from 0 to 10 for a generated team.")
+            if not all(game.runtime_settings.get(k) for k in ("classLevels", "enemyClassLevels")):
+                raise ValueError("Apply Class Experience with enemy class levels before assigning team ratings.")
+            team["classRating"] = rating
+            for unit in team["lineup"]:
+                row = bytearray(unit["entry"])
+                row[0xb1] = 0xe0 + rating
+                unit["entry"] = bytes(row)
         for unit in team["lineup"]:
-            identity = team["sha256"], unit["slot"]
+            identity = team["sha256"], unit["slot"], rating
             if identity in used:
                 raise ValueError(f'{unit["name"]} is already on another team from this save.')
             used.add(identity)
@@ -147,7 +158,7 @@ def create(config, body, atomic_replace):
         for pair in combinations(range(len(teams)), 2)
     }
     record = {"id": uuid4().hex, "title": label, "arena": arena[1], "size": count,
-              "teams": [{"name": name, "fighters": [unit["name"] for unit in team["lineup"]],
+              "teams": [{"name": name, "classRating": team.get("classRating"), "fighters": [unit["name"] for unit in team["lineup"]],
                          "omittedSnapshots": sum(unit["omittedSnapshots"] for unit in team["lineup"])}
                         for name, team in zip(names, teams, strict=True)],
               "games": games, "attempts": {}}

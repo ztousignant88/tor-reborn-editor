@@ -9,7 +9,7 @@ from tools.menu_mods.compiler.spell_icons import TextureArc, align
 from tools.menu_mods.compiler.tor_formats import DatArchive, Pakd, Xlce
 
 
-SETTINGS = ('rougesReborn', 'throwReborn', 'proficiencyII', 'specialClassChange',
+SETTINGS = ('classLevels', 'rougesReborn', 'throwReborn', 'proficiencyII', 'specialClassChange',
             'aiChoices', 'aiPlusProfiles', 'dorgaluaXLFix', 'pspSpellRuntime', psp_action_skills.KEY, psp_resource_skills.KEY, *psp_ranked_skills.KEYS, *psp_equipment_ranks.PARENTS, 'pspSupportSkills', 'pspResistSkills',
             *battle_encounters.FIGHTS)
 KEY = 'integratedContentEdits'

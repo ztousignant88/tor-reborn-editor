@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 10, 2026**
+**December 11, 2026**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -81,6 +81,16 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 Open a project and choose **Integrated Mods → Menu controls → Shop hiring** or **Stats & Values → Others → Shop hiring → Hiring roster**. Both views edit the same project settings. Choose **Fixed roster** to fill the shop's ten Hire slots, **Random pool** to draw ten offers, or **Game default** to turn off custom hiring. The random pool can include custom choices, recruitable large monsters, or both. You can reroll after a battle, when reopening Hire, or at both points.
 
 The **Character or pool** picker accepts generic and special character sheets. A special character's sheet supplies its identity and appearance. Save and apply the project, then restart the game to see the new offers.
+
+## Tactics Ogre Class Experience Mod
+
+On Steam 1.0.8.0, open **Integrated Mods → Tactics Ogre Class Experience Mod**. The default battle rate is 15% of the character EXP share. At Union Level, the linked rate lets deployed units train a lower class. A class can reach the lower of the character level, Union Level and 50. The five Class EXP Charms grant fixed amounts independent of the battle rate.
+
+**Use character level for active-class skill access** starts enabled. Turn it off to require earned class levels even in the current class. After changing class, only skills earned through class progression carry over. Spell access always follows the current class. Back up your saves before enabling this mod.
+
+Filling empty enemy skill slots using class levels starts enabled. Scaled battles default to rating 6 in Chapters 1–4 and 8 in the epilogue. Choose ratings from 0 to 10. A unit override takes precedence over the battle rating, followed by chapter defaults. Rating 0 uses the current class alone. Higher ratings draw on additional classes allowed by the unit’s class selection and the class pool settings. Recruits retain eligible progression within player level caps.
+
+In the Versus tournament setup, each generated team can use its own rating or keep its original loadout. The default rating is 7. Imported save teams keep their selected skills. Apply your project before creating a bracket.
 
 ## PSP ranked support skills
 

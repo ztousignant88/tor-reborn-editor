@@ -9,7 +9,7 @@ import { FIELD, LARGEST_STOCK_BATTLE, battleFieldPatch, encodeField, readField }
 import { displayHeight } from './game/bgmap.js';
 import { DeploymentPanel } from './app/deployment.js';
 import { playerStartTiles } from './game/battlepreview.js';
-import { BattleDoc, loadAllBattles, History, newUnit, saveBattles } from './app/battles.js';
+import { ratingControl, BattleDoc, loadAllBattles, History, newUnit, saveBattles } from './app/battles.js';
 import { loadDat } from './game/datfile.js';
 import { installWorldMap } from './app/world-map.js';
 import { MapCatalog } from './app/maps.js';
@@ -167,7 +167,17 @@ function showActiveView() {
   for (const b of document.querySelectorAll('#view-mode button')) b.classList.toggle('on', b.dataset.view === state.viewMode);
 }
 
+function classRating(slot) {
+  const info = state.info, mods = dataEditor?.menuMods;
+  if (!info?.project) return null;
+  const settings = mods?.info.project === info.project ? mods.value : info;
+  return ratingControl(state.doc, slot, {
+    classLevels:settings.classLevels, enemyClassLevels:settings.enemyClassLevels, readOnly:info.readOnly
+  }, history, renderAll);
+}
+
 const inspector = new Inspector($('#inspector'), {
+  classRating,
   get tables() { return state.tables; },
   expandedLoadout: () => {
     const mods = dataEditor?.menuMods;
@@ -853,6 +863,12 @@ function renderAll() {
   if(!slots.includes(state.slot))state.slot=slots[0]??null;
   showStartTiles();
   activeView().setUnits(slots.map(unitView), state.slot);
+  $('#battle-class-rating')?.remove();
+  const rating = classRating(null);
+  if (rating) {
+    rating.id = 'battle-class-rating';
+    $('#map-reset').after(rating);
+  }
   inspector.render(state.doc, state.slot, state.grid || mapView.grid);
   renderRoster();
   renderWarnings();

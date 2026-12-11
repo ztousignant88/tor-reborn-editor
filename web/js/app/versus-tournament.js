@@ -57,7 +57,11 @@ export function installTournament(refresh) {
     lineup.append(node('summary', 'Lineup'), rows);
     rows.className = 'versus-lineup';
     notes.className = 'muted';
-    const team = {section, name, defaultName: name.value, local, upload, notes, rows, picks: []};
+    const rating = node('select');
+    choices(rating, [['', 'Original loadout'], ...Array.from({length: 11}, (_, i) => [i, String(i)])], 7);
+    const ratingField = field('Class rating', rating);
+    ratingField.hidden = true;
+    const team = {section, name, rating, ratingField, defaultName: name.value, local, upload, notes, rows, picks: []};
     team.random = randomTeamControl(theme => work(async () => {
       await load(team, {theme});
       local.value = '';
@@ -65,7 +69,7 @@ export function installTournament(refresh) {
     }));
     team.random.button.disabled = true;
     section.append(field('Team name', name), field('Local save', local), field('Or import a save file', upload),
-      team.random.node, notes, lineup);
+      team.random.node, ratingField, notes, lineup);
     $('teams').append(section);
     local.onchange = () => {
       upload.value = '';
@@ -175,7 +179,7 @@ export function installTournament(refresh) {
         }
         const team = teams[i];
         const line = node('details');
-        line.append(node('summary', team.name + (i === fight.winner ? ' · Winner' : '')), node('p', team.fighters.join(', ')));
+        line.append(node('summary', team.name + (team.classRating != null ? ' · Rating ' + team.classRating : '') + (i === fight.winner ? ' · Winner' : '')), node('p', team.fighters.join(', ')));
         if (team.omittedSnapshots) line.append(node('p', `${team.omittedSnapshots} snapshot weapons left off`));
         card.append(line);
       }
@@ -192,6 +196,7 @@ export function installTournament(refresh) {
     for (const [index, team] of teams.entries()) team.name.disabled = team.section.hidden = index >= active.length;
     for (const team of active) {
       const members = new Map(eligible(team).map(unit => [unit.slot, unit]));
+      team.ratingField.hidden = !(catalog?.classRatings && team.source?.theme);
       team.notes.textContent = team.data
         ? `${team.source?.theme ? team.data.title + ' · ' : ''}${team.picks.length}/${count()} selected`
         : 'Choose a save or assign a random team';
@@ -397,7 +402,8 @@ export function installTournament(refresh) {
       const saved = await request('tournaments', {
         action: 'create', title: $('name').value, size: count(), arena: arenaChoice(map),
         omitSnapshots: $('omit').checked,
-        teams: activeTeams().map(team => ({...team.source, label: team.name.value, units: team.picks})),
+        teams: activeTeams().map(team => ({...team.source, label: team.name.value, units: team.picks,
+          ...(!team.ratingField.hidden && team.rating.value !== '' ? {classRating: Number(team.rating.value)} : {})})),
       });
       savedId = saved.id;
       pinnedId = null;

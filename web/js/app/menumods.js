@@ -2,6 +2,7 @@ import {source}from '../game/source.js';
 import {createPicker} from '../ui/picker.js';
 import { uiText } from '../ui/interface-language.js';
 import {renderEnemyLevels} from './enemylevels.js';
+import {classExperienceDefaults,classExperienceChanged} from './classlevels.js';
 import {cardOptions} from '../game/buffcards.js';
 import {renderStartingStatuses, startingStatusDefaults, startingStatusesEnabled, startingStatusesChanged} from './startingstatus.js';
 import {attachHelp} from './fieldhelp.js';
@@ -109,7 +110,7 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false});
+const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false,...classExperienceDefaults()});
 export class MenuMods{
  constructor(info,saved){
   this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
@@ -145,7 +146,9 @@ export class MenuMods{
  get dirty(){return JSON.stringify(this.value)!==this.original||this.groupsDirty||this.builtinGroupsDirty||this.setsDirty||this.spellSetsDirty||this.skillSetsDirty||this.equipmentPermissionsDirty||this.shopHiringDirty;}
  get contentChanged(){
   const saved=JSON.parse(this.original);
-  return this.value.aiPlusProfiles!==saved.aiPlusProfiles ||
+  return this.value.classLevels!==saved.classLevels ||
+   (this.value.classLevels && JSON.stringify(this.value.classCharmAmounts)!==JSON.stringify(saved.classCharmAmounts)) ||
+   this.value.aiPlusProfiles!==saved.aiPlusProfiles ||
    JSON.stringify(this.value.pspActionValues)!==JSON.stringify(saved.pspActionValues) ||
    JSON.stringify(this.value.throwFinisherBalance)!==JSON.stringify(saved.throwFinisherBalance) ||
    ['rougesReborn','throwReborn','proficiencyII','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment','aiChoices','pspSpellRuntime','pspActionSkills','pspResourceSkills','pspSupportSkills','pspResistSkills','pspLoremasterSkills','pspAugmentSkills','pspLoreEquipment','pspAugmentEquipment','dorgaluaXLFix','genericClassBodies',...expandedBattleOptions.map(([key])=>key)]
@@ -159,12 +162,14 @@ export class MenuMods{
   }
  }
  enabledIn(scope){
+  if(scope==='class-experience')return !!this.value.classLevels;
   if(scope==='menu'&&(this.value.expandedBattleLimit||this.value.customShopHiring||
      this.saved?.shopHiringPresets?.some(({setting})=>this.value[setting])))return true;
   return scopedOptions(scope).some(([key])=>this.value[key]);
  }
  dirtyIn(scope){
   const saved=JSON.parse(this.original);
+  if(scope==='class-experience')return classExperienceChanged(this.value,saved);
   if(scope==='versus')return this.value.versusEnabled!==saved.versusEnabled;
   if(scope==='ai'&&(this.value.trapAiEnabled!==saved.trapAiEnabled||this.value.trapAiProfile!==saved.trapAiProfile))return true;
   if(scope==='ai'&&(this.value.aiPlusProfiles!==saved.aiPlusProfiles||JSON.stringify(this.value.aiPlusReplacements??[])!==JSON.stringify(saved.aiPlusReplacements??[])))return true;
@@ -204,8 +209,8 @@ export class MenuMods{
   const saved=JSON.parse(this.original);
   return this.value.enemyItemPool!==saved.enemyItemPool||proficiencyMode(this.value)!==proficiencyMode(saved)||JSON.stringify(this.value.enemyEquipmentOverrides)!==JSON.stringify(saved.enemyEquipmentOverrides)||[...enemyLoadoutOptions,...enemyEquipmentOptions].some(([key])=>this.value[key]!==saved[key]);
  }
- get cheatsEnabled(){return this.value.levelCap99||!!this.value.formationLimit||this.startingCardsEnabled('playerStartingCards')||this.statusEnabled(false);}
- get cheatsChanged(){return this.value.levelCap99!==JSON.parse(this.original).levelCap99||(this.value.formationLimit??0)!==(JSON.parse(this.original).formationLimit??0)||this.startingCardsChanged('playerStartingCards')||this.statusChanged(false);}
+ get cheatsEnabled(){return this.value.guaranteedRecruit||this.value.levelCap99||!!this.value.formationLimit||this.startingCardsEnabled('playerStartingCards')||this.statusEnabled(false);}
+ get cheatsChanged(){return this.value.guaranteedRecruit!==JSON.parse(this.original).guaranteedRecruit||this.value.levelCap99!==JSON.parse(this.original).levelCap99||(this.value.formationLimit??0)!==(JSON.parse(this.original).formationLimit??0)||this.startingCardsChanged('playerStartingCards')||this.statusChanged(false);}
  async save(){
   if(!this.dirty)return false;
   const value=JSON.stringify(this.value),groups=JSON.stringify(this.communityGroups),sets=JSON.stringify(this.equipmentSets);
@@ -216,6 +221,11 @@ export class MenuMods{
   const hiringPlan=structuredClone(this.shopHiringPlan);
   const builtinOverrides=structuredClone(this.builtinClassGroupOverrides);
   const settings=JSON.parse(value);
+  if (!this.info.guaranteedRecruitVersion) delete settings.guaranteedRecruit;
+  if (!(this.info.classLevelsVersion>=3)) delete settings.enemyClassMinimums;
+  if (!(this.info.classLevelsVersion>=2)) {
+   for (const key of ['classXpCatchUpRate','classCharmAmounts','enemyClassCounts','enemyClassPercents']) delete settings[key];
+  }
   if (!this.info.dorgaluaXLFixVersion) delete settings.dorgaluaXLFix;
   if ((this.info.hardModeVersion??0)<3) delete settings.enemyItemPool;
   if ((this.info.hardModeVersion??0)<4) delete settings.enemyProficiencyLevel;
@@ -280,12 +290,15 @@ export class MenuMods{
  }
  renderCheats(detail,onChange,ed){
   const disabled=!this.supported||!Object.hasOwn(this.value,'formationLimit')||this.saved?.error||ed.ctx.readOnly?.();
+  const recruitDisabled=disabled||!this.info.guaranteedRecruitVersion||!this.info.expandedBattlesSupported;
   const capDisabled=disabled||!this.info.project||!this.info.levelCap99Version;
   const capReason = this.saved?.error || (ed.ctx.readOnly?.() ? 'Restart the editor in editing mode to change these settings.' :
    !this.supported || !this.info.levelCap99Version ? 'Start the editor server from the current download to configure level 99.' :
    !this.info.project ? 'Create or load a project to enable level 99.' : '');
   const limit=this.value.formationLimit??0;
   detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Cheats'))}</h1><p class="muted">Integrated mods · ${this.info.project?'Project settings':'Game settings'}</p></div></div>
+   <label class="menu-mod-option"><input type="checkbox" data-guaranteed-recruit ${this.value.guaranteedRecruit?'checked':''} ${recruitDisabled?'disabled':''}>
+    <span><b>100% Recruit</b><small>Your side’s recruitment skills always succeed on eligible targets, regardless of HP, loyalty or distance. The correct skill is still required. Protected units remain immune.${this.info.expandedBattlesSupported?'':' Requires Steam 1.0.8.'}</small></span></label>
    <label class="menu-mod-option"><input type="checkbox" data-level-cap-99 ${this.value.levelCap99?'checked':''} ${capDisabled?'disabled':''}>
     <span><b>Raise player level cap to 99</b><small>Bypasses the story level cap and extends the XP curve beyond level 51. ${capReason?esc(capReason):'Level 99 starts at 194,040 total XP on the standard curve.'}</small></span></label>
    <label class="menu-mod-option">
@@ -297,6 +310,11 @@ export class MenuMods{
    <section data-starting-cards></section>
    <section data-starting-status></section>
    <p class="hint">${this.info.project?'Save the project, then use Apply Project.':'Close the game before saving changes here. Open a project to configure starting cards.'} Start a new battle after launching the game.</p>`;
+  detail.querySelector('[data-guaranteed-recruit]').onchange=event=>{
+   if(recruitDisabled)return;
+   this.value.guaranteedRecruit=event.target.checked;
+   onChange();
+  };
   detail.querySelector('[data-level-cap-99]').onchange=event=>{
    if(capDisabled)return;
    this.value.levelCap99=event.target.checked;

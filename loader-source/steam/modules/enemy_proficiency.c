@@ -4,7 +4,7 @@ enum EpRankMode { EP_RANK_OFF, EP_RANK_FIXED, EP_RANK_LEVEL };
 enum { EP_RANK_CAP = 40 };
 static enum EpRankMode ep_rank_mode;
 static int ep_finishers_enabled;
-static int ep_skills_enabled;
+static int ep_skills_enabled, ep_plain_skills;
 static int ep_spells_enabled;
 static unsigned ep_item_pool;
 
@@ -74,10 +74,13 @@ static void ep_refresh_skill_stats(uint8_t *character) {
 
 static void ep_apply_loadout(uint8_t *unit, int fill_slots) {
     uint8_t *character = unit + 0x138;
-    const unsigned skills_added = ep_skills_enabled && fill_slots ? es_fill_skills(unit) : 0;
+    /* Let Class Experience see the final spellbooks when matching Augment. */
+    if (ec_enabled && ep_spells_enabled && fill_slots)
+        esp_fill_spells(unit);
+    const unsigned skills_added = (ep_plain_skills || ec_enabled) && fill_slots ? es_fill_skills(unit) : 0;
     if (skills_added)
         ep_refresh_skill_stats(character);
-    if (ep_spells_enabled && fill_slots)
+    if (!ec_enabled && ep_spells_enabled && fill_slots)
         esp_fill_spells(unit);
     ep_set_ranks(character);
     // In level mode, use the final rank before adding optional finishers.
@@ -91,6 +94,11 @@ static uint8_t *ep_spawn(void *units, const uint8_t *character, uint32_t positio
                               int, uint32_t, uint8_t);
     uint8_t *unit = ((Spawn)(mm_base + 0x376d90))(units, character, position,
                                                flags, index, mode, id);
+    if (ec_enabled) ec_bind_entry(character, unit);
+    if (unit && ec_enabled && vs_is_training()) {
+        ec_versus(unit, character);
+        return unit;
+    }
     if (unit && unit[0x188] == 2) {
         if (ep_item_pool)
             ei_fill_items(unit, ep_item_pool);
@@ -108,7 +116,9 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
     else if (GetPrivateProfileIntW(L"EnemyProficiency", L"Enabled", 0, config))
         rank_mode = EP_RANK_FIXED;
     const int finishers_enabled = GetPrivateProfileIntW(L"EnemyFinishers", L"Enabled", 0, config) != 0;
-    const int skills_enabled = GetPrivateProfileIntW(L"EnemySkills", L"Enabled", 0, config) != 0;
+    const int plain = GetPrivateProfileIntW(L"EnemySkills", L"Enabled", 0, config) != 0;
+    const int skills_enabled = plain || (GetPrivateProfileIntW(L"EnemyClasses", L"Enabled", 0, config) &&
+        GetPrivateProfileIntW(L"ClassLevels", L"Enabled", 0, config));
     const int spells_enabled = GetPrivateProfileIntW(L"EnemySpells", L"Enabled", 0, config) != 0;
     unsigned item_pool = GetPrivateProfileIntW(L"EnemyItems", L"Pool", 0, config);
     static const uint8_t item_setter[] = {0x48,0x63,0xc2,0x66,0x44,0x89,0x04,0x41,0x44,0x88,0x4c,0x08,0x08,0xc6,0x44,0x08,0x0c,0x00,0xc3};
@@ -167,6 +177,7 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
     ep_rank_mode = rank_mode;
     ep_finishers_enabled = finishers_enabled;
     ep_skills_enabled = skills_enabled;
+    ep_plain_skills = plain;
     ep_spells_enabled = spells_enabled;
     ep_item_pool = item_pool;
     if (item_pool)

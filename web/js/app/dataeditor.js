@@ -931,10 +931,10 @@ export class DataEditor {
       return;
     }
     if (this.kind === MODS) {
-      this.mods.renderDetail(this.root.querySelector('#data-detail'), this.selected, () => {
+      this.mods.renderDetail(this.root.querySelector('#data-detail'), this.selected, (change) => {
         this.ctx.onChange();
         this.renderList();
-        this.renderDetail();
+        if (!change?.keepDetail) this.renderDetail();
       });
       return;
     }
