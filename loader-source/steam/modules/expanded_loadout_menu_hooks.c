@@ -94,6 +94,8 @@ static const LoadoutJump loadout_menu_jumps[] = {
     LOADOUT_CALL(0x441be9, 0x43f450, loadout_save_weapon_ranks),
     LOADOUT_CALL(0x330605, 0x447bb0, loadout_swap_skill_records),
     /* The class-change loop reads one raw record per iteration. */
+    /* Victory weapon-rank list: the stock buffer holds only 4 entries. */
+    LOADOUT_CALL(0x440e5b, 0x3322e0, loadout_victory_weapon_ranks),
     LOADOUT_CALL(0x4411f3, 0x43fb50, loadout_restrict_spellbooks),
     LOADOUT_CALL(0x441219, 0x448460, loadout_raw_skill),
     LOADOUT_CALL(0x4412ab, 0x447d40, loadout_clear_skill_record),

@@ -43,6 +43,8 @@ export function enemyPoolRow(row, id, settings, override = {}) {
     }
   }
   if (id >= 761 && !settings.modPreparation) allowed = false;
+  // Short Sword #385 has no battle sprite or inventory icon.
+  if (id === 385) allowed = false;
   const preset = allowed !== stock.allowed || level !== stock.level ? 'Hard Mode preset' : '';
   level = override.level ?? level;
   allowed = (override.allowed ?? allowed) && level !== 255 && type > 0 && type <= 29 &&

@@ -44,6 +44,35 @@ static void loadout_collect_automatic(void *actions, const uint8_t *unit) {
     collect(actions, copy);
 }
 
+/* Victory (0x440E10 -> 0x3322E0 -> 0x448100) lists the unit's weapon-skill
+ * ranks in a 4-entry stack buffer while scanning all ten records at +0xc0.
+ * Extra skills, extra spellbook IDs and the signature then overflow it (stack
+ * cookie fast-fail at exe+0x55035C). Rebuild the list from real skill slots. */
+static uint32_t loadout_victory_weapon_ranks(const uint8_t *unit, void *out) {
+    typedef struct { const uint32_t *entries; uint32_t count; } Span;
+    typedef uint32_t (*Apply)(void *, uint16_t, Span *);
+    const uint8_t *table;
+    memcpy(&table, mm_base + 0xd682f8, sizeof(table));
+    if (!table) return 0;
+    int32_t rows, start, stride;
+    memcpy(&rows, table + 4, 4);
+    memcpy(&start, table + 8, 4);
+    memcpy(&stride, table + 12, 4);
+    uint32_t entries[LOADOUT_SLOTS];
+    uint32_t count = 0;
+    for (unsigned slot = 0; slot < LOADOUT_SLOTS; ++slot) {
+        const uint8_t *record = loadout_skill_at(unit, slot);
+        if (!record) break;
+        const uint16_t id = loadout_word(record);
+        if (!id || id >= (uint32_t)rows) continue;
+        const uint8_t row = table[start + (int64_t)id * stride + 6];
+        if (row) entries[count++] = (uint32_t)row | (uint32_t)record[2] << 16;
+    }
+    if (!count) return 0;
+    Span span = {entries, count};
+    return ((Apply)(mm_base + 0x3bfff0))(out, unit[0x49], &span);
+}
+
 static void loadout_restrict_spellbooks(uint8_t *books, unsigned class_id) {
     typedef void (*Restrict)(uint8_t *, unsigned);
     const Restrict restrict_books = (Restrict)(mm_base + 0x43fb50);

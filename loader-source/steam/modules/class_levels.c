@@ -407,6 +407,23 @@ typedef const char *(*ClSkillName)(void *, uint16_t);
 struct ClLine { char title[160], amount[32], note[128]; };
 static struct ClLine cl_lines[CL_COUNT];
 
+/* The native list snapshots the shared template. Bind changes to the correct
+ * list row immediately, using the same copy operation as character EXP. */
+struct ClResultMotion {
+    struct ClGain gain;
+    unsigned share, ticks, shown_level;
+    int pct, stock_done, boundary;
+    char name[128], title[160];
+};
+static struct ClResultMotion cl_motion[CL_COUNT];
+
+static void cl_publish_piece(uint8_t *screen, int index, void *piece) {
+    typedef unsigned (*Id)(void *);
+    typedef void (*Copy)(void *, unsigned, int, int);
+    unsigned id = ((Id)(mm_base + 0x266070))(piece);
+    ((Copy)(mm_base + 0x26a810))(*(void **)(screen + 0x258), id, index, -1);
+}
+
 static void cl_format_line(struct ClLine *line, const struct ClGain *gain,
                            const char *name, const char *skill) {
     if (!name || !*name) name = "Class";
@@ -441,6 +458,8 @@ static void cl_result_fill(uint8_t *screen, int index) {
     unsigned roster = record ? *(const uint32_t *)(record + 8) : CL_COUNT;
     struct ClLine *line = cl_lines + index;
     memset(line, 0, sizeof *line);
+    struct ClResultMotion *motion = &cl_motion[index];
+    memset(motion, 0, sizeof *motion);
     int pct = 0;
     if (roster < CL_COUNT) {
         uint8_t *unit = mm_base + CL_ARMY_UNITS + CL_STRIDE * roster;
@@ -454,6 +473,15 @@ static void cl_result_fill(uint8_t *screen, int index) {
             const char *skill = gain.learned == 1 ?
                 ((ClSkillName)(mm_base + 0x2d45d0))(cl_table(), (uint16_t)gain.first_skill) : NULL;
             cl_format_line(line, &gain, name, skill);
+            if (gain.added) {
+                motion->gain = gain;
+                motion->share = *(uint32_t *)(record + 0x10);
+                snprintf(motion->name, sizeof motion->name, "%s", name && *name ? name : "Class");
+                cl_progress(gain.xp - gain.added, &level, &cur, &max, &pct);
+                motion->shown_level = level;
+                snprintf(motion->title, sizeof motion->title, "%s Lv. %u", motion->name, level);
+            }
+            motion->pct = pct;
         }
     }
     void *pieces = screen + 0x110;
@@ -468,12 +496,13 @@ static void cl_result_fill(uint8_t *screen, int index) {
     if (title == missing || amount == missing || learned == missing || back == missing || front == missing ||
         !cl_widget_kind(title, 2) || !cl_widget_kind(amount, 2) || !cl_widget_kind(learned, 2) ||
         !cl_widget_kind(back, 7) || !cl_widget_kind(front, 7)) {
+        motion->gain.added = 0;
         if (!index) mm_log("Class XP: missing results layout. Check menu_layout.dat.\r\n");
         return;
     }
-    text(title, line->title, 1, 1);
+    text(title, motion->gain.added ? motion->title : line->title, 1, 1);
     text(amount, line->amount, 1, 1);
-    text(learned, line->note, 1, 1);
+    text(learned, motion->gain.added && motion->gain.end > motion->gain.start ? "" : line->note, 1, 1);
     gauge(back, pct);
     gauge(front, pct);
     if (roster < CL_COUNT) {
@@ -485,6 +514,83 @@ static void cl_result_fill(uint8_t *screen, int index) {
     }
 }
 
+
+static void cl_draw_result_motion(uint8_t *screen, int index, uint32_t earned, int finish) {
+    struct ClResultMotion *m = &cl_motion[index];
+    unsigned level, cur, max;
+    int pct;
+    cl_progress(m->gain.xp - m->gain.added + earned, &level, &cur, &max, &pct);
+    /* Show the completed level for one update before wrapping the meter. */
+    int hold = !finish && level > m->shown_level && !m->boundary;
+    if (hold) {
+        level = m->shown_level;
+        pct = 100;
+        m->boundary = 1;
+    } else if (m->boundary && !finish) {
+        m->boundary = 0;
+        if (level > m->shown_level + 1) {
+            level = m->shown_level + 1;
+            pct = 0;
+        }
+    }
+    if (level >= m->gain.top) pct = 100;
+    void *pieces = screen + 0x110;
+    ClFind find = (ClFind)(mm_base + 0x266360);
+    ClSetGauge gauge = (ClSetGauge)(mm_base + 0x263280);
+    ClSetLabel label = (ClSetLabel)(mm_base + 0x2634f0);
+    const int done = earned == m->gain.added && level == m->gain.end && !hold;
+    if (m->pct != pct) {
+        void *back = find(pieces, CL_RESULT_BACK), *front = find(pieces, CL_RESULT_FRONT);
+        gauge(back, pct); cl_publish_piece(screen, index, back);
+        gauge(front, pct); cl_publish_piece(screen, index, front);
+        m->pct = pct;
+    }
+    if (level != m->shown_level || done) {
+        void *title = find(pieces, CL_RESULT_CLASS);
+        snprintf(m->title, sizeof m->title, "%s Lv. %u", m->name, level);
+        label(title, done ? cl_lines[index].title : m->title, 1, 1);
+        cl_publish_piece(screen, index, title);
+        m->shown_level = level;
+    }
+    if (done) {
+        void *note = find(pieces, CL_RESULT_LEARNED);
+        label(note, cl_lines[index].note, 1, 1);
+        cl_publish_piece(screen, index, note);
+        m->gain.added = 0;
+    }
+}
+
+/* Native row animation state 4. For a capped character the character EXP
+ * counter never moves. Use UI ticks for that row and honor the native skip. */
+static uint8_t cl_result_tick(uint8_t *screen, int index, void *events) {
+    typedef uint8_t (*Tick)(uint8_t *, int, void *);
+    Tick tick = (Tick)(mm_base + 0x480bf0);
+    if ((unsigned)index >= CL_COUNT || !cl_motion[index].gain.added)
+        return tick(screen, index, events);
+    struct ClResultMotion *m = &cl_motion[index];
+    uint8_t *row = *(uint8_t **)(screen + 0x2d0) + index * 0x150;
+    uint8_t done = m->stock_done || tick(screen, index, events);
+    m->stock_done = done;
+    unsigned elapsed = ++m->ticks;
+    unsigned remaining = *(uint32_t *)(row + 4);
+    unsigned total = m->gain.added;
+    unsigned earned = total;
+    if (m->share && remaining && remaining <= m->share)
+        earned = (uint64_t)total * (m->share - remaining) / m->share;
+    /* Give even a catch-up-only award enough frames to show its rollover. */
+    if (elapsed < 36) {
+        unsigned timed = (uint64_t)total * elapsed / 36;
+        if (earned > timed) earned = timed;
+    }
+    cl_draw_result_motion(screen, index, earned, 0);
+    return done && !m->gain.added;
+}
+
+static void cl_result_finish(uint8_t *screen, int index) {
+    ((ClResultFill)(mm_base + 0x47f900))(screen, index);
+    if ((unsigned)index < CL_COUNT && cl_motion[index].gain.added)
+        cl_draw_result_motion(screen, index, cl_motion[index].gain.added, 1);
+}
 
 /* These controls are the cloned Unit Details pieces, including the two
  * blue layers that normally belong to the character's charm preview. */
@@ -809,6 +915,9 @@ static int mm_install_class_levels(const wchar_t *config) {
         {0x37220c, 0x4584b0, 0, (void *)cl_plan_shares},   /* eligible units before the level filter */
         {0x372374, 0x31c0b0, 0, (void *)cl_distribute},    /* clear prior battle */
         {0x47bb97, 0x47f900, 0, (void *)cl_result_fill},   /* before list snapshot */
+        {0x47ff4a, 0x480bf0, 0, (void *)cl_result_tick},
+        {0x47ff6e, 0x480bf0, 0, (void *)cl_result_tick},
+        {0x480086, 0x47f900, 0, (void *)cl_result_finish},
         {0x52fa1f, 0x52ee20, 0, (void *)cl_charm_check},   /* Charm menu restrictions */
         {0x52ff9d, 0x43fef0, 0, (void *)cl_item},          /* hovered private copy */
         {0x5361a7, 0x43fef0, 0, (void *)cl_item},          /* animation private copy */

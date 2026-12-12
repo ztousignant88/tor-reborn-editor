@@ -58,6 +58,8 @@ static int ee_in_pool(const uint8_t *row, unsigned id, int level) {
         return 0;
     if (entry & EE_HAS_ALLOWED)
         return (entry & EE_ALLOW) != 0;
+    // Short Sword #385 has no battle sprite or inventory icon.
+    if (id == 385) return 0;
     if (ee_movement(type, name) && (ee_options & (EE_GEAR | EE_RARE | EE_ACCESSORIES | EE_MOVEMENT)))
         return (ee_options & EE_MOVEMENT) != 0;
     if (type == 29)
