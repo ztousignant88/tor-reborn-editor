@@ -32,32 +32,40 @@ TEXT = {
 # dedicated entries so every original help topic keeps its text and ID.
 MENU = 'menu/menu_data.dat'
 HELP_PREFIX = 'SELECTHELP_LC_SHTXT_'
-HELP_TOPICS = ('CLASS_LEVEL', 'CLASS_EXP')
+HELP_TOPICS = ('CLASS_LEVEL', 'CLASS_EXP', 'SKILL_LEARN_LEVEL')
 HELP_TEXT = {
     'en-us': (
         ('Class Level', 'Your level in the current class. Higher class levels unlock skills. Your class level cannot exceed your character level or Union Level.'),
-        ('Class EXP', 'EXP earned in the current class and the amount needed for its next level. Battles and Class EXP Charms raise this gauge.')),
+        ('Class EXP', 'EXP earned in the current class and the amount needed for its next level. Battles and Class EXP Charms raise this gauge.'),
+        ('Skill Learn Level', 'The class level at which this skill is learned. For an inherited skill, the named class is a trained class that grants it.')),
     'de-de': (
         ('Klassenstufe', 'Die Stufe der aktuellen Klasse. Sie schaltet Fertigkeiten frei und kann weder die Charakter- noch die Truppenstufe übersteigen.'),
-        ('Klassen-EP', 'Bisherige EP der aktuellen Klasse und benötigte EP für die nächste Stufe. Kämpfe und Klassen-EP-Talismane füllen die Leiste.')),
+        ('Klassen-EP', 'Bisherige EP der aktuellen Klasse und benötigte EP für die nächste Stufe. Kämpfe und Klassen-EP-Talismane füllen die Leiste.'),
+        ('Lernstufe', 'Die Klassenstufe, auf der diese Fertigkeit erlernt wird. Bei übernommenen Fertigkeiten wird die ausgebildete Klasse angezeigt.')),
     'es-es': (
         ('Nivel de clase', 'El nivel de la clase actual desbloquea habilidades. No puede superar el nivel del personaje ni el de la unión.'),
-        ('EXP de clase', 'EXP de la clase actual y EXP necesaria para el siguiente nivel. La barra se llena con batallas y amuletos de EXP de clase.')),
+        ('EXP de clase', 'EXP de la clase actual y EXP necesaria para el siguiente nivel. La barra se llena con batallas y amuletos de EXP de clase.'),
+        ('Nivel de aprendizaje', 'Nivel de clase al que se aprende esta habilidad. Para una habilidad heredada se muestra la clase entrenada que la otorga.')),
     'fr-fr': (
         ('Niveau de classe', 'Le niveau de la classe actuelle débloque des compétences. Il ne peut dépasser le niveau du personnage ni celui de l’union.'),
-        ('EXP de classe', 'EXP de la classe actuelle et EXP requise pour le prochain niveau. Les combats et les charmes d’EXP de classe remplissent cette jauge.')),
+        ('EXP de classe', 'EXP de la classe actuelle et EXP requise pour le prochain niveau. Les combats et les charmes d’EXP de classe remplissent cette jauge.'),
+        ('Niveau d’apprentissage', 'Niveau de classe auquel cette compétence est apprise. Pour une compétence héritée, le nom indique la classe entraînée qui la confère.')),
     'ja-jp': (
         ('クラスレベル', '現在のクラスのレベル。上がるとスキルを習得する。本人のレベルとユニオンレベルを超えることはできない。'),
-        ('クラス経験値', '現在のクラスの経験値と次のレベルに必要な経験値。戦闘やクラス経験値のチャームで増加する。')),
+        ('クラス経験値', '現在のクラスの経験値と次のレベルに必要な経験値。戦闘やクラス経験値のチャームで増加する。'),
+        ('スキル習得レベル', 'このスキルを習得するクラスレベル。他のクラスで習得した場合は、そのクラス名も表示されます。')),
     'ko-kr': (
         ('클래스 레벨', '현재 클래스의 레벨. 레벨이 오르면 스킬을 습득한다. 캐릭터 레벨과 유니온 레벨을 넘을 수 없다.'),
-        ('클래스 경험치', '현재 클래스가 얻은 경험치와 다음 레벨에 필요한 경험치. 전투와 클래스 경험치 참으로 획득한다.')),
+        ('클래스 경험치', '현재 클래스가 얻은 경험치와 다음 레벨에 필요한 경험치. 전투와 클래스 경험치 참으로 획득한다.'),
+        ('스킬 습득 레벨', '이 스킬을 배우는 클래스 레벨입니다. 다른 클래스에서 배운 스킬은 해당 클래스 이름도 표시됩니다.')),
     'zh-cn': (
         ('职业等级', '当前职业的等级。提升职业等级可以学会技能。职业等级不能超过角色等级或军团等级。'),
-        ('职业经验值', '当前职业的经验值与升至下一级所需的经验值。通过战斗或职业经验护符获得。')),
+        ('职业经验值', '当前职业的经验值与升至下一级所需的经验值。通过战斗或职业经验护符获得。'),
+        ('技能习得等级', '学会此技能所需的职业等级。若技能继承自其他已训练的职业，则显示该职业的名称。')),
     'zh-tw': (
         ('職業等級', '目前職業的等級。提升職業等級可以學會技能。職業等級不能超過角色等級或軍團等級。'),
-        ('職業經驗值', '目前職業的經驗值與升至下一級所需的經驗值。透過戰鬥或職業經驗護符取得。')),
+        ('職業經驗值', '目前職業的經驗值與升至下一級所需的經驗值。透過戰鬥或職業經驗護符取得。'),
+        ('技能習得等級', '學會此技能所需的職業等級。若技能繼承自其他已訓練的職業，則顯示該職業的名稱。')),
 }
 
 
@@ -78,16 +86,19 @@ def _menu_help(data):
                 or topic(key)[1] != (HELP_PREFIX + suffix + '_TEXT').encode()):
             raise ValueError('Unexpected character help mapping')
     names = [tuple(_help_key(t, f).encode() for f in ('NAME', 'TEXT')) for t in HELP_TOPICS]
-    rows = [struct.pack('<II', 0, 9423+i) for i in range(2)]
-    if keys.count >= 425 and links.count >= 336 and all(
-            topic(423+i) == names[i] and links.row(334+i) == rows[i] for i in range(2)):
-        return data
-    if (keys.count, links.count) != (423, 334):
+    rows = [struct.pack('<II', 0, 9423+i) for i in range(len(names))]
+    existing = min(len(names), keys.count-423, links.count-334)
+    if existing < 0 or any(topic(423+i) != names[i] or links.row(334+i) != rows[i] for i in range(existing)):
         raise ValueError('Class Level help slots already in use')
-    new_keys = append_xlce_strings(keys.data, [{0: a, 8: b} for a, b in names], [0, 8])
+    if existing == len(names):
+        return data
+    if (keys.count, links.count) != (423+existing, 334+existing):
+        raise ValueError('Class Level help slots already in use')
+    rows = rows[existing:]
+    new_keys = append_xlce_strings(keys.data, [{0: a, 8: b} for a, b in names[existing:]], [0, 8])
     end = links.header + links.count * links.row_size
     new_links = bytearray(links.data[:end] + b''.join(rows) + links.data[end:])
-    struct.pack_into('<I', new_links, 4, links.count+2)
+    struct.pack_into('<I', new_links, 4, links.count+len(rows))
     return archive.rebuild(rebuild_pakd(pack, {9: new_keys, 36: bytes(new_links)}))
 
 

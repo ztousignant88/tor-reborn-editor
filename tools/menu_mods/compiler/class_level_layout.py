@@ -319,5 +319,41 @@ def build(data):
     return dat.rebuild(rebuild_pakd(pack, replacements)) if replacements else data
 
 
+PARTS = 'menu/menu_parts.dat'
+
+def build_skill_card(data):
+    dat = DatArchive.read(data)
+    pack = Pakd(dat.pack)
+    arc = pack.entry(24)
+    name = 'pt_item_info'
+    start, end = loadout_layout._resources(arc)[name]
+    layout = arc[start:end]
+    records = _records(layout)
+    source = _find(layout, records, 'txt_info_06_category')
+    caption = 'cl_txt_info_06_category'
+    if any(_name(layout, r) == caption.encode() for r in records):
+        r = _find(layout, records, caption)
+        if _u32(layout, r+IDENT) != 1737 or _u32(layout, r+0x18) != 336:
+            raise ValueError('Conflicting skill learn-level caption')
+        if not layout[r+0x476]:
+            return data
+        out = bytearray(layout)
+    else:
+        if _u32(layout, source+IDENT) != 1295 or max(_u32(layout, r+IDENT) for r in records) != 1736:
+            raise ValueError('Unsupported skill information card')
+        out = bytearray(_insert_copy(layout, 'txt_info_06_category', 47))
+        r = _find(out, _records(out), caption)
+        struct.pack_into('<f', out, r+X, 396)
+        struct.pack_into('<f', out, r+0x90, 244)
+        struct.pack_into('<I', out, r+0x18, 336)
+        struct.pack_into('<I', out, r+0xc8, _u32(out, r+0xc8) & ~8)
+    # Remove the template's weapon name until the selected skill is bound.
+    key = b'COMMAND_LC_COMMAND_NAME_WPNCAT03_NAME'
+    if out[r+0x476:r+0x476+len(key)+1] != key + b'\0':
+        raise ValueError('Unexpected skill card text template')
+    out[r+0x476:r+0x476+len(key)] = bytes(len(key))
+    updated = _replace_resource(arc, name, out)
+    return dat.rebuild(rebuild_pakd(pack, {24: updated}))
+
 def project(read):
-    return {PATH: build(read(PATH))}
+    return {PATH: build(read(PATH)), PARTS: build_skill_card(read(PARTS))}

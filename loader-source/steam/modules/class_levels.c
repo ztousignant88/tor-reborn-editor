@@ -608,6 +608,100 @@ static void cl_visible(void *widget, int show) {
     (*(Visible **)widget)[1](widget, show != 0, 1);
 }
 
+/* The item-info controller supplies the selected skill and the same character
+ * record it uses for class/gender display. Read the live class skill columns. */
+static unsigned cl_skill_source(const EsTable *classes, const uint8_t *skill,
+                                unsigned active, const uint8_t *kept, unsigned ceiling,
+                                unsigned *required) {
+    unsigned best = 0;
+    *required = 0;
+    for (unsigned cls = 1; cls < classes->count && cls < 256; ++cls) {
+        unsigned group = classes->rows[cls * classes->stride + 0x53];
+        if (group >= 64) continue;
+        unsigned level = skill[0x10 + group];
+        if (!level || level > CL_MAX) continue;
+        if (cls == active) { *required = level; return cls; }
+        if (kept && level <= ceiling && level <= kept[cls] && (!best || level < *required)) {
+            best = cls;
+            *required = level;
+        }
+    }
+    return best;
+}
+
+static EcProfile *ec_match(const uint8_t *src, int include_versus);
+
+static unsigned cl_battle_skill_source(const EsTable *classes, const uint8_t *skill, unsigned id,
+                                       const EcProfile *profile, unsigned *required) {
+    /* Generated slots remember the exact job that supplied them, even if
+     * another job in this profile can learn the same skill. */
+    for (unsigned i = 0; i < LOADOUT_SLOTS; ++i) {
+        unsigned origin = profile->origin[i];
+        if (!(profile->generated & (1u << i)) || profile->slots[i] != id ||
+            origin >= profile->count) continue;
+        unsigned cls = profile->classes[origin];
+        if (cls >= classes->count) continue;
+        unsigned group = classes->rows[cls * classes->stride + 0x53];
+        unsigned level = group < 64 ? skill[0x10 + group] : 0;
+        if (level && level <= profile->levels[origin]) {
+            *required = level;
+            return cls;
+        }
+    }
+    uint8_t levels[256] = {0};
+    for (unsigned j = 0; j < profile->count; ++j)
+        levels[profile->classes[j]] = profile->levels[j];
+    return cl_skill_source(classes, skill, profile->classes[0], levels, CL_MAX, required);
+}
+
+static void cl_skill_card(uint8_t *card, int page) {
+    ((void (*)(uint8_t *, int))(mm_base + 0x3f3da0))(card, page);
+    /* Card instances prefix their widget IDs. For equal-length decimal IDs
+     * the CRC32 difference is independent of this shared prefix. */
+    void *category = *(void **)(card + 0xa48);
+    if (!category || category == mm_base + 0xc98880) return;
+    typedef uint32_t (*WidgetId)(void *);
+    uint32_t category_key = ((WidgetId)(mm_base + 0x266070))(category);
+    uint32_t caption_key = category_key ^ 0x122a4b4du; /* 1295 -> 1737 */
+    void *label = ((ClFind)(mm_base + 0x266360))(card + 0x110, caption_key);
+    if (!label || label == mm_base + 0xc98880 || !cl_widget_kind(label, 2)) return;
+    uint8_t *ch = *(uint8_t **)(card + 0xa68);
+    unsigned id = *(uint32_t *)(card + 0xa94);
+    if (page != 1 || card[0xaa4] != 4 || !mm_readable(ch, 0x52)) {
+        cl_visible(label, 0);
+        return;
+    }
+    EsTable classes = es_table(0xd68338, 0x54), skills = es_table(0xd682f8, 0x50);
+    if (!id || id >= skills.count || !classes.rows) { cl_visible(label, 0); return; }
+    unsigned active = ch[0x49], required;
+    const uint8_t *unit = NULL;
+    const EcProfile *profile = NULL;
+    if (ec_enabled && (ch[0x50] == 2 || ch[0x51] >= CL_COUNT) && mm_readable(ch, LOADOUT_SPELL_AT))
+        profile = ec_match(ch, 1);
+    if (!profile && ch[0x51] < CL_COUNT) {
+        const uint8_t *candidate = mm_base + CL_ARMY_UNITS + ch[0x51] * CL_STRIDE;
+        if (candidate[0] && candidate[CL_CLASS] == active &&
+            es_word(candidate + CL_TEMPLATE) == es_word(ch) && cl_marked((uint8_t *)candidate))
+            unit = candidate;
+    }
+    const uint8_t *skill = skills.rows + id * skills.stride;
+    unsigned cls = profile ? cl_battle_skill_source(&classes, skill, id, profile, &required)
+                           : cl_skill_source(&classes, skill, active, unit ? unit + CL_KEPT : NULL,
+                                             unit ? cl_ceiling(unit, cl_union()) : 0, &required);
+    if (!cls) { cl_visible(label, 0); return; }
+    const char *name = "Class";
+    if (cls != active) {
+        typedef unsigned (*Sex)(const uint8_t *);
+        typedef const char *(*JobName)(void *, unsigned, unsigned);
+        name = ((JobName)(mm_base + 0x2d3a40))(cl_table(), cls, ((Sex)(mm_base + 0x333440))(ch));
+        if (!name || !*name) { cl_visible(label, 0); return; }
+    }
+    static char caption[160];
+    snprintf(caption, sizeof caption, "%s Lv. %u", name, required);
+    ((ClSetLabel)(mm_base + 0x2634f0))(label, caption, 1, 1);
+    cl_visible(label, 1);
+}
+
 /* Use the original sign placement routine: it measures the number of
  * digits, then moves the plus sign against the left edge of that number. */
 static void cl_delta(void *pieces, unsigned group, unsigned plus, unsigned digits,
@@ -912,6 +1006,11 @@ static int mm_install_class_levels(const wchar_t *config) {
     cl_catch_up_rate = catch_up < 0 || catch_up > 1000 ? cl_rate : (unsigned)catch_up;
     cl_active_at_character_level = GetPrivateProfileIntW(L"ClassLevels", L"ActiveClassAtCharacterLevel", 1, config) != 0;
     static const struct { unsigned site, target; unsigned char reg; void *hook; } sites[] = {
+        {0x3f0ac1, 0x3f3da0, 0, (void *)cl_skill_card},
+        {0x3f0ba0, 0x3f3da0, 0, (void *)cl_skill_card},
+        {0x3f0f16, 0x3f3da0, 0, (void *)cl_skill_card},
+        {0x3f2d10, 0x3f3da0, 0, (void *)cl_skill_card},
+        {0x3f30a8, 0x3f3da0, 0, (void *)cl_skill_card},
         {0x37220c, 0x4584b0, 0, (void *)cl_plan_shares},   /* eligible units before the level filter */
         {0x372374, 0x31c0b0, 0, (void *)cl_distribute},    /* clear prior battle */
         {0x47bb97, 0x47f900, 0, (void *)cl_result_fill},   /* before list snapshot */
@@ -942,7 +1041,7 @@ static int mm_install_class_levels(const wchar_t *config) {
         const unsigned char *at = mm_base + sites[i].site;
         int32_t rel;
         memcpy(&rel, at + 1, 4);
-        unsigned opcode = sites[i].site == 0x5307eb ? 0xE9 : 0xE8;
+        unsigned opcode = (sites[i].site == 0x5307eb || sites[i].site == 0x3f30a8) ? 0xE9 : 0xE8;
         if (at[0] != opcode || sites[i].site + 5 + rel != sites[i].target) {
             mm_log("Class levels: unsupported code at a hook site; disabled.\r\n");
             return 0;

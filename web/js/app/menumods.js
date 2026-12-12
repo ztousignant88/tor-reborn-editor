@@ -222,6 +222,8 @@ export class MenuMods{
   const builtinOverrides=structuredClone(this.builtinClassGroupOverrides);
   const settings=JSON.parse(value);
   if (!this.info.guaranteedRecruitVersion) delete settings.guaranteedRecruit;
+  if (!(this.info.classLevelsVersion>=5)) delete settings.enemyTrainingTier;
+  if (!(this.info.classLevelsVersion>=4)) delete settings.enemySkillRules;
   if (!(this.info.classLevelsVersion>=3)) delete settings.enemyClassMinimums;
   if (!(this.info.classLevelsVersion>=2)) {
    for (const key of ['classXpCatchUpRate','classCharmAmounts','enemyClassCounts','enemyClassPercents']) delete settings[key];

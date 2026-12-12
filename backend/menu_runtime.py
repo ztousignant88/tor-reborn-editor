@@ -87,6 +87,7 @@ ENEMY_CLASS_MINIMUMS=tuple(
  3 if i in (6,7,8,9,10,11,12,14,15,19,20,21) else
  6 if i in (13,16) else 0 for i in range(1,256))
 CLASS_TUNING={
+ 'enemySkillRules':((0,)*1023,0,2,'Enemy skill pool rules'),
  'enemyClassMinimums':(ENEMY_CLASS_MINIMUMS,0,10,'Enemy class minimum ratings'),
  'classCharmAmounts':(class_xp_charms.AMOUNTS,1,65535,'Class EXP Charm awards'),
  'enemyClassCounts':((1,2,2,3,4,5,6,8,12),0,58,'Additional class counts'),
@@ -132,7 +133,7 @@ def settings(value=None):
  if isinstance(value,dict) and value.get('classLevels') is True:
   value={'classLevelsActiveAtCharLevel':True,'enemyClassLevels':True,**value}
  if isinstance(value,dict):value={**{k:False for k in LATER_FIELDS if k not in value},**value}
- if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
+ if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'enemyTrainingTier':2,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
  if isinstance(value,dict):value={**{k:[0,0,0,0] for k in CARD_SETTINGS if k not in value},**value}
  if isinstance(value,dict):
   # Retired settings in older projects and installed runtime receipts.
@@ -140,7 +141,7 @@ def settings(value=None):
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
   value.pop('playableGilbald',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','classXpRate','classXpCatchUpRate',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -161,6 +162,8 @@ def settings(value=None):
   amounts=value[key]
   if type(amounts)is not list or len(amounts)!=len(defaults) or any(type(n)is not int or not low<=n<=high for n in amounts):
    raise ValueError(f'{label} must contain {len(defaults)} whole numbers from {low} to {high}')
+ if type(value['enemyTrainingTier']) is not int or not 0<=value['enemyTrainingTier']<=10:
+  raise ValueError('Training battle tier must be an integer from 0 to 10')
  ratings=value['enemyClassRatings']
  if type(ratings)is not list or len(ratings)!=10 or any(type(i)is not int or not 0<=i<=10 for i in ratings):
   raise ValueError('Set a fixed and a scaled enemy class rating from 0 to 10 for each chapter')
@@ -183,7 +186,7 @@ def settings(value=None):
  if any(value[k] for k in battle_encounters.FIGHTS):value[battle_encounters.KEY]=True
  for fight, option in battle_encounters.ONE_TIME_OPTIONS.items():
   if not value[fight]:value[option]=False
- result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
+ result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
  result[psp_action_skills.VALUES]=psp_action_skills.values(value)
  result[weapon_mods.ROGUE_BALANCE]=weapon_mods.rogue_balance(value.get(weapon_mods.ROGUE_BALANCE))
  result[weapon_mods.THROW_FINISHER_BALANCE]=weapon_mods.throw_finisher_balance(value.get(weapon_mods.THROW_FINISHER_BALANCE))
@@ -243,7 +246,9 @@ def bundle():
 def enemy_class_ini(v):
  if not v['enemyClassLevels']:return ''
  minimums=''.join(format(n,'X') for n in v['enemyClassMinimums'])
- return f'\r\n[EnemyClasses]\r\nEnabled=1\r\nMinimumRatings={minimums}\r\n'+''.join(
+ training=v['enemyTrainingTier']
+ rules=''.join(map(str,v['enemySkillRules']))
+ return f'\r\n[EnemyClasses]\r\nEnabled=1\r\nTrainingTier={training}\r\nMinimumRatings={minimums}\r\nSkillRules={rules}\r\n'+''.join(
   f"{'Scaled' if i%2 else 'Fixed'}{1+i//2}={rating}\r\n"
   for i,rating in enumerate(v['enemyClassRatings']))+''.join(
   f'ExtraJobs{i}={count}\r\nJobLevelPct{i}={pct}\r\n'

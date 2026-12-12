@@ -348,7 +348,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "encounterLinks": battle_encounters.links(menu_options if project else (state.get('menuRuntime') or {}).get('settings', {}),
                                                                world_map.custom(menu_options, project_editor) if project else None),
                     "enemyLevelsVersion": 1,
-                    "classLevelsVersion": 3,
+                    "classLevelsVersion": 5,
                     "guaranteedRecruitVersion": 1,
                     "levelCap99Version": 1,
                     "levelCap99Enabled": menu_options["levelCap99"],
@@ -1912,7 +1912,7 @@ class Handler(SimpleHTTPRequestHandler):
                     next_state["applied"]["expandedLoadoutFiles"] = list(loadout_controls.PATHS)
                 if value.get(class_level_layout.KEY):
                     languages = [rel for rel in generated if rel.startswith("localize/LocalizeText_")]
-                    next_state["applied"]["classLevelFiles"] = [class_level_layout.PATH, *class_xp_charms.files(languages)]
+                    next_state["applied"]["classLevelFiles"] = [class_level_layout.PATH, class_level_layout.PARTS, *class_xp_charms.files(languages)]
                 encounter_paths = world_map.owned_paths(value, meta.get('editor', {}))
                 if map_backdrops.ARCHIVE in generated:
                     encounter_paths.add(map_backdrops.ARCHIVE)

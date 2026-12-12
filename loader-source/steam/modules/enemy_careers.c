@@ -3,7 +3,17 @@
  * Hold the actual generated history until an accepted recruit is created. */
 _Static_assert(EC_CAPACITY == CL_LAST_ROW - CL_FIRST_ROW + 1, "saved XP row capacity");
 static EcProfile ec_profiles[EC_BATTLERS];
-static unsigned ec_stage, ec_chapter, ec_scaled;
+static unsigned ec_stage, ec_chapter, ec_scaled, ec_training_tier;
+
+/* Stock event_data.dat, training progression bank 15: each of its 15
+ * world-map entries has a distinct stage, even when a rematch shares its map. */
+static int ec_training_stage(unsigned stage) {
+    return stage >= 540 && stage <= 554;
+}
+
+static unsigned ec_stage_rating(void) {
+    return ec_training_stage(ec_stage) ? ec_training_tier : ec_rating_for(ec_chapter, ec_scaled);
+}
 
 /* The battle editor tags the two alignment bytes immediately before the
  * skill records and story drops. Zero means inherit. Bind the exact input
@@ -34,7 +44,7 @@ static void ec_bind_entry(const uint8_t *character, const uint8_t *unit) {
 static unsigned ec_effective_rating(const uint8_t *unit, unsigned index) {
     if (ec_overrides[index].unit == unit && ec_overrides[index].rating <= 10)
         return ec_overrides[index].rating;
-    return ec_rating_for(ec_chapter, ec_scaled);
+    return ec_stage_rating();
 }
 
 static void *ec_battle(void *scene, uint32_t *level) {
@@ -65,7 +75,7 @@ static void *ec_battle(void *scene, uint32_t *level) {
     ec_scaled = row[0x2d] == 255;
     char line[160];
     snprintf(line, sizeof line, "Enemy classes: stage %u, chapter %u, %s, rating %u.\r\n",
-             ec_stage, ec_chapter, ec_scaled ? "scaled" : "fixed", ec_rating_for(ec_chapter, ec_scaled));
+             ec_stage, ec_chapter, ec_training_stage(stage) ? "training" : ec_scaled ? "scaled" : "fixed", ec_stage_rating());
     mm_log(line);
     return result;
 }
@@ -83,6 +93,14 @@ static int ec_load_pool(const wchar_t *config) {
         if (ch == L'A') ec_minimum[c] = 10;
         else if (ch >= L'0' && ch <= L'9') ec_minimum[c] = (uint8_t)(ch - L'0');
         else return 0;
+    }
+    wchar_t rules[ES_BITMAP_CAPACITY + 1];
+    DWORD length = GetPrivateProfileStringW(L"EnemyClasses", L"SkillRules", L"", rules,
+                                            ES_BITMAP_CAPACITY + 1, config);
+    if (length && length != ES_BITMAP_CAPACITY - 1) return 0;
+    for (unsigned i = 0; i < length; i++) {
+        if (rules[i] < L'0' || rules[i] > L'2') return 0;
+        es_skill_rules[i + 1] = (uint8_t)(rules[i] - L'0');
     }
     ec_rogue = GetPrivateProfileIntW(L"RougesReborn", L"Enabled", 0, config) != 0;
     return 1;
@@ -190,13 +208,13 @@ static void ec_note(EcProfile *p, const uint8_t *unit) {
 /* The join list can refer to the battle character or to a copy. Never
  * match on name alone. Require an exact class, template and complete
  * equipped skill list for copies. Ambiguous copies inherit nothing. */
-static EcProfile *ec_match(const uint8_t *src) {
+static EcProfile *ec_match(const uint8_t *src, int include_versus) {
     if (!src || !ec_enabled) return NULL;
     EcProfile *match = NULL;
     unsigned matches = 0;
     for (unsigned n = 0; n < EC_BATTLERS; n++) {
         EcProfile *p = &ec_profiles[n];
-        if (!p->count || p->versus || p->template_id != es_word(src) || p->classes[0] != src[0x49]) continue;
+        if (!p->count || (!include_versus && p->versus) || p->template_id != es_word(src) || p->classes[0] != src[0x49]) continue;
         if (src == p->source) return p;
         if (es_word(src + 2) != p->name_id) continue;
         unsigned i = 0;
@@ -319,14 +337,14 @@ static void *ec_tier(const uint8_t *status, void *out, unsigned id, const uint16
  * unit constructors are left untouched. */
 static uint8_t *ec_accept(void *army, const uint8_t *src, const void *name, unsigned flags) {
     typedef uint8_t *(*Create)(void *, const uint8_t *, const void *, unsigned);
-    EcProfile *p = ec_match(src);
+    EcProfile *p = ec_match(src, 0);
     uint8_t *unit = ((Create)(mm_base + 0x31bd40))(army, src, name, flags);
     ec_inherit(unit, p);
     return unit;
 }
 static uint8_t *ec_actor(void *army, uint8_t *src) {
     typedef uint8_t *(*Join)(void *, uint8_t *);
-    EcProfile *p = ec_match(src);
+    EcProfile *p = ec_match(src, 0);
     uint8_t *unit = ((Join)(mm_base + 0x31bb00))(army, src);
     ec_inherit(unit, p);
     return unit;
@@ -344,6 +362,8 @@ static uintptr_t ec_build_entry(uint8_t *character, const uint8_t *row, void *a,
 
 static void ec_install(const wchar_t *config) {
     if (!GetPrivateProfileIntW(L"EnemyClasses", L"Enabled", 0, config) || !ep_skills_enabled) return;
+    ec_training_tier = GetPrivateProfileIntW(L"EnemyClasses", L"TrainingTier", 2, config);
+    if (ec_training_tier > 10) ec_training_tier = 2;
     if (!ec_load_pool(config)) {
         mm_log("Enemy classes: invalid class availability settings. Reapply the project.\r\n");
         return;

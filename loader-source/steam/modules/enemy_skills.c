@@ -72,11 +72,15 @@ enum { ES_SUPPORT = 1, ES_ACTION = 2, ES_SPECIAL = 4, ES_AUTO = 5 };
 typedef struct {
     unsigned melee, ranged, fusil, katana, two_hand_katana, dual, caster, tank;
     unsigned books, element, divine_heal, ninjutsu, items;
-    unsigned types[6], augment, steal, rampart, guard, impact, redirect;
+    unsigned types[6], augment, rampart, guard, impact, redirect;
 } EsRole;
 
-static int es_steal(unsigned id) {
-    return id == 228 || (id >= 243 && id <= 250) || id == 272;
+/* Indexed by skill ID. 0 uses defaults, 1 includes, 2 excludes. */
+static uint8_t es_skill_rules[ES_BITMAP_CAPACITY];
+
+static int es_rogue_ai_excluded(unsigned id) {
+    return id == 228 || (id >= 243 && id <= 250) || id == 272 ||
+           id == 274 || id == 327 || id == 346; /* Detect, Booby Trap, Disarm */
 }
 
 static void es_count(EsRole *r, const EsTable *skills, unsigned id) {
@@ -85,7 +89,6 @@ static void es_count(EsRole *r, const EsTable *skills, unsigned id) {
     if (row[7] && row[7] <= 21) return; /* Do not charge proficiency to the support budget. */
     if (row[2] < 6) r->types[row[2]]++;
     if (row[7] >= 31 && row[7] <= 38) r->augment++;
-    if (es_steal(id)) r->steal++;
     if (id == 583 || id == 751) r->redirect++;
     switch (es_family(skills, id)) {
         case 80: r->rampart++; break;
@@ -210,12 +213,6 @@ static int es_score(const EsRole *r, const EsTable *skills, unsigned id,
             if (family == 368 && !front) value -= 25; /* short-range attack */
         } else if (type == ES_SPECIAL && !have) value += 19;
         if (type == ES_SPECIAL && have >= 3) value -= 15;
-        /* Steal variants, situational counters and ally-specific auras
-         * get lower priority than broadly useful combat skills. */
-        if (es_steal(id)) {
-            if (r->steal) return -1;
-            value = borrowed ? 39 : 90;
-        }
         switch (family) {
             case 421: if (!ranged) return -1; value += 10; break;
             case 699: if (r->caster && !ranged) value -= 85; break;
@@ -350,7 +347,9 @@ static unsigned es_fill_skills(uint8_t *unit) {
             continue;
         /* Rank types 1–21 are weapon proficiencies, including variants. */
         const uint8_t *skill = skills.rows + id * skills.stride;
-        if (es_is_recruitment(&effects, skill))
+        unsigned rule = career ? es_skill_rules[id] : 0;
+        if (rule == 2 || (!rule && ((career && es_rogue_ai_excluded(id)) ||
+                                    es_is_recruitment(&effects, skill))))
             continue;
         const unsigned rank_type = skill[7];
         if (rank_type >= 1 && rank_type <= 21)

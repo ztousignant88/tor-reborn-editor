@@ -3,6 +3,8 @@ export const classExperienceDefaults = () => ({
   classLevels: false, classXpRate: 15, classXpCatchUpRate: null,
   classLevelsActiveAtCharLevel: false,
   classCharmAmounts: [100, 200, 400, 800, 1600],
+  enemyTrainingTier: 2,
+  enemySkillRules: Array(1023).fill(0),
   enemyClassMinimums: Array.from({length:255}, (_, index) => {
     const id = index + 1;
     if ([1,2,3,4,5,22].includes(id) || (id >= 27 && id <= 43)) return 1;
@@ -98,6 +100,10 @@ export function renderClassLevels(detail, mods, ed, onChange) {
             Fill empty enemy skill slots using class levels</label>
           <p>Enemies keep their equipped skills. Available slots draw from eligible classes, up to ${value.expandedLoadout ? 'eight slots with Expand Skill & Spell Slots' : 'four slots'}. Each battle rolls a mix of Action, Auto and Special skills suited to equipment and spells. Augment follows damaging spells. Resist and Lore are fallback choices. Only the current class determines spell access.</p>
           <fieldset data-cx-enemies>
+            <div ${mods.info.classLevelsVersion >= 5 ? '' : 'hidden'}>
+              <label class="cx-rate">Training battle tier ${number('enemyTrainingTier', 'Training battle tier', 0, 10)}</label>
+              <p>Applies across all chapters. Tier 0 draws skills from the current class only. WORLD rematches use the chapter’s scaled rating.</p>
+            </div>
             <div class="cx-heading"><h3>Chapter ratings</h3>${reset('chapters', 'chapter ratings')}</div>
             <p>Use ratings from 0 to 10. Scaled battles set enemy levels from the party. Each chapter’s routes share the same settings. In the Battle Editor, set a battle rating or select an enemy and set its rating under Identity. A unit rating takes priority over the battle rating.</p>
             <table aria-label="Enemy class ratings by chapter">
@@ -130,6 +136,17 @@ export function renderClassLevels(detail, mods, ed, onChange) {
         </section>
         <details class="cx-section cx-advanced"><summary>Existing saves</summary>
           <p>Existing units start with their active class at character level. Other classes start at 0 unless the unit already has retained levels. Check Kept class levels in the Save Editor.</p>
+        </details>
+        <details class="cx-section cx-advanced" ${mods.info.classLevelsVersion >= 4 ? '' : 'hidden'}>
+          <summary>Enemy skill pool</summary>
+          <fieldset data-cx-abilities>
+            <div class="cx-heading"><h3>Skills available for random enemy slots</h3>${reset('abilities','enemy skill pool')}</div>
+            <p>Checked skills can roll for enemies and tournament teams that meet their class, level and equipment requirements. Steal, traps and recruitment start excluded. Weapon proficiencies use their own settings.</p>
+            <label class="cx-search">Find a skill <input type="search" data-cx-find-skill placeholder="Name or ID"></label>
+            <div class="cx-pool-scroll"><table aria-label="Enemy skill pool"><thead><tr><th>Skill</th><th>In pool</th></tr></thead><tbody data-cx-skills></tbody></table>
+              <p data-cx-no-skills hidden>No matching skills.</p>
+            </div>
+          </fieldset>
         </details>
       </fieldset>
     </div>`;
@@ -175,6 +192,39 @@ export function renderClassLevels(detail, mods, ed, onChange) {
       detail.querySelector('[data-cx-empty]').hidden = !!visible;
     };
   }
+  const skillPool = detail.querySelector('[data-cx-skills]');
+  const skillSearch = detail.querySelector('[data-cx-find-skill]');
+  const skillRows = tables?.tables?.skill;
+  const effects = tables?.tables?.effect;
+  const rogueExcluded = new Set([228,243,244,245,246,247,248,249,250,272,274,327,346]);
+  const skillInputs = [];
+  if (mods.info.classLevelsVersion >= 4 && skillRows && effects) {
+    for (let id = 1; id < Math.min(skillRows.count, 1024); id++) {
+      const skill = skillRows.row(id);
+      if (![1,2,4,5].includes(skill[2]) || (skill[7] >= 1 && skill[7] <= 21)) continue;
+      const effectId = skill[4] | (skill[5] << 8);
+      const effect = effectId < effects.count ? effects.row(effectId) : null;
+      const allowed = !rogueExcluded.has(id) && ![0x2a,0x44,0x5e].some(offset => effect?.[offset] === 29);
+      const label = (tables.skillName(id) || 'Skill') + ' #' + id;
+      const row = skillPool.insertRow();
+      row.insertCell().textContent = label;
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('aria-label', label);
+      row.insertCell().append(input);
+      skillInputs.push({input, row, label:label.toLowerCase(), id, allowed});
+      input.onchange = () => {
+        if (!canEdit(input)) return;
+        value.enemySkillRules[id-1] = input.checked === allowed ? 0 : input.checked ? 1 : 2;
+        changed();
+      };
+    }
+  }
+  skillSearch.oninput = () => {
+    const term = skillSearch.value.trim().toLowerCase();
+    for (const entry of skillInputs) entry.row.hidden = !entry.label.includes(term);
+    detail.querySelector('[data-cx-no-skills]').hidden = skillInputs.some(entry => !entry.row.hidden);
+  };
   const controls = [...detail.querySelectorAll('[data-cx-field]')];
   const toggles = [...detail.querySelectorAll('[data-cx-toggle]')];
   const canEdit = input => !reason && !input.matches(':disabled');
@@ -188,6 +238,11 @@ export function renderClassLevels(detail, mods, ed, onChange) {
       select.title = select.disabled ? 'Enable Rogue Reborn to include Rogue.' : '';
     }
     main.disabled = !!reason || !value.classLevels;
+    detail.querySelector('[data-cx-abilities]').disabled = !value.enemyClassLevels;
+    for (const {input,id,allowed} of skillInputs) {
+      const rule = value.enemySkillRules[id-1];
+      input.checked = rule ? rule === 1 : allowed;
+    }
     enemies.disabled = !value.enemyClassLevels;
     detail.querySelector('[data-class-levels]').disabled = !!reason;
     linked.checked = value.classXpCatchUpRate === null;
@@ -240,7 +295,7 @@ export function renderClassLevels(detail, mods, ed, onChange) {
     changed();
   };
   const groups = {
-    pool: ['enemyClassMinimums'],
+    abilities: ['enemySkillRules'], pool: ['enemyClassMinimums'],
     rates: ['classXpRate', 'classXpCatchUpRate'], charms: ['classCharmAmounts'],
     chapters: ['enemyClassRatings'], tiers: ['enemyClassCounts', 'enemyClassPercents'],
   };
