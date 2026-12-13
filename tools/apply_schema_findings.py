@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FINDINGS = HERE / 'schema_findings.json'
 SCHEMAS = HERE.parent / 'web' / 'data' / 'schemas'
-SHOWN = ('label', 'notes', 'offset', 'size', 'type', 'options', 'ref', 'confidence')
+SHOWN = ('label', 'notes', 'offset', 'size', 'type', 'options', 'ref', 'confidence', 'readOnly')
 
 
 def apply(schema, findings=None):
@@ -21,7 +21,13 @@ def apply(schema, findings=None):
         if e.get('new') and e['key'] not in fields:  # once inserted, later runs update it like any field
             group, after = fields[e['after']]
             field = {'key': e['key'], **{k: e[k] for k in SHOWN if k in e}}
-            group['fields'].insert(group['fields'].index(after) + 1, field)
+            if e.get('group') and e['group'] != group['label']:  # a new group, placed after the 'after' field's group
+                named = next((g for g in schema['groups'] if g['label'] == e['group']), None)
+                if named is None:
+                    named = {'label': e['group'], 'fields': []}
+                    schema['groups'].insert(schema['groups'].index(group) + 1, named)
+                group = named
+            group['fields'].insert(group['fields'].index(after) + 1 if after in group['fields'] else len(group['fields']), field)
             fields[e['key']] = (group, field)
             continue
         if e['key'] not in fields:

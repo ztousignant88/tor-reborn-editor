@@ -192,7 +192,7 @@ export class MapCatalog {
 
   label(doc) {
     const link = this.battleLink(doc);
-    const game = link?.title ?? (link ? [this.placeLabel(link.map) || this.placeName(link.place), link.scene || link.scenes.join(', ')].filter(Boolean).join(' · ') : '');
+    const game = link?.title ?? (link ? [this.placeLabel(link.map) || this.placeName(link.place), link.scene || link.scenes.join(', ') || (link.random ? 'PSP random battle' : '')].filter(Boolean).join(' · ') : '');
     return this.preferences.labels[doc.key] ?? this.known[doc.key]?.label ?? game;
   }
 

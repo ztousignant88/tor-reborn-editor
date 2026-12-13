@@ -36,6 +36,7 @@ export class DeploymentPanel {
     directions.forEach((s,i)=>select.add(new Option(s,i)));
     if (!directions[initial.facing]) select.add(new Option('Stored direction '+initial.facing,initial.facing));
     select.value=initial.facing;
+    if (initial.pspFacing!=null) select.options[0].disabled=true;
     const cancelPlace=()=>{this.drop=null;place.textContent='Place corner on map';};
     const preview=()=>{
       const d=Number(select.value), x=cx.valueAsNumber, y=cy.valueAsNumber;
@@ -50,6 +51,7 @@ export class DeploymentPanel {
       const others=generated ? [] : sharedStages(tables,catalog,initial.map,d).filter(s=>s!==initial.stage);
       if (others.length) warnings.push('Moving this corner also changes stage'+(others.length>1?'s ':' ')+others.join(', ')+'.');
       warnings.push('Facing is stored on stage '+initial.stage+'. The corner is shared by map '+initial.map+' for that facing.');
+      if (initial.pspFacing!=null) warnings.push('This PSP random battle is restored by the PSP Random Battles mod. It starts facing '+directions[initial.pspFacing]+' (the PSP side) unless you set another side here. East can’t be kept: the mod reads it as not set.');
       if (generated) warnings.push(context.custom ? 'Edit this event’s starting area in Others → World Map.' : 'This built-in encounter inherits its template starting area.');
       note.textContent=warnings.join(' ');
       save.disabled=!valid || !(moved || initial.facing!==d);

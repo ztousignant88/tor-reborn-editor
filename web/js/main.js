@@ -456,7 +456,7 @@ async function renderMapHeader() {
   $('#battle-meta').textContent = [
     doc.fileName,
     stages.length ? `stage ${stages.map((s) => s.stage + (s.slot === 'special' ? '*' : '')).join(', ')}` : null,
-    context ? `${context.scene || 'Recorded use'} · map ${context.map}` : 'No recorded chapter map',
+    context ? `${context.scene || (context.random ? 'PSP random battle' : 'Recorded use')} · map ${context.map}` : 'No recorded chapter map',
     state.grid ? `${state.grid.width}×${state.grid.depth} tiles` : null,
   ].filter(Boolean).join(' · ');
 
@@ -1078,6 +1078,7 @@ let dataEditor = null;
 let openingDataEditor = null;
 const battleConditions = new BattleConditionsPanel({
   catalog, battleLimit, tables:()=>state.tables, doc:()=>state.doc, readOnly:()=>!!state.info?.readOnly,
+  menuMods:()=>dataEditor?.menuMods?.value??null,
   toast, chapterChanged:chapter=>{ensureCutscenes().chapterFiles.add(chapter);updateToolbar();}, onChange:()=>{if(dataEditor?.dat)dataEditor.refreshBattleData();updateToolbar();void refreshTreasureTiles();},
 });
 $('#battle-conditions').onclick=()=>battleConditions.open();
@@ -1099,6 +1100,22 @@ function openDataEditor() {
         return labels;
       },
       openWorldMap,
+      randomBattles: {
+        has: (key) => state.battles.some(doc => doc.key === key),
+        open: async (key) => {
+          const doc = state.battles.find(item => item.key === key);
+          if (!doc) throw new Error('This unit file is not loaded.');
+          await $('#modes button[data-mode="battles"]').onclick();
+          await openBattle(doc);
+        },
+        conditions: async (key, stage) => {
+          const doc = state.battles.find(item => item.key === key);
+          if (!doc) throw new Error('This unit file is not loaded.');
+          await battleConditions.open({ doc, stage });
+          const dialog = battleConditions.dialog;
+          if (dialog?.open) await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+        },
+      },
       onOpenData: () => { state.mode = 'data'; highlightMode('data'); updateToolbar(); } });
     await editor.open();
     dataEditor = editor;

@@ -2,7 +2,34 @@ static int loadout_collect_special_skills(uint16_t *out, const uint8_t *unit) {
     return loadout_collect_skills(out, unit, (LoadoutSkillCollector)(mm_base + 0x3c0880));
 }
 
-static int loadout_extra_passive_bonus(const void *actor, const int16_t *modifiers, unsigned count) {
+/* The three stock passive-stat calculators (0x3898b0, 0x38aaf0, 0x38b7c0; the
+ * only slot loops that match skills this way) find a skill in row 0 of their
+ * battle-data table (entry 19, 20 or 21: skill id * 100 per column) and add the
+ * same column of the value row times the slot's multiplier. The relays pass both
+ * rows as the native code holds them, plus layout = column offset | count << 16.
+ * Matching against the value row instead let values like 5000 read as skill 50
+ * (Resist Shackle) and add 5000 * multiplier to the stat. */
+static int loadout_passive_keys_valid(const uint8_t *keys, unsigned bytes) {
+    static const uint32_t tables[] = {0xd683a0, 0xd683a8, 0xd683b0};
+    for (unsigned t = 0; t < sizeof(tables) / sizeof(*tables); ++t) {
+        const uint8_t *table;
+        memcpy(&table, mm_base + tables[t], sizeof(table));
+        if (!table) continue;
+        int32_t start, stride;
+        memcpy(&start, table + 8, sizeof(start));
+        memcpy(&stride, table + 12, sizeof(stride));
+        const uint8_t *row0 = table + start;
+        if (keys >= row0 && keys + bytes <= row0 + stride) return 1;
+    }
+    return 0;
+}
+
+static int loadout_extra_passive_bonus(const void *actor, const uint8_t *key_row, const uint8_t *value_row,
+                                       uint32_t layout) {
+    const unsigned column = layout & 0xffff, count = layout >> 16;
+    if (!key_row || !value_row || !count || count > 16) return 0;
+    const uint8_t *keys = key_row + column, *values = value_row + column;
+    if (!loadout_passive_keys_valid(keys, count * 2)) return 0;
     typedef struct { const uint8_t *unit; uint8_t blocked; } UnitView;
     typedef UnitView *(*GetUnit)(const void *, UnitView *);
     typedef uint16_t (*GetSkill)(const uint8_t *, unsigned);
@@ -19,11 +46,13 @@ static int loadout_extra_passive_bonus(const void *actor, const int16_t *modifie
     for (unsigned i = 0; i < LOADOUT_STOCK; ++i) {
         const uint16_t id = skill_at(copy, i);
         if (!id) continue;
-        for (unsigned row = 0; row < count; ++row) {
-            if (modifiers[row] / 100 == id) {
-                sum += modifiers[row] * multiplier_at(copy, i);
-                break;
-            }
+        for (unsigned col = 0; col < count; ++col) {
+            int16_t key, value;
+            memcpy(&key, keys + 2 * col, sizeof(key));
+            if (key / 100 != id) continue;
+            memcpy(&value, values + 2 * col, sizeof(value));
+            sum += value * multiplier_at(copy, i);
+            break;
         }
     }
     return sum;

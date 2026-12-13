@@ -8,13 +8,104 @@ static int ep_skills_enabled, ep_plain_skills;
 static int ep_spells_enabled;
 static unsigned ep_item_pool;
 
+/* Optional spread for "Match enemy level": each equipped weapon rank is the
+ * level minus 0..spread (at least 1). The game itself has no spread: stock
+ * rosters list high ranks that the roster copy caps at the unit's level. */
+static unsigned ep_weapon_spread;
+
+/* PSP Loremaster (skills 22-30) and Elemental Augment (31-38) ranks on
+ * enemies: the enemy skill fill writes rank 1. With [PSPActionValues]
+ * LoreEnemyLevel / AugmentEnemyLevel = 1 they become the battle level minus
+ * 0..spread, at least 1 and at most the family's trained cap. Ranks above 1
+ * that the roster gave a unit (set by hand in its unit file) are kept; the
+ * game already caps those at the unit's level. */
+enum { EP_RANKED_FIRST = 22, EP_AUGMENT_FIRST = 31, EP_RANKED_LAST = 38, EP_RANKED_UNITS = 128 };
+static struct { unsigned on, spread, cap; } ep_ranked[2];
+static struct { const uint8_t *character; uint8_t authored; } ep_ranked_units[EP_RANKED_UNITS];
+static unsigned ep_ranked_cursor;
+static uint32_t ep_seed = 0x2545f491u;
+
+static unsigned ep_roll(unsigned spread) {
+    if (!spread) return 0;
+    ep_seed = ep_seed * 1103515245u + 12345u;
+    return (ep_seed >> 16) % (spread + 1);
+}
+
+static uint8_t ep_level_rank(unsigned level, unsigned spread, unsigned cap) {
+    const unsigned below = ep_roll(spread);
+    unsigned rank = level > below ? level - below : 1;
+    if (rank > cap) rank = cap;
+    return (uint8_t)(rank ? rank : 1);
+}
+
+static int ep_ranked_family(uint16_t id) {
+    if (id < EP_RANKED_FIRST || id > EP_RANKED_LAST) return -1;
+    const int family = id < EP_AUGMENT_FIRST ? 0 : 1;
+    return ep_ranked[family].on ? family : -1;
+}
+
+/* At spawn, before the skill fill: remember which slots already hold a
+ * ranked skill above rank 1 (from the unit file). Spawning reuses unit
+ * slots, so each spawn replaces that slot's entry. */
+static void ep_note_ranked(const uint8_t *character) {
+    if (!ep_ranked[0].on && !ep_ranked[1].on) return;
+    uint8_t authored = 0;
+    for (unsigned slot = 0; slot < LOADOUT_SLOTS; ++slot) {
+        const uint8_t *record = loadout_skill_at(character, slot);
+        if (record && ep_ranked_family(loadout_word(record)) >= 0 && record[2] > 1)
+            authored |= (uint8_t)(1u << slot);
+    }
+    unsigned free_slot = EP_RANKED_UNITS;
+    for (unsigned i = 0; i < EP_RANKED_UNITS; ++i) {
+        if (ep_ranked_units[i].character == character) { ep_ranked_units[i].authored = authored; return; }
+        if (!ep_ranked_units[i].character && free_slot == EP_RANKED_UNITS) free_slot = i;
+    }
+    if (free_slot == EP_RANKED_UNITS) free_slot = ep_ranked_cursor++ % EP_RANKED_UNITS;
+    ep_ranked_units[free_slot].character = character;
+    ep_ranked_units[free_slot].authored = authored;
+}
+
+static void ep_scale_ranked(uint8_t *character, unsigned level) {
+    if ((!ep_ranked[0].on && !ep_ranked[1].on) || !level) return;
+    unsigned unit = EP_RANKED_UNITS;
+    for (unsigned i = 0; i < EP_RANKED_UNITS && unit == EP_RANKED_UNITS; ++i)
+        if (ep_ranked_units[i].character == character) unit = i;
+    /* Only spawned enemies have an entry; the roster build before spawning
+     * is left alone. */
+    if (unit == EP_RANKED_UNITS) return;
+    unsigned changed = 0;
+    uint8_t ranks[LOADOUT_SLOTS] = {0};
+    for (unsigned slot = 0; slot < LOADOUT_SLOTS; ++slot) {
+        const uint8_t *record = loadout_skill_at(character, slot);
+        const int family = record ? ep_ranked_family(loadout_word(record)) : -1;
+        if (family < 0 || (ep_ranked_units[unit].authored >> slot & 1)) continue;
+        uint8_t copy[LOADOUT_SKILL_SIZE];
+        memcpy(copy, record, sizeof copy);
+        copy[2] = ep_level_rank(level, ep_ranked[family].spread, ep_ranked[family].cap);
+        copy[4] = copy[5] = 0;
+        if (loadout_set_skill(character, slot, copy)) ranks[slot] = copy[2], ++changed;
+    }
+    static volatile LONG logged;
+    if (changed && InterlockedIncrement(&logged) <= 120) {
+        char line[160];
+        snprintf(line, sizeof line,
+            "Enemy ranks: class %u, level %u, Loremaster/Augment ranks [%u,%u,%u,%u,%u,%u,%u,%u].\r\n",
+            character[0x49], level, ranks[0], ranks[1], ranks[2], ranks[3], ranks[4], ranks[5], ranks[6], ranks[7]);
+        mm_log(line);
+    }
+}
+
 static void ep_set_ranks(uint8_t *character) {
-    if (character[0x50] != 2 || ep_rank_mode == EP_RANK_OFF)
+    if (character[0x50] != 2)
         return;
     const uint8_t level = character[0x4a]; /* Effective battle level. */
+    ep_scale_ranked(character, level);
+    if (ep_rank_mode == EP_RANK_OFF)
+        return;
     if (ep_rank_mode == EP_RANK_LEVEL && !level)
         return;
     const uint8_t rank = ep_rank_mode == EP_RANK_LEVEL && level < EP_RANK_CAP ? level : EP_RANK_CAP;
+    const unsigned spread = ep_rank_mode == EP_RANK_LEVEL ? ep_weapon_spread : 0;
 
     const uint8_t *skill_table;
     memcpy(&skill_table, mm_base + 0xd682f8, sizeof skill_table);
@@ -41,9 +132,9 @@ static void ep_set_ranks(uint8_t *character) {
         /* The skill's rank type identifies its weapon family. This also
          * recognizes proficiency variants that share that rank type. */
         const unsigned weapon_family = row[7];
-        if (weapon_family < 1 || weapon_family > 21 || skill[2] == rank)
+        if (weapon_family < 1 || weapon_family > 21 || (!spread && skill[2] == rank))
             continue;
-        skill[2] = rank;
+        skill[2] = spread ? ep_level_rank(level, spread, EP_RANK_CAP) : rank;
         skill[4] = skill[5] = 0;
         ++changed;
     }
@@ -100,6 +191,7 @@ static uint8_t *ep_spawn(void *units, const uint8_t *character, uint32_t positio
         return unit;
     }
     if (unit && unit[0x188] == 2) {
+        ep_note_ranked(unit + 0x138);
         if (ep_item_pool)
             ei_fill_items(unit, ep_item_pool);
         if (el_enabled && el_locked && (ep_skills_enabled || ep_spells_enabled || ep_rank_mode == EP_RANK_LEVEL))
@@ -121,13 +213,34 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
         GetPrivateProfileIntW(L"ClassLevels", L"Enabled", 0, config));
     const int spells_enabled = GetPrivateProfileIntW(L"EnemySpells", L"Enabled", 0, config) != 0;
     unsigned item_pool = GetPrivateProfileIntW(L"EnemyItems", L"Pool", 0, config);
+    const unsigned weapon_spread = GetPrivateProfileIntW(L"EnemyProficiency", L"Spread", 0, config);
+    int ranked = 0;
+    if (GetPrivateProfileIntW(L"PSPRankedSkills", L"Enabled", 0, config)) {
+        static const wchar_t *const keys[2][4] = {
+            {L"Loremaster", L"LoreEnemyLevel", L"LoreEnemySpread", L"LoreCap"},
+            {L"Augment", L"AugmentEnemyLevel", L"AugmentEnemySpread", L"AugmentCap"}};
+        for (unsigned f = 0; f < 2; ++f) {
+            const unsigned restored = GetPrivateProfileIntW(L"PSPRankedSkills", keys[f][0], 1, config) != 0;
+            const unsigned on = GetPrivateProfileIntW(L"PSPActionValues", keys[f][1], 0, config) == 1;
+            const unsigned spread = GetPrivateProfileIntW(L"PSPActionValues", keys[f][2], 2, config);
+            const unsigned cap = GetPrivateProfileIntW(L"PSPActionValues", keys[f][3], 40, config);
+            if (restored && on) {
+                ep_ranked[f].on = 1;
+                ep_ranked[f].spread = spread <= 10 ? spread : 2;
+                ep_ranked[f].cap = cap >= 1 && cap <= 40 ? cap : 40;
+                ranked = 1;
+            }
+        }
+    }
     static const uint8_t item_setter[] = {0x48,0x63,0xc2,0x66,0x44,0x89,0x04,0x41,0x44,0x88,0x4c,0x08,0x08,0xc6,0x44,0x08,0x0c,0x00,0xc3};
     if (item_pool && (item_pool > EI_ALL || memcmp(mm_base + 0x3bc7e0, item_setter, sizeof item_setter))) {
         mm_log("Enemy items: invalid pool or native item setter differs.\r\n");
         item_pool = 0;
     }
-    if (rank_mode == EP_RANK_OFF && !finishers_enabled && !skills_enabled && !spells_enabled && !item_pool)
+    if (rank_mode == EP_RANK_OFF && !finishers_enabled && !skills_enabled && !spells_enabled && !item_pool && !ranked) {
+        ep_ranked[0].on = ep_ranked[1].on = 0;
         return;
+    }
     static const uint8_t scan_entry[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10};
     if (skills_enabled && memcmp(mm_base + 0x43f2e0, scan_entry, sizeof scan_entry)) {
         mm_log("Enemy skills: native skill-learning scan differs.\r\n");
@@ -151,12 +264,14 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
     for (unsigned i = first; i < count; ++i) {
         if (memcmp(mm_base + sites[i].address, sites[i].original, 5)) {
             mm_log("Enemy proficiency: native character or deployment call differs.\r\n");
+            ep_ranked[0].on = ep_ranked[1].on = 0;
             return;
         }
     }
     uint8_t *relay = mm_near_page();
     if (!relay) {
         mm_log("Enemy proficiency: relay allocation failed.\r\n");
+        ep_ranked[0].on = ep_ranked[1].on = 0;
         return;
     }
     for (unsigned i = first; i < count; ++i)
@@ -171,6 +286,7 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
             for (unsigned j = first; j <= i; ++j)
                 mm_write(mm_base + sites[j].address, sites[j].original, 5);
             mm_log("Enemy proficiency: installation failed.\r\n");
+            ep_ranked[0].on = ep_ranked[1].on = 0;
             return;
         }
     }
@@ -180,11 +296,13 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
     ep_plain_skills = plain;
     ep_spells_enabled = spells_enabled;
     ep_item_pool = item_pool;
+    ep_weapon_spread = rank_mode == EP_RANK_LEVEL && weapon_spread <= 10 ? weapon_spread : 0;
+    ep_seed ^= (uint32_t)GetTickCount() * 2654435761u;
     if (item_pool)
         mm_log("Enemy items: filling vacant enemy slots from the configured pool.\r\n");
     if (skills_enabled || spells_enabled || (finishers_enabled && rank_mode == EP_RANK_LEVEL))
         el_finish_loadout = ep_apply_loadout;
-    if (rank_mode == EP_RANK_LEVEL)
+    if (rank_mode == EP_RANK_LEVEL || ranked)
         el_refresh_ranks = ep_set_ranks;
     if (skills_enabled)
         mm_log("Enemy skills: filling vacant enemy slots from class and level.\r\n");
@@ -192,8 +310,21 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
         mm_log("Enemy spells: filling vacant enemy slots from class spell-set thresholds.\r\n");
     if (rank_mode == EP_RANK_FIXED)
         mm_log("Enemy proficiency: rank 40 enabled for equipped enemy weapon skills.\r\n");
-    if (rank_mode == EP_RANK_LEVEL)
-        mm_log("Enemy proficiency: equipped enemy weapon ranks follow battle level, up to 40.\r\n");
+    if (rank_mode == EP_RANK_LEVEL) {
+        char line[140];
+        snprintf(line, sizeof line,
+            "Enemy proficiency: equipped enemy weapon ranks follow battle level, up to 40 (spread %u).\r\n",
+            ep_weapon_spread);
+        mm_log(line);
+    }
+    if (ranked) {
+        char line[200];
+        snprintf(line, sizeof line,
+            "Enemy ranks: Loremaster %s (spread %u, cap %u), Augment %s (spread %u, cap %u) follow battle level.\r\n",
+            ep_ranked[0].on ? "on" : "off", ep_ranked[0].spread, ep_ranked[0].cap,
+            ep_ranked[1].on ? "on" : "off", ep_ranked[1].spread, ep_ranked[1].cap);
+        mm_log(line);
+    }
     if (finishers_enabled)
         mm_log("Enemy finishers: automatic assignment enabled for deployed enemies.\r\n");
 }

@@ -342,10 +342,10 @@ def merge_editor(choose, runtime, left_meta, right_meta, left, right, linked):
     settings.update(choose(('Integrated mods','Enemy levels'),*values,
                            show=lambda value: ('Enabled' if value['enemyLevelScaling'] else 'Disabled')+
                            f" · +{value['enemyLevelOffset']} levels"))
-    rank_keys=('enemyProficiency40','enemyProficiencyLevel')
+    rank_keys=('enemyProficiency40','enemyProficiencyLevel','enemyProficiencySpread')
     ranks=[{key:source[key] for key in rank_keys} for source in (defaults,a,b)]
     settings.update(choose(('Integrated mods','Enemy weapon proficiency'),*ranks,
-                           show=lambda value: 'Match enemy level (max 40)' if value['enemyProficiencyLevel']
+                           show=lambda value: f"Match enemy level (max 40, spread {value['enemyProficiencySpread']})" if value['enemyProficiencyLevel']
                            else 'Always rank 40' if value['enemyProficiency40'] else 'Game default'))
     ai_keys=()
     if any('aiPlusProfiles' in source for source in (a,b)):

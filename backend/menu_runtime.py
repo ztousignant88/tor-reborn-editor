@@ -19,6 +19,7 @@ from . import versus
 from . import world_map
 from . import psp_action_skills, psp_resource_skills, psp_ranked_skills, psp_equipment_ranks
 from . import icon_import
+from . import random_encounters
 from tools.menu_mods.compiler import loadout_controls
 
 BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 'ArmorResistanceFix',
@@ -37,6 +38,8 @@ FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPl
 LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit')
 LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit')
+FIELDS+=(random_encounters.KEY,)
+LATER_FIELDS+=(random_encounters.KEY,)
 PILOT_MARKER='battle-capacity-pilot.ini'
 FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
@@ -61,6 +64,7 @@ LABELS.update(proficiencyII='Proficiency II',throwReborn='Throw Reborn')
 LABELS['rougesReborn']='Rouges Reborn'
 LABELS['pspSpellRuntime']='PSP spell status fixes'
 LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
+LABELS[random_encounters.KEY]='PSP random battles'
 LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS['pspSupportSkills']='PSP support skills'
 LABELS.update(psp_equipment_ranks.LABELS)
@@ -133,7 +137,7 @@ def settings(value=None):
  if isinstance(value,dict) and value.get('classLevels') is True:
   value={'classLevelsActiveAtCharLevel':True,'enemyClassLevels':True,**value}
  if isinstance(value,dict):value={**{k:False for k in LATER_FIELDS if k not in value},**value}
- if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'enemyTrainingTier':2,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
+ if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'enemyProficiencySpread':0,'enemyTrainingTier':2,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
  if isinstance(value,dict):value={**{k:[0,0,0,0] for k in CARD_SETTINGS if k not in value},**value}
  if isinstance(value,dict):
   # Retired settings in older projects and installed runtime receipts.
@@ -141,7 +145,7 @@ def settings(value=None):
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
   value.pop('playableGilbald',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,random_encounters.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','enemyProficiencySpread','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -155,6 +159,7 @@ def settings(value=None):
  if type(value['trapAiProfile'])is not int or (value['trapAiProfile'] and not 115<=value['trapAiProfile']<=255):raise ValueError('Trap AI needs an added profile between 115 and 255')
  if type(value['trapAiEnabled'])is not bool or (value['trapAiEnabled'] and not value['trapAiProfile']):raise ValueError('Enable Trap AI with a saved profile')
  if type(value['enemyLevelOffset'])is not int or not 0<=value['enemyLevelOffset']<=49:raise ValueError('Extra enemy levels must be an integer between 0 and 49')
+ if type(value['enemyProficiencySpread'])is not int or not 0<=value['enemyProficiencySpread']<=10:raise ValueError('Enemy weapon rank spread must be an integer between 0 and 10')
  catch_up=value['classXpCatchUpRate']
  if catch_up is not None and (type(catch_up)is not int or not 0<=catch_up<=1000):
   raise ValueError('Class EXP catch-up rate must be an integer from 0 to 1000 or follow the battle rate')
@@ -186,8 +191,9 @@ def settings(value=None):
  if any(value[k] for k in battle_encounters.FIGHTS):value[battle_encounters.KEY]=True
  for fight, option in battle_encounters.ONE_TIME_OPTIONS.items():
   if not value[fight]:value[option]=False
- result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
+ result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyProficiencySpread':value['enemyProficiencySpread'],'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
  result[psp_action_skills.VALUES]=psp_action_skills.values(value)
+ result[random_encounters.VALUES]=random_encounters.values(value)
  result[weapon_mods.ROGUE_BALANCE]=weapon_mods.rogue_balance(value.get(weapon_mods.ROGUE_BALANCE))
  result[weapon_mods.THROW_FINISHER_BALANCE]=weapon_mods.throw_finisher_balance(value.get(weapon_mods.THROW_FINISHER_BALANCE))
  always=custom_classes(value)
@@ -288,9 +294,10 @@ def ini(value):
      if any(v[key] for key in psp_equipment_ranks.PARENTS) else '')
   + (psp_action_skills.value_ini(v[psp_action_skills.VALUES]) if v[psp_action_skills.KEY] or v[psp_resource_skills.KEY] or psp_ranked_skills.enabled(v) else '')
   + icon_import.stock_skill_icons_ini(v)
+  + (random_encounters.ini(v[random_encounters.VALUES]) if v[random_encounters.KEY] else '')
   + ('\r\n[EnemyFinishers]\r\nEnabled=1\r\n' if v['enemyFinishers'] else '')
   + ('\r\n[EnemyProficiency]\r\nEnabled=1\r\n' if v['enemyProficiency40'] else '')
-  + ('\r\n[EnemyProficiency]\r\nScaleToLevel=1\r\n' if v['enemyProficiencyLevel'] else '')
+  + (f"\r\n[EnemyProficiency]\r\nScaleToLevel=1\r\nSpread={v['enemyProficiencySpread']}\r\n" if v['enemyProficiencyLevel'] else '')
   + ('\r\n[EnemyEquipment]\r\n'
      'Randomize='+str(int(v['enemyRandomEquipment']))+'\r\n'
      'Gear='+str(int(v['enemyAutoGear']))+'\r\n'
@@ -317,13 +324,15 @@ def select_loader(value,executable_hash,sets=False):
   raise ValueError('Experimental PSP skills require Steam 1.0.8.0')
  if value['classLevels'] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('Class levels require Steam 1.0.8.0')
+ if value[random_encounters.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
+  raise ValueError('PSP random battles require Steam 1.0.8.0')
  if value[battle_encounters.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('The expanded battle limit and its encounters require Steam 1.0.8.0')
  if executable_hash!=manifest['executableSHA256']:
   profile=manifest.get('compatibleExecutables',{}).get(executable_hash)
   if profile is None:
    raise ValueError('This menu mod does not support the selected game executable version')
-  requested={key:LABELS[key] for key in FIELDS if value[key] and key not in ('modPreparation',versus.MOD_KEY,world_map.EXPANSION)}
+  requested={key:LABELS[key] for key in FIELDS if value[key] and key not in ('modPreparation',versus.MOD_KEY,world_map.EXPANSION,'genericClassBodies')}
   for option in shop_hiring.OPTIONS[1:]:
    if option in requested:
     requested[shop_hiring.KEY]=requested.pop(option)

@@ -25,8 +25,12 @@ export function deployment(tables, context) {
   const stage=context?.stage, map=context?.mapNumber;
   if (!tables || !Number.isInteger(stage) || stage<1 || stage>=tables.stages.count ||
       !Number.isInteger(map) || map<0 || map>=tables.areas.count) return null;
-  const facing=tables.stages.row(stage)[14], corners=tables.areas.row(map).slice(0,8);
-  return {stage,map,facing,corners};
+  const row=tables.stages.row(stage), corners=tables.areas.row(map).slice(0,8);
+  // PSP random battles the PSP Random Battles mod restores: the row is empty here
+  // (no roster), so the game uses the PSP side unless a side was set (0 = East = not set).
+  const psp=Number.isInteger(context.pspFacing) && !(row[0x28]|row[0x29]<<8) ? context.pspFacing : null;
+  const facing=row[14] || psp===null ? row[14] : psp;
+  return psp===null ? {stage,map,facing,corners} : {stage,map,facing,corners,pspFacing:psp};
 }
 export function activeTiles(area) {
   return area ? areaTiles(area.facing,area.corners[area.facing*2],area.corners[area.facing*2+1]) : [];
@@ -53,12 +57,13 @@ export function sharedStages(tables, catalog, map, facing) {
   return [...stages].sort((a,b)=>a-b);
 }
 export function setArea(tables, initial, facing, x, y, grid) {
-  const current=deployment(tables,{stage:initial.stage,mapNumber:initial.map});
+  const current=deployment(tables,{stage:initial.stage,mapNumber:initial.map,pspFacing:initial.pspFacing});
   const at=facing*2;
   if (!current || current.facing!==initial.facing || current.corners[at]!==initial.corners[at] || current.corners[at+1]!==initial.corners[at+1])
     throw new Error('The starting area changed while this panel was open. Reopen the battle before saving.');
   const tiles=areaTiles(facing,x,y);
   if (!tiles.length || !tiles.every(p=>grid?.tileAt(p.x,p.y))) throw new Error('All 12 starting tiles must be on this map.');
+  if (current.pspFacing!=null && facing===0) throw new Error('East can’t be kept for this battle: the PSP Random Battles mod reads East as “not set” and uses the PSP side. Choose another side.');
   if (current.facing===facing && current.corners[at]===x && current.corners[at+1]===y) return false;
   const row=tables.areas.row(initial.map);
   row[at]=x; row[at+1]=y; tables.stages.row(initial.stage)[14]=facing;

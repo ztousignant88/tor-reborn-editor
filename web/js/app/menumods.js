@@ -1,4 +1,5 @@
 import {source}from '../game/source.js';
+import {randomBattleDefaults,randomBattleValuesChanged} from '../game/randombattles.js';
 import {createPicker} from '../ui/picker.js';
 import { uiText } from '../ui/interface-language.js';
 import {renderEnemyLevels} from './enemylevels.js';
@@ -110,10 +111,10 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,levelCap99:false,...classExperienceDefaults()});
+const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -163,6 +164,7 @@ export class MenuMods{
  }
  enabledIn(scope){
   if(scope==='class-experience')return !!this.value.classLevels;
+  if(scope==='random-battles')return !!this.value.randomEncounters;
   if(scope==='menu'&&(this.value.expandedBattleLimit||this.value.customShopHiring||
      this.saved?.shopHiringPresets?.some(({setting})=>this.value[setting])))return true;
   return scopedOptions(scope).some(([key])=>this.value[key]);
@@ -171,6 +173,7 @@ export class MenuMods{
   const saved=JSON.parse(this.original);
   if(scope==='class-experience')return classExperienceChanged(this.value,saved);
   if(scope==='versus')return this.value.versusEnabled!==saved.versusEnabled;
+  if(scope==='random-battles')return !!this.value.randomEncounters!==!!saved.randomEncounters||randomBattleValuesChanged(this.value.randomEncounterValues,saved.randomEncounterValues);
   if(scope==='ai'&&(this.value.trapAiEnabled!==saved.trapAiEnabled||this.value.trapAiProfile!==saved.trapAiProfile))return true;
   if(scope==='ai'&&(this.value.aiPlusProfiles!==saved.aiPlusProfiles||JSON.stringify(this.value.aiPlusReplacements??[])!==JSON.stringify(saved.aiPlusReplacements??[])))return true;
   if(scope==='menu'&&(this.value.expandedBattleLimit!==saved.expandedBattleLimit||this.shopHiringDirty))return true;
@@ -231,6 +234,7 @@ export class MenuMods{
   if (!this.info.dorgaluaXLFixVersion) delete settings.dorgaluaXLFix;
   if ((this.info.hardModeVersion??0)<3) delete settings.enemyItemPool;
   if ((this.info.hardModeVersion??0)<4) delete settings.enemyProficiencyLevel;
+  if ((this.info.hardModeVersion??0)<12) delete settings.enemyProficiencySpread;
   if ((this.info.hardModeVersion??0)<5) delete settings.enemyRandomEquipment;
   if ((this.info.hardModeVersion??0)<6) for (const key of ["enemyAutoGear", "enemyAutoRareGear", "enemyAutoAccessories", "enemyAutoMovement"]) delete settings[key];
   if ((this.info.hardModeVersion??0)<7) delete settings.enemyForceCrestOfFire;
@@ -239,6 +243,11 @@ export class MenuMods{
   if ((this.info.hardModeVersion??0)<11) for (const [key] of oneTimeBattleOptions) delete settings[key];
   if ((this.info.hardModeVersion??0)<10) for (const [key] of expandedBattleOptions) delete settings[key];
   if (!this.info.versusModsVersion) delete settings.versusEnabled;
+  if (!this.info.randomEncountersVersion) { delete settings.randomEncounters; delete settings.randomEncounterValues; }
+  else if (this.info.randomEncountersVersion<2&&settings.randomEncounterValues) {
+   settings.randomEncounterValues={...settings.randomEncounterValues};
+   for (const key of ['bonusExtra','bonusShown','smartEncounters']) delete settings.randomEncounterValues[key];
+  }
   const savedBattleLimit=JSON.parse(this.original).expandedBattleLimit;
   const saved=await source.saveMenuMods(this.info,settings,{
    keepSavedExpandedBattleLimit:this.info.versusModsVersion&&settings.expandedBattleLimit===savedBattleLimit,
@@ -349,6 +358,10 @@ export class MenuMods{
     </select>
     <span><b>Enemy weapon proficiency</b><small>Sets the base rank of equipped enemy weapon proficiencies. With Match enemy level, a level 13 enemy has rank 13 and a level 50 enemy has rank 40.</small></span>
    </label>
+   ${this.value.enemyProficiencyLevel&&this.info.hardModeVersion>=12?`<label class="menu-mod-option enemy-proficiency-spread">
+    <input type="number" data-enemy-proficiency-spread min="0" max="10" step="1" value="${this.value.enemyProficiencySpread??0}" aria-label="Weapon rank spread below level" ${disabled?'disabled':''}>
+    <span><b>Rank spread below level</b><small>Each enemy weapon rank is its level minus a random 0 to this many, so enemies of the same level differ a little. 0 = exactly the level. The game itself has no spread: its rosters list high ranks that it caps at the unit’s level.</small></span>
+   </label>`:''}
    ${this.info.hardModeVersion>=3?`<fieldset class="enemy-item-pool" ${disabled?'disabled':''}>
     <legend>Fill empty enemy item slots</legend>
     <p class="hint">Choose the categories to draw from. Each empty slot rolls separately, so enemies can carry a mix or repeats. Clear all categories to turn this off. The game’s AI and item-use rules still apply.</p>
@@ -402,6 +415,15 @@ export class MenuMods{
    this.value.enemyProficiency40=proficiency.value==='enemyProficiency40';
    onChange();
   };
+  const spread=detail.querySelector('[data-enemy-proficiency-spread]');
+  if(spread){
+   spread.oninput=()=>{
+    if(disabled||!Number.isInteger(spread.valueAsNumber))return;
+    this.value.enemyProficiencySpread=Math.min(10,Math.max(0,spread.valueAsNumber));
+    onChange({keepDetail:true});
+   };
+   spread.onchange=()=>{spread.value=String(this.value.enemyProficiencySpread??0);};
+  }
   for(const control of detail.querySelectorAll('[data-enemy-item-category]'))control.onchange=()=>{
    if(disabled)return;
    const bit=Number(control.dataset.enemyItemCategory);

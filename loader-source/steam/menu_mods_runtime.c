@@ -174,6 +174,7 @@ static int mm_install_fast_forward(void){
 #include "modules/buff_card_spawns.c"
 #include "modules/starting_status.c"
 #include "modules/world_map_battles.c"
+#include "modules/random_encounters.c"
 #include "modules/versus_pilot.c"
 #define GUEST_CONTROL_STEAM
 #include "../guest_control.h"
@@ -283,6 +284,7 @@ static DWORD WINAPI mm_initialize(void *module){
                                                         "Experimental PSP skill hooks could not be installed.\r\n");
     }
     mm_install_world_map_battles(config);
+    mm_install_random_encounters(config);
     mm_install_guest_control(config);
     mm_install_shop_hiring(config);
     const int equipment_expanded = GetPrivateProfileIntW(L"ModPreparationEquipment", L"Enabled", 0, config) != 0;

@@ -204,8 +204,9 @@ export class PspSpells{
    <label class="menu-mod-option"><input type="checkbox" data-ranked-group="${group.key}"
     ${ed.menuMods.value[group.key]?'checked':''} ${disabled||!steam?'disabled':''}><span><b>Restore ${esc(group.title)}</b>
     <small>${esc(group.description)}</small></span></label>
-   <details data-ranked-options="${group.key}" ${openGroups.has(group.key)?'open':''}><summary>Bonuses and rank caps</summary>
-   ${group.fields.map(([key,label,defaultValue,min,max])=>`<p><label>${esc(label)}
+   <details data-ranked-options="${group.key}" ${openGroups.has(group.key)?'open':''}><summary>Bonuses, rank caps and enemy ranks</summary>
+   ${group.fields.map(([key,label,defaultValue,min,max])=>min===0&&max===1?`<p><label><input type="checkbox" data-psp-value="${key}"
+    ${(ed.menuMods.value.pspActionValues?.[key]??defaultValue)?'checked':''} ${disabled||!steam?'disabled':''}> ${esc(label)}</label></p>`:`<p><label>${esc(label)}
     <input type="number" data-psp-value="${key}" value="${ed.menuMods.value.pspActionValues?.[key]??defaultValue}"
     min="${min}" max="${max}" step="1" required ${disabled||!steam?'disabled':''}></label></p>`).join('')}
    </details></section>`).join('')}
@@ -275,10 +276,17 @@ export class PspSpells{
   };
   for (const [key,,defaultValue,,,explanation] of [...actionValues,...rankedGroups.flatMap(g=>g.fields)]) {
    const field = detail.querySelector(`[data-psp-value="${key}"]`);
-   const help = `${explanation} Default ${defaultValue}${key.startsWith('mpInfusion')||key==='sneakAttackBonus'?'%':''}.`;
+   const toggle = field.type === 'checkbox';
+   const help = toggle ? `${explanation} Default ${defaultValue ? 'on' : 'off'}.` : `${explanation} Default ${defaultValue}${key.startsWith('mpInfusion')||key==='sneakAttackBonus'?'%':''}.`;
    attachHelp(field.closest('label'), help);
    attachHelp(field, help);
    field.onchange = () => {
+    if (toggle) {
+     ed.menuMods.value.pspActionValues = {...ed.menuMods.value.pspActionValues,[key]:field.checked ? 1 : 0};
+     onChange();
+     ed.ctx.setStatus('Use Save to keep the PSP skill values.');
+     return;
+    }
     if (!field.checkValidity()) {
      field.reportValidity();
      field.value = ed.menuMods.value.pspActionValues?.[key] ?? defaultValue;

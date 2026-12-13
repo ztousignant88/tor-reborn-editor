@@ -1618,6 +1618,7 @@ export class DataEditor {
       if (f.type !== 'bytes') control.type = 'number';
       control.onchange = () => commit(control.value);
     }
+    if (f.readOnly) control.disabled = true; // traced but not checked in game, or derived from the row number
     attachHelp(control, wrap.title);
     wrap.append(control);
     if (dropChance) {

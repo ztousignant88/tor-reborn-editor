@@ -24,6 +24,16 @@ sys.path.insert(0, sys.argv[3] if len(sys.argv) > 3 else str(Path(__file__).reso
 from torcrypt import decrypt
 import pakd
 
+PSP_RANDOM_STAGES = {250: 443, 486: 182, 488: 184, 489: 185}  # stage: roster (PSP random battles)
+# The PSP random-battle bank (event_data entries 10-12, bank C): (task, place, stage, map number).
+# No story record starts these, so the chapter scan finds no map for them; the
+# map is the bank's map for that place. Stage 250 uses map 126 (bg018_10, 'unused').
+PSP_RANDOM_BATTLES = [(1, 2, 211, 74), (2, 3, 212, 72), (3, 4, 213, 66), (4, 8, 214, 124), (5, 10, 215, 64),
+                      (6, 12, 216, 73), (7, 14, 217, 70), (8, 16, 250, 126), (9, 17, 218, 75), (10, 18, 219, 76),
+                      (11, 19, 220, 68), (12, 22, 221, 78), (13, 24, 222, 71), (14, 29, 223, 77), (15, 34, 489, 112),
+                      (16, 40, 224, 83), (17, 41, 225, 79), (18, 46, 488, 80), (19, 46, 226, 80), (20, 48, 227, 81),
+                      (21, 49, 486, 82), (22, 49, 228, 82)]
+PSP_RANDOM_FACING = {250: 1, 486: 3, 488: 1, 489: 2}  # start side of the PSP rows the loader restores
 CHAPTERS = [('chapter_1', 'C1', 26), ('chapter_2a', 'C2a', 9), ('chapter_2b', 'C2b', 13), ('chapter_3a', 'C3a', 25),
             ('chapter_3b', 'C3b', 9), ('chapter_3c', 'C3c', 25), ('chapter_4', 'C4', 15)]  # (file, scene prefix, starting stronghold)
 # INVK condition and task parameter layouts (Asvel's ExtractScreenplay)
@@ -237,6 +247,31 @@ def main(data, out):
                     b['special'] = True
                 info['battles'].add(key)
 
+    # PSP random battles (the PSP Random Battles loader mod rolls them again).
+    for task, place, battlestage, number in PSP_RANDOM_BATTLES:
+        variants = maps.get(number)
+        if not variants or battlestage >= len(stages):
+            continue
+        idx = struct.unpack_from('<H', stages[battlestage], 0x28)[0] or PSP_RANDOM_STAGES.get(battlestage)
+        key = entry_files.get(idx)
+        if not key or not re.fullmatch(r'entry_unit_\d+', key):
+            continue
+        base = variants[0][1]
+        info = map_info[base]
+        info.update(number=number, ja=variants[0][2], variants=[v[1] for v in variants])
+        if not info['places']:
+            info['places'][place] += 1
+        identity = f'PSP:random:{task}:{battlestage}:{number}'
+        context = {'id': identity, 'chapter': 'PSP random battle', 'scene': None, 'sceneExists': False,
+                   'storyStage': None, 'stage': battlestage, 'slot': 'normal', 'map': base, 'mapNumber': number,
+                   'place': place, 'rows': [], 'start': None, 'random': task}
+        if battlestage in PSP_RANDOM_FACING:
+            context['pspFacing'] = PSP_RANDOM_FACING[battlestage]
+        b = battles.setdefault(key, {'contexts': [], 'scenes': []})
+        b['contexts'].append(context)
+        info['contexts'].append({'battle': key, 'id': identity})
+        info['battles'].add(key)
+
     for key, b in battles.items():
         # Preserve the first main-story association as the default. DLC precedes
         # EP so an epilogue record cannot displace a playable Coda association.
@@ -250,6 +285,12 @@ def main(data, out):
             idx = struct.unpack_from('<H', row, off)[0]
             if idx and idx in entry_files:
                 stage_files[entry_files[idx]].append({'stage': stage, 'slot': kind})
+    # The four PSP random battles Reborn left empty (no roster in the stage row).
+    # The PSP random battles loader mod restores them at run time with these
+    # rosters (FileTable 1001 ids), so link their unit files for the editor.
+    for stage, idx in PSP_RANDOM_STAGES.items():
+        if stage < len(stages) and not struct.unpack_from('<H', stages[stage], 0x28)[0] and idx in entry_files:
+            stage_files[entry_files[idx]].append({'stage': stage, 'slot': 'normal'})
     out_maps = {}
     for base, info in sorted(map_info.items()):
         place = info['places'].most_common(1)[0][0] if info['places'] else None

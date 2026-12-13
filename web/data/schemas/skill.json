@@ -1,21 +1,137 @@
 {
-  "key": "skill",
-  "title": "Skills",
-  "rowSize": 102,
-  "count": 800,
-  "groups": [
+ "key": "skill",
+ "title": "Skills",
+ "rowSize": 102,
+ "count": 800,
+ "groups": [
+  {
+   "label": "Linked effect",
+   "fields": [
     {
-      "label": "Linked effect",
-      "fields": [
-        {
-          "key": "linked_effect",
-          "label": "Effect",
-          "offset": 4,
-          "size": 2,
-          "type": "uint",
-          "ref": "effect"
-        }
-      ]
+     "key": "linked_effect",
+     "label": "Effect",
+     "offset": 4,
+     "size": 2,
+     "type": "uint",
+     "ref": "effect"
     }
-  ]
+   ]
+  },
+  {
+   "label": "Skill data",
+   "fields": [
+    {
+     "key": "sp_cost",
+     "label": "Skill point cost",
+     "notes": "Skill points needed to learn this skill.",
+     "offset": 8,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "required_skill",
+     "label": "Requires skill (previous tier)",
+     "notes": "The skill that must be learned first. None (0) means no requirement.",
+     "offset": 10,
+     "size": 2,
+     "type": "uint",
+     "ref": "skill",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "resist_flag",
+     "label": "Resist skill (flag 1)",
+     "notes": "Set on the resist skills. Zeroed for the tiered PSP rows. What the game does with it is not traced yet, so test changes in game.",
+     "offset": 85,
+     "size": 1,
+     "type": "enum",
+     "options": [
+      [
+       0,
+       "No"
+      ],
+      [
+       1,
+       "Yes"
+      ]
+     ],
+     "confidence": "confirmed"
+    },
+    {
+     "key": "resist_not_learned",
+     "label": "Resist skill (flag 2): not learned at level-up",
+     "notes": "Level-up learning skips skills with this set. Set on resist skills, which are learned another way.",
+     "offset": 94,
+     "size": 1,
+     "type": "enum",
+     "options": [
+      [
+       0,
+       "No"
+      ],
+      [
+       1,
+       "Yes"
+      ]
+     ],
+     "confidence": "confirmed"
+    },
+    {
+     "key": "weapon_type",
+     "label": "Weapon type linked to this skill (Likely)",
+     "notes": "Set only on the 17 weapon skills (values 22–37). The game finds a skill by this value and compares it with an effect's +0x02. A wrong value can tie the skill to the wrong weapon.",
+     "offset": 6,
+     "size": 1,
+     "type": "uint",
+     "confidence": "likely"
+    },
+    {
+     "key": "weapon_category",
+     "label": "Weapon category",
+     "notes": "Selects the rank category shared by skills. Stock weapon proficiencies use this field. Mods also use it for ranked skills such as Loremaster and Augment.",
+     "offset": 7,
+     "size": 1,
+     "type": "uint",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "status_icon",
+     "label": "Status icon (Likely)",
+     "notes": "Set on 86–89 (96–99) and 423–426 (100–103). Which icon each number shows is not confirmed.",
+     "offset": 96,
+     "size": 1,
+     "type": "uint",
+     "confidence": "likely"
+    },
+    {
+     "key": "status_icon_2",
+     "label": "Second status icon (Likely)",
+     "notes": "Used when Status icon is 0. Set on 181–186 (104–115). Which icon each number shows is not confirmed.",
+     "offset": 100,
+     "size": 1,
+     "type": "uint",
+     "confidence": "likely"
+    },
+    {
+     "key": "name_text_number",
+     "label": "Name and help text number",
+     "notes": "The skill's name and help text number. Equals the row number on every stock row; changing it shows another skill's name and help text.",
+     "offset": 90,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
+    },
+    {
+     "key": "skill_number",
+     "label": "Skill number",
+     "notes": "Equals the row number on every stock row. The save editor also finds help text through it.",
+     "offset": 92,
+     "size": 2,
+     "type": "uint",
+     "confidence": "confirmed"
+    }
+   ]
+  }
+ ]
 }

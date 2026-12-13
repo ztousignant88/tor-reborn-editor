@@ -215,10 +215,12 @@
     },
     {
      "key": "field_0x06",
-     "label": "?? 06 Power ?",
+     "label": "Not used in Steam (PSP leftover) 06",
      "offset": 6,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "cost_type",
@@ -11868,24 +11870,30 @@
     },
     {
      "key": "field_0x7f",
-     "label": "?? 7F Flag/Type ?",
+     "label": "Not used in Steam (PSP leftover) 7F",
      "offset": 127,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x80",
-     "label": "?? 80 Type/ID ?",
+     "label": "Not used in Steam (PSP leftover) 80",
      "offset": 128,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "field_0x81",
-     "label": "?? 81 Flag/Type ?",
+     "label": "Not used in Steam (PSP leftover) 81",
      "offset": 129,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "prerequisite_rank",
@@ -12002,10 +12010,12 @@
     },
     {
      "key": "field_0x92",
-     "label": "??",
+     "label": "Knockback chance (%)",
      "offset": 146,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "Chance to push the target back one tile. The attacker's and target's weight and size change the final chance. Knockback I–IV add game rules 132–135. The game reads 16 bits here (with +0x93).",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_93",
@@ -12101,10 +12111,12 @@
     },
     {
      "key": "field_0xa2",
-     "label": "??",
+     "label": "Not used in Steam (PSP leftover) A2",
      "offset": 162,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_a3",
@@ -12115,10 +12127,12 @@
     },
     {
      "key": "field_0xa4",
-     "label": "??",
+     "label": "Not used in Steam (PSP leftover) A4",
      "offset": 164,
      "size": 1,
-     "type": "uint"
+     "type": "uint",
+     "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect.",
+     "confidence": "confirmed"
     },
     {
      "key": "unused_a5",

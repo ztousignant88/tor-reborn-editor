@@ -92,6 +92,10 @@ Filling empty enemy skill slots using class levels starts enabled. Scaled battle
 
 In the Versus tournament setup, each generated team can use its own rating or keep its original loadout. The default rating is 7. Imported save teams keep their selected skills. Apply your project before creating a bracket.
 
+## PSP Random Battles
+
+On Steam 1.0.8.0, open **Integrated Mods → PSP Random Battles**. Choose which locations can trigger encounters and use either the original encounter chances or a fixed percentage. **Smart Encounters** rolls only at your chosen destination. The page also controls retreat, party-level scaling, restored encounters and default bonus objectives. Save and apply the project before launching the game.
+
 ## PSP ranked support skills
 
 On Steam 1.0.8.0, open **Integrated Mods → PSP Restoration** to enable **Loremaster skills** or **Elemental Augment skills**. Each family has its own toggle and settings. The nine Loremaster skills match the opponent’s creature family. The eight Augments match the action’s element. Matching skills can earn XP from the same action.

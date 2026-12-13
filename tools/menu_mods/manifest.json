@@ -28,6 +28,7 @@
     "086efd135837f675e9f4b5dd7bfc3196a0311b710c6afdde5003c13f95e04bb1",
     "087ac11742f2cbc009504c29d36311edac60fa57f3fb00e40d7ed4a5e6478a89",
     "088f87efe6b0142ee7af8212f677aebdba8c5b35d47c11c88584d15d6ff47343",
+    "0ac7243404c774996577538760b849c03ebf6ddf529e139555f26b746976d9f7",
     "0afcba38239411214dde4d9c567653448421007e779280a80008931656a42eca",
     "0b68f125b4b046b9f1decf464aca5c2a40ade7b0bd3884a2d907ec4543efb2da",
     "0bd08e123d641e9650052c663398d660595a5bd87821034c3a6f5e8957c99785",
@@ -205,6 +206,7 @@
     "93dee48ca1274d64cf233eabc44dcac3df3bf4a1ca49ba9ac02ae27a741c0dd0",
     "94b9ace3e124212edc1bf62c19709957ccc300baf030a83b55bff350f6bc00bd",
     "94e16adfeabae485ab61dd2369fed7c561854ab01cd77adcf416b82f6df4a793",
+    "94f2f4985c83c17c53f3b163c5cdf94ff02e9ba64dea2413c681ae99657892e1",
     "964c2ba6b174b479899561740f4ed65ec968a3deea9a7a467939424c00f99742",
     "97ac9df13f5ac220a145cdc29ff7ba75e927cc3569cd7a619caa1bd32ba2e130",
     "982a0f1d779789013d923c9f6260fea5d911dd7fb6bf86b2a211c8cd39742cbe",
@@ -317,6 +319,7 @@
     "e54190c357ebe6bbc2fcb7b546b489886ffff04b96193075e7c22f2bd0fc05cd",
     "e87d489b7eaff94808424cc489c651bb50b10d813be4095aaf3556648e24cff0",
     "eb80acb12eabbbe429a3e79dd5c1744ccdcc9cd43eaef89dbe4fac2e07485cb8",
+    "eb8dfaec9464591b7ad32d64d61c19a998cdb7b157d6ba1e64be8fc3a7d35a8e",
     "ec8f4a8d62bf0cac67b9ce57e5b9334f490aeb08a5f28e675ee627ba568d801a",
     "edcfbe88311ca56ebe19d0bc47649fc8ca0dad31f6f3524cb72c25a0bd226aef",
     "ee98189350dcfc29bfb4093021827fb81956019f2bcd2558c0d2e971bea158aa",
@@ -361,7 +364,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "94f2f4985c83c17c53f3b163c5cdf94ff02e9ba64dea2413c681ae99657892e1",
+      "dllSHA256": "336426bf9c603dff25f3ef59d1bc6a0043b262469bcd26996a56279db4c5c17d",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -439,7 +442,8 @@
         "classLevels",
         "classLevelsActiveAtCharLevel",
         "enemyClassLevels",
-        "guaranteedRecruit"
+        "guaranteedRecruit",
+        "randomEncounters"
       ]
     }
   },

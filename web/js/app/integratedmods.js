@@ -1,5 +1,6 @@
 import {classExperienceTitle, renderClassLevels} from './classlevels.js';
 import {renderEquipmentSetBonuses} from './equipmentsetbonuses.js';
+import {renderRandomBattles} from './randombattles.js';
 import { uiText } from '../ui/interface-language.js';
 import { parseXlce } from '../lib/pakd.js';
 import { AI_ENTRY, AI_PLUS_REMOVAL_DEFAULTS, BEHAVIOURS, STOCK_AI_ROWS, W, aiLabels, behaviourRow } from '../game/aiprofiles.js';
@@ -53,6 +54,10 @@ export class IntegratedMods {
       changed:()=>ed.menuMods?.cheatsChanged,
       render:(detail,onChange)=>ed.menuMods.renderCheats(detail,onChange,ed)});
     if(ed.pspSpells)this.mods.push({key:'psp-spells',title:'PSP Restoration',applied:()=>ed.pspSpells.enabled||!!ed.menuMods?.value.pspActionSkills||!!ed.menuMods?.value.pspResourceSkills||!!ed.menuMods?.value.pspSupportSkills||!!ed.menuMods?.value.pspLoremasterSkills||!!ed.menuMods?.value.pspAugmentSkills||!!ed.menuMods?.value.pspResistSkills,changed:()=>ed.pspSpells.dirty||ed.battleChanged()&&ed.pspSpells.count>0,render:(detail,onChange)=>ed.pspSpells.render(detail,onChange)});
+    this.mods.push({key:'random-battles',title:'PSP Random Battles',
+      applied:()=>!!ed.menuMods?.enabledIn('random-battles'),
+      changed:()=>!!ed.menuMods?.dirtyIn('random-battles'),
+      render:(detail,onChange)=>renderRandomBattles(detail,ed.menuMods,ed,onChange)});
   }
 
   /** The AI table (battle data entry 27) as it is now. */

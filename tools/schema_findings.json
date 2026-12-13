@@ -1,5 +1,5 @@
 {
- "about": "Field meanings for the Classes (battle data entry 14, 208-byte rows), Spells & abilities (entry 16, 180-byte rows), Characters (entry 23) Equipment and Item tables, traced in the Steam 1.0.8.0 game code. build_schemas.py and apply_schema_findings.py apply these to web/data/schemas. 'evidence' gives the code address (RVA in the Steam 1.0.8.0 exe) where the game reads the field; 'confidence' is confirmed (behaviour read directly from the code), likely (code path seen, exact in-game effect inferred) or partial (reader found, meaning still open). Research notes: G:/MonsterTactics/docs/research/class_effect_fields_native_2026-12-02 and table_fields_native_2026-12-03.",
+ "about": "Field meanings for the Classes (battle data entry 14, 208-byte rows), Spells & abilities (entry 16, 180-byte rows), Characters (entry 23), Skills (entry 25, 102-byte rows), Equipment and Item tables, traced in the Steam 1.0.8.0 game code. build_schemas.py and apply_schema_findings.py apply these to web/data/schemas. 'evidence' gives the code address (RVA in the Steam 1.0.8.0 exe) where the game reads the field; 'confidence' is confirmed (behaviour read directly from the code), likely (code path seen, exact in-game effect inferred) or partial (reader found, meaning still open). Research notes: G:/MonsterTactics/docs/research/class_effect_fields_native_2026-12-02 and table_fields_native_2026-12-03.",
  "class": [
   {
    "key": "hp",
@@ -1204,6 +1204,55 @@
    "confidence": "confirmed",
    "notes": "Doppelganger checks 12 positions around the caster. All enemies on the field selects enemy units regardless of range.",
    "evidence": "Steam 1.0.8 0x3d0c83 and 0x3d0f7b"
+  },
+  {
+   "key": "field_0x92",
+   "label": "Knockback chance (%)",
+   "confidence": "confirmed",
+   "evidence": "0x4514d8",
+   "notes": "Chance to push the target back one tile. The attacker's and target's weight and size change the final chance. Knockback I–IV add game rules 132–135. The game reads 16 bits here (with +0x93)."
+  },
+  {
+   "key": "field_0x06",
+   "label": "Not used in Steam (PSP leftover) 06",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
+  },
+  {
+   "key": "field_0x7f",
+   "label": "Not used in Steam (PSP leftover) 7F",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
+  },
+  {
+   "key": "field_0x80",
+   "label": "Not used in Steam (PSP leftover) 80",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
+  },
+  {
+   "key": "field_0x81",
+   "label": "Not used in Steam (PSP leftover) 81",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
+  },
+  {
+   "key": "field_0xa2",
+   "label": "Not used in Steam (PSP leftover) A2",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
+  },
+  {
+   "key": "field_0xa4",
+   "label": "Not used in Steam (PSP leftover) A4",
+   "confidence": "confirmed",
+   "evidence": "no reader (scan of every 0xD68348 user)",
+   "notes": "No reader in the Steam game: every function that loads the effect table was scanned for reads at this offset. Likely a PSP leftover. Changing it has no known effect."
   }
  ],
  "template": [
@@ -1762,6 +1811,159 @@
    "confidence": "partial",
    "evidence": "0x3bc41a",
    "notes": "Only Blessing Stone and Hallowing Stone set it. One kind of carried-item list keeps only items with this set; which list is still open."
+  }
+ ],
+ "skill": [
+  {
+   "key": "sp_cost",
+   "offset": 8,
+   "size": 2,
+   "type": "uint",
+   "label": "Skill point cost",
+   "confidence": "confirmed",
+   "evidence": "checked in game (PSP Knockback I–IV 120/330/500/650)",
+   "notes": "Skill points needed to learn this skill.",
+   "new": true,
+   "group": "Skill data",
+   "after": "linked_effect"
+  },
+  {
+   "key": "required_skill",
+   "offset": 10,
+   "size": 2,
+   "type": "uint",
+   "label": "Requires skill (previous tier)",
+   "confidence": "confirmed",
+   "evidence": "Poisonproof needs Resist Poison; Knockback II needs I",
+   "notes": "The skill that must be learned first. None (0) means no requirement.",
+   "new": true,
+   "ref": "skill",
+   "group": "Skill data",
+   "after": "sp_cost"
+  },
+  {
+   "key": "resist_flag",
+   "offset": 85,
+   "size": 1,
+   "type": "enum",
+   "label": "Resist skill (flag 1)",
+   "confidence": "confirmed",
+   "evidence": "set on the resist rows",
+   "notes": "Set on the resist skills. Zeroed for the tiered PSP rows. What the game does with it is not traced yet, so test changes in game.",
+   "new": true,
+   "options": [
+    [
+     0,
+     "No"
+    ],
+    [
+     1,
+     "Yes"
+    ]
+   ],
+   "group": "Skill data",
+   "after": "required_skill"
+  },
+  {
+   "key": "resist_not_learned",
+   "offset": 94,
+   "size": 1,
+   "type": "enum",
+   "label": "Resist skill (flag 2): not learned at level-up",
+   "confidence": "confirmed",
+   "evidence": "0x43f38e",
+   "notes": "Level-up learning skips skills with this set. Set on resist skills, which are learned another way.",
+   "new": true,
+   "options": [
+    [
+     0,
+     "No"
+    ],
+    [
+     1,
+     "Yes"
+    ]
+   ],
+   "group": "Skill data",
+   "after": "resist_flag"
+  },
+  {
+   "key": "weapon_type",
+   "offset": 6,
+   "size": 1,
+   "type": "uint",
+   "label": "Weapon type linked to this skill (Likely)",
+   "confidence": "likely",
+   "evidence": "0x466276, 0x4673b6, 0x423071",
+   "notes": "Set only on the 17 weapon skills (values 22–37). The game finds a skill by this value and compares it with an effect's +0x02. A wrong value can tie the skill to the wrong weapon.",
+   "new": true,
+   "group": "Skill data",
+   "after": "resist_not_learned"
+  },
+  {
+   "key": "weapon_category",
+   "offset": 7,
+   "size": 1,
+   "type": "uint",
+   "label": "Weapon category",
+   "confidence": "confirmed",
+   "evidence": "0x4482ab, 0x4477fc",
+   "notes": "Selects the rank category shared by skills. Stock weapon proficiencies use this field. Mods also use it for ranked skills such as Loremaster and Augment.",
+   "new": true,
+   "group": "Skill data",
+   "after": "weapon_type"
+  },
+  {
+   "key": "status_icon",
+   "offset": 96,
+   "size": 1,
+   "type": "uint",
+   "label": "Status icon (Likely)",
+   "confidence": "likely",
+   "evidence": "0x3f62bb, 0x46d5ef, 0x4cd851, 0x515a24, 0x516627",
+   "notes": "Set on 86–89 (96–99) and 423–426 (100–103). Which icon each number shows is not confirmed.",
+   "new": true,
+   "group": "Skill data",
+   "after": "weapon_category"
+  },
+  {
+   "key": "status_icon_2",
+   "offset": 100,
+   "size": 1,
+   "type": "uint",
+   "label": "Second status icon (Likely)",
+   "confidence": "likely",
+   "evidence": "same readers as +0x60",
+   "notes": "Used when Status icon is 0. Set on 181–186 (104–115). Which icon each number shows is not confirmed.",
+   "new": true,
+   "group": "Skill data",
+   "after": "status_icon"
+  },
+  {
+   "key": "name_text_number",
+   "offset": 90,
+   "size": 2,
+   "type": "uint",
+   "label": "Name and help text number",
+   "confidence": "confirmed",
+   "evidence": "equals the row number on every used row",
+   "notes": "The skill's name and help text number. Equals the row number on every stock row; changing it shows another skill's name and help text.",
+   "new": true,
+   "group": "Skill data",
+   "after": "status_icon_2"
+  },
+  {
+   "key": "skill_number",
+   "offset": 92,
+   "size": 2,
+   "type": "uint",
+   "label": "Skill number",
+   "confidence": "confirmed",
+   "evidence": "equals the row number",
+   "notes": "Equals the row number on every stock row. The save editor also finds help text through it.",
+   "new": true,
+   "group": "Skill data",
+   "after": "name_text_number"
   }
  ]
 }

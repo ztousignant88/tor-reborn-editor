@@ -989,3 +989,19 @@ details[data-psp-section] > summary { cursor: pointer; }
 .cx-page .cx-pool-scroll th:first-child { text-align:left; width:52%; overflow-wrap:anywhere; padding-left:9px; }
 .cx-page .cx-pool-scroll thead th { position:sticky; top:0; z-index:1; }
 .cx-page .cx-pool-scroll select { width:100%; max-width:15em; min-width:0; }
+/* Integrated mods > PSP Random Battles */
+.random-battles{padding:0 18px 20px;max-width:1150px;line-height:1.5}
+.random-battles h3{margin:22px 0 6px}
+.random-battle-table{width:100%}
+.random-battle-table td{vertical-align:top;white-space:normal}
+.random-battle-table .random-battle-stage,.random-battle-table .random-battle-place-cell{min-width:150px}
+.random-battle-place{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.random-battle-table td.random-battle-actions{white-space:nowrap}
+.random-battle-actions button{margin:0 6px 6px 0}
+.random-battle-warn{color:#f0b36a}
+.random-battle-radio{display:block;padding:4px 12px;cursor:pointer}
+.random-battle-number{display:inline-flex;gap:8px;align-items:center;padding:6px 12px}
+.random-battle-number input{width:80px}
+.random-battle-pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px 12px;align-items:center;padding:8px 12px}
+.random-battle-pick-row{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto}
+.enemy-proficiency-spread input{width:72px}

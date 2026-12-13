@@ -26,6 +26,10 @@ _FIELDS = (
     ("Recruitment", "Recruitment per rank", 5, None, 0, 100, "Points subtracted from the target's effective loyalty when recruiting its family."),
     ("Cap", "Trained rank cap", 40, 40, 1, 40, "Highest rank earned with XP. Lowering this also limits combat bonuses from earlier saves."),
     ("GearExtra", "Extra ranks above cap from equipment", 4, 4, 0, 50, "Equipment can raise effective rank this many ranks above the trained cap."),
+    # Enemy ranks: the enemy skill fill gives these skills rank 1. 1 = battle
+    # level minus 0..spread instead (at least 1, at most the trained cap).
+    ("EnemyLevel", "Enemy ranks follow enemy level", 0, 0, 0, 1, "Enemies' ranks in these skills match their level, a little lower for some (see the spread below), instead of rank 1. Ranks set above 1 in a battle's unit file are kept. Recruited units keep their rank."),
+    ("EnemySpread", "Enemy rank spread below level", 2, 2, 0, 10, "Each enemy's rank is its level minus a random 0 to this many. With 2, a level 10 enemy has rank 8, 9 or 10."),
 )
 CONTROLS = []
 VALUE_FIELDS = {}
