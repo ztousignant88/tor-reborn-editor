@@ -83,7 +83,7 @@ export function renderClassLevels(detail, mods, ed, onChange) {
           <p>Characters at Union Level can still earn class EXP until their class catches up.</p>
           <label class="cx-check"><input type="checkbox" data-class-active data-cx-toggle="classLevelsActiveAtCharLevel">
             Use character level for active-class skill access</label>
-          <p>When enabled, the current class grants skills up to the character’s level. Only skills earned through class levels carry over after a class change.</p>
+          <p>When enabled, the current class grants skills up to the character’s level. Only skills earned through class levels carry over after a class change; weapon skills always do. Skills learned before class levels are removed when a save loads.</p>
         </section>
 
         <section class="cx-section">

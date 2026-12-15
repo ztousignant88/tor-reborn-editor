@@ -25,6 +25,7 @@ from backend import ai_validation
 from backend import ai_choices_data
 from tools.menu_mods.compiler import loadout_controls
 from tools.menu_mods.compiler import class_level_layout
+from tools.menu_mods.compiler import second_skill_layout
 from backend import class_change
 from backend import item_text, class_xp_charms
 from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
@@ -338,6 +339,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "integratedContentPending": bool(project) and preview is None,
                     "hardModeVersion": 12,
                     "randomEncountersVersion": 2,
+                    "cardObjectivesVersion": 1,
                     "expandedBattlesSupported": menu_runtime.battle_capacity_supported(self.config),
                     "expandedLoadout": bool(project and menu_options[loadout_controls.KEY]),
                     "classLevels": bool(project and menu_options["classLevels"]),
@@ -388,7 +390,7 @@ class Handler(SimpleHTTPRequestHandler):
             if route == "/api/map":
                 return self._map_read()
             if route == "/api/backups":
-                return self._json({"files": self._backed_up_files()})
+                return self._json({"files": self._backed_up_files(), "loader": menu_runtime.unrecorded(self.config)})
             if route == "/api/projects":
                 return self._projects()
             if route == "/api/project/characters":
@@ -1360,6 +1362,7 @@ class Handler(SimpleHTTPRequestHandler):
         former_bodies = set(applied.get("genericClassBodyFiles", []))
         former_loadout = set(applied.get("expandedLoadoutFiles", []))
         former_loadout |= set(applied.get("classLevelFiles", []))
+        former_loadout |= set(applied.get("secondSkillFiles", []))
         former_addons = set(applied.get("playableGilbaldFiles", []))  # Earlier integrated test receipt.
         former_encounters = set(applied.get('encounterFiles', []))
         if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, applied):
@@ -1434,6 +1437,13 @@ class Handler(SimpleHTTPRequestHandler):
 
         if value.get(class_level_layout.KEY) and not editor_view:
             generated.update(class_level_layout.project(effective))
+
+        # The item page crashes on equipment's second granted skill without this fix,
+        # so it turns on whenever the project uses that slot.
+        if not editor_view and not value.get(second_skill_layout.KEY) and second_skill_layout.used(effective(class_change.BATTLE)):
+            value[second_skill_layout.KEY] = True
+        if value.get(second_skill_layout.KEY) and not editor_view:
+            generated.update(second_skill_layout.project(effective))
 
         if value["rougesReborn"] and value["trapAiEnabled"]:
             _, pack = weapon_mods.unpack(effective(class_change.BATTLE))
@@ -1746,7 +1756,8 @@ class Handler(SimpleHTTPRequestHandler):
             xl_restore = set(others) & set(before.get("dorgaluaXLFiles", []))
             bodies_restore = set(others) & set(before.get("genericClassBodyFiles", []))
             encounter_restore = set(others) & set(before.get('encounterFiles', []))
-            loadout_restore = set(others) & (set(before.get("expandedLoadoutFiles", [])) | set(before.get("classLevelFiles", [])))
+            loadout_restore = set(others) & (set(before.get("expandedLoadoutFiles", [])) | set(before.get("classLevelFiles", []))
+                                             | set(before.get("secondSkillFiles", [])))
             addon_restore = set(others) & set(before.get("playableGilbaldFiles", []))
             if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, before):
                 encounter_restore.update(others)
@@ -1790,8 +1801,23 @@ class Handler(SimpleHTTPRequestHandler):
                 if not game.is_file() or _sha1(game.read_bytes()) != (before.get("files") or {}).get(rel):
                     outside_changes.add(rel)
             changed = changed + sorted(outside_changes - set(changed))
+            # The editor's loader is in the game but this editor folder has no record of
+            # an applied project (new editor folder, or projects copied without the hidden
+            # state file). The game files may still hold that install's changes, and a new
+            # Apply would build on them. The Apply preview offers Restore originals first.
+            unrecorded = None
+            leftover = [] if before else menu_runtime.unrecorded(self.config)
+            if leftover:
+                restorable = []
+                for rel in self._backed_up_files():
+                    backup, game = self.config.backup_root / rel, self.config.resolve(rel)
+                    if rel != TABLE_NAME and backup.is_file() and (
+                            not game.is_file() or game.stat().st_size != backup.stat().st_size
+                            or game.read_bytes() != backup.read_bytes()):
+                        restorable.append(rel)
+                unrecorded = {"loader": leftover, "restorable": restorable}
             if body.get("dryRun"):
-                return {"files": plan, "changed": changed, "saveNotes": save_notes, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
+                return {"unrecorded": unrecorded, "files": plan, "changed": changed, "saveNotes": save_notes, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
             progress(74, "Checking files to write and restore")
             if not body.get("revertOthers") and "battle/battle_data_release.dat" in files and any(
                 entry["path"].startswith("object/") and entry["path"] not in files
@@ -1914,6 +1940,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if value.get(class_level_layout.KEY):
                     languages = [rel for rel in generated if rel.startswith("localize/LocalizeText_")]
                     next_state["applied"]["classLevelFiles"] = [class_level_layout.PATH, class_level_layout.PARTS, *class_xp_charms.files(languages)]
+                if value.get(second_skill_layout.KEY):
+                    next_state["applied"]["secondSkillFiles"] = [second_skill_layout.PARTS]
                 encounter_paths = world_map.owned_paths(value, meta.get('editor', {}))
                 if map_backdrops.ARCHIVE in generated:
                     encounter_paths.add(map_backdrops.ARCHIVE)

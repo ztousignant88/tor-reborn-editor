@@ -191,6 +191,7 @@ const translations = [
   ["Miscellaneous","その他","Divers","Verschiedenes","Varios","기타","杂项","雜項"],
   ["Mod Preparation","MOD作成準備","Préparation du mod","Mod-Vorbereitung","Preparación de mods","모드 준비","模组准备","模組準備"],
   ["Equipment Set Bonuses","装備セットボーナス","Bonus d’ensembles d’équipement","Ausrüstungssetboni","Bonificaciones de conjuntos de equipo","장비 세트 보너스","装备套装加成","裝備套裝加成"],
+  ["Equipment Mods","装備MOD","Mods d’équipement","Ausrüstungs-Mods","Mods de equipo","장비 모드","装备模组","裝備模組"],
   ["Special Characters Can Change Class","固有キャラのクラス変更","Changement de classe des personnages spéciaux","Klassenwechsel für besondere Charaktere","Cambio de clase de personajes especiales","특수 캐릭터 클래스 변경","特殊角色可转职","特殊角色可轉職"],
   ["Versus Mode","対戦モード","Mode Versus","Versus-Modus","Modo Versus","대전 모드","对战模式","對戰模式"],
   ["Enable Versus Mode","対戦モードを有効にする","Activer le mode Versus","Versus-Modus aktivieren","Activar modo Versus","대전 모드 활성화","启用对战模式","啟用對戰模式"],

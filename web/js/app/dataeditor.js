@@ -1586,7 +1586,12 @@ export class DataEditor {
     } else if (f.ref === 'effect' || f.ref === 'skill') {
       const ref = f.ref;
       const limit = 2 ** (8 * f.size) - 1;
-      const options = this.ctx.tables().lists[ref].filter(option => option.id <= limit).map(option => option.id ? {
+      // Equipment granted skills (Battle Ability 0x88, second slot 0x47): Support,
+      // Automatic and Passive skills without weapon or lore ranks. The current value stays.
+      const granted = kind === 'armament' && ref === 'skill' && (f.offset === 0x47 || f.offset === 0x88);
+      const grantable = id => id === value || (id < this.tables.skill.count
+        && [1, 5, 6].includes(this.tables.skill.row(id)[2]) && !this.tables.skill.row(id)[7]);
+      const options = this.ctx.tables().lists[ref].filter(option => option.id <= limit && (!granted || !option.id || grantable(option.id))).map(option => option.id ? {
         ...option, art: () => this.picture(ref, option.id, false),
       } : option);
       control = createPicker({ options, value, onChange: commit, allowRaw: f.size > 1 });

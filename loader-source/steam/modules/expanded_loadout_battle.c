@@ -36,7 +36,11 @@ static int loadout_extra_passive_bonus(const void *actor, const uint8_t *key_row
     typedef int (*GetMultiplier)(const uint8_t *, unsigned);
     UnitView storage;
     const UnitView *view = ((GetUnit)(mm_base + 0x3418c0))(actor, &storage);
-    if (view->blocked || !loadout_has_extension(view->unit)) return 0;
+    if (view->blocked) return 0;
+    /* Equipment skills ([EquipmentSkills]) share this relay; it may run without the
+     * eight-slot runtime, so the extra bank only counts while that runtime is active. */
+    const int items = ssk_item_passive_bonus(view->unit, keys, values, count);
+    if (!ssk_loadout_active || !loadout_has_extension(view->unit)) return items;
 
     const GetSkill skill_at = (GetSkill)(mm_base + 0x333690);
     const GetMultiplier multiplier_at = (GetMultiplier)(mm_base + 0x333850);
@@ -55,22 +59,24 @@ static int loadout_extra_passive_bonus(const void *actor, const uint8_t *key_row
             break;
         }
     }
-    return sum;
+    return sum + items;
 }
 
 static void loadout_collect_automatic(void *actions, const uint8_t *unit) {
     typedef void (*Collect)(void *, const uint8_t *);
     const Collect collect = (Collect)(mm_base + 0x44c790);
     collect(actions, unit);
-    if (!loadout_has_extension(unit)) return;
-
-    /* The stock builder also consults the status queue at unit+0x11a.
-     * It bounds the shared result at 14 entries and skips duplicate IDs. */
-    uint8_t copy[0x126];
-    memcpy(copy, unit, sizeof(copy));
-    memcpy(copy + LOADOUT_SKILL_AT, unit + LOADOUT_FIRST_EXTRA, LOADOUT_STOCK * LOADOUT_SKILL_SIZE);
-    memcpy(copy + LOADOUT_SPELL_AT, unit + LOADOUT_EXTRA_SPELL_AT, 2 * LOADOUT_STOCK);
-    collect(actions, copy);
+    if (ssk_loadout_active && loadout_has_extension(unit)) {
+        /* The stock builder also consults the status queue at unit+0x11a.
+         * It bounds the shared result at 14 entries and skips duplicate IDs. */
+        uint8_t copy[0x126];
+        memcpy(copy, unit, sizeof(copy));
+        memcpy(copy + LOADOUT_SKILL_AT, unit + LOADOUT_FIRST_EXTRA, LOADOUT_STOCK * LOADOUT_SKILL_SIZE);
+        memcpy(copy + LOADOUT_SPELL_AT, unit + LOADOUT_EXTRA_SPELL_AT, 2 * LOADOUT_STOCK);
+        collect(actions, copy);
+    }
+    /* Equipment skills ([EquipmentSkills]) share this hook. */
+    ssk_item_automatic(actions, unit);
 }
 
 /* Victory (0x440E10 -> 0x3322E0 -> 0x448100) lists the unit's weapon-skill

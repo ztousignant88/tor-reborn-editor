@@ -30,6 +30,7 @@ static int mm_install_expanded_loadout(const wchar_t *config) {
     }
     if (eqs_free_skill_installed) eqs_collect_equipped_skills = loadout_collect_active_skills;
     enemy_loadouts_expanded = 1;
+    ssk_loadout_active = 1;
     mm_log("Expanded Loadout: eight spell slots and eight skill slots enabled.\r\n");
     return 1;
 }

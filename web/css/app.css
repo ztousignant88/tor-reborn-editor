@@ -1005,3 +1005,7 @@ details[data-psp-section] > summary { cursor: pointer; }
 .random-battle-pick{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px 12px;align-items:center;padding:8px 12px}
 .random-battle-pick-row{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto}
 .enemy-proficiency-spread input{width:72px}
+/* Menu controls > Replace buff card objectives */
+.card-objectives{margin:-4px 0 8px 28px}
+.card-objective-list{padding:0 12px 4px}
+.card-objective-row{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:4px 0}

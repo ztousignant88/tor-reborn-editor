@@ -155,6 +155,10 @@ export const source = {
   async backups() {
     return (await (await check(await fetch('/api/backups', { headers: HEADERS }))).json()).files;
   },
+  /** The editor's menu loader left in the game by an earlier editor install this folder has no record of. */
+  async leftoverLoader() {
+    return (await (await check(await fetch('/api/backups', { headers: HEADERS }))).json()).loader ?? [];
+  },
   async restore() {
     return (await check(await fetch('/api/restore', { method: 'POST', headers: HEADERS }))).json();
   },

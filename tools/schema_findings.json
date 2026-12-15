@@ -1687,9 +1687,9 @@
    "key": "unused_passive_skill",
    "label": "Passive Skill (second slot)",
    "confidence": "confirmed",
-   "evidence": "0x3337d2, 0x33380b, 0x334682",
-   "notes": "The game still checks this skill as well as Battle Ability, so one item can carry two. Skill IDs up to 255 only. No stock item uses it. Not tested in game.",
-   "size": 1
+   "evidence": "0x3337d2, 0x33380b, 0x334682; item page 0x3f60ba -> 0x3f6190 call 0x2be350; 16-bit readers 0x46d58f, 0x4cd7fc, 0x5159c4, 0x5165b7 (byte 0x48 free in all 761 rows)",
+   "notes": "The game still checks this skill as well as Battle Ability, so one item can carry two. No stock item uses it. Tested in game 2026-12-14: any value crashes the item page when it switches to the skills/effects tab. The item page (0x3F604D) shows this slot in the Battle Ability box but sets its icon with 0x2BE350, the skill-list row setter, which looks up child parts (icon, learn_badge, rankup_badge, text_skill_lv_up_lv, text_skill_lv_up, text_skill_lv_max) and uses them without a null check. Battle Ability sets the same icon as a plain picture (0x2698B0). The page shows only this slot when both are set. Editor fix (2026-12-14): the Equipment second granted skill bug fix (loader module equipment_second_skill.c plus a copied spot in pt_item_info) draws Battle Ability normally and shows this skill beside it; it turns on when a project uses this slot. Widened 2026-12-14: with the Second granted skill switch (Integrated mods > Equipment Mods) the loader turns the game's twelve byte reads of +0x47 into word reads, so bytes 0x47-0x48 hold any skill number. Equipment grants support and automatic skills (separate switch, [EquipmentSkills]) also feeds Support/Automatic/Passive item skills without a rank category into the passive-stat tables (relays 0x389B5D, 0x38AD27, 0x38BA1E), the Automatic list (0x44C404) and the family tier check 0x331750 (9 call sites); same tier group = same family +0x58 or exclusion group +0x0D, highest wins. Not yet checked in game.",
+   "size": 2
   },
   {
    "key": "exceed_range",

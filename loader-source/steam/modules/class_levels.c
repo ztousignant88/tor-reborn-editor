@@ -18,7 +18,12 @@
  *
  * Option ActiveClassAtCharacterLevel: the current class also unlocks its
  * skills up to the character level (vanilla behaviour) without raising its
- * class level, so only earned class levels carry over to other classes. */
+ * class level, so only earned class levels carry over to other classes.
+ *
+ * The learned-skill set (+0x1FC) only ever grows in the game, so skills from
+ * before class levels and the active class's character-level skills used to
+ * follow a unit into every class. It is rebuilt from class levels on save load
+ * and on every skill refresh (class change); see cl_rebuild. */
 enum {
     CL_ARMY_UNITS = 0xEEE658, CL_STRIDE = 0x7E0, CL_COUNT = 105,
     CL_CLASS = 0x89, CL_LEVEL = 0x154, CL_TEMPLATE = 0x40, CL_BITS = 0x1FC,
@@ -89,17 +94,53 @@ static void cl_init(uint8_t *unit) {
     *cl_row(unit, CL_MARK_ROW) = CL_MARK;
 }
 
-/* Unlock a class's skills up to its class level, as a level-up would. */
+/* Learn routine 0x43F2E0(bits, {class, level, template}, list): sets the bit of
+ * each skill the class learns at or below the level and lists the new ones that
+ * have a rank row (skill +7), at most 100. Rank set-up 0x43F260 resets that row to
+ * rank 1, so a row that already holds a rank is never set up again: a skill that
+ * was dropped and is earned again keeps its old rank. */
 struct ClLearned { uint16_t skills[100]; uint32_t count; };
 _Static_assert(sizeof(uint16_t[100]) == 0xC8, "learned list layout: count at +0xC8");
+/* Skill rank rows (skill +7) are 1-38 in the game data: weapons 1-21 (a weapon
+ * and its "II" form share a row), 22-24 the monster lores, 38 Augment Darkness.
+ * Rows from CL_MARK_ROW up hold class XP, so they are never treated as ranks. */
+enum { CL_BITS_BYTES = 0x80, CL_WEAPON_ROWS = 21 };
+
+static EsTable cl_skills(void) { return es_table(0xd682f8, 0x66); }
+static unsigned cl_rank_row(const EsTable *skills, unsigned skill) {
+    unsigned row = skills->rows && skill < skills->count ? skills->rows[(size_t)skills->stride * skill + 7] : 0;
+    return row < CL_MARK_ROW ? row : 0;
+}
+static int cl_rank_kept(const EsTable *skills, const uint8_t *unit, unsigned skill) {
+    unsigned row = cl_rank_row(skills, skill);
+    return row && unit[CL_RANKS + row * 8] != 0;
+}
+static void cl_set_up_rank(const EsTable *skills, uint8_t *unit, unsigned skill) {
+    if (cl_rank_row(skills, skill) && !cl_rank_kept(skills, unit, skill))
+        ((ClRankInit)(mm_base + 0x43F260))(unit + CL_RANKS, (uint16_t)skill);
+}
+/* Leave rows that already hold a rank out of a caller's set-up list. The game
+ * never teaches a skill whose row already holds a rank by class level, so this
+ * only matters for a dropped skill that is earned again. */
+static void cl_keep_ranks(const uint8_t *unit, struct ClLearned *list) {
+    if (!list) return;
+    EsTable skills = cl_skills();
+    uint32_t count = list->count < 100 ? list->count : 100, kept = 0;
+    for (uint32_t i = 0; i < count; i++)
+        if (!cl_rank_kept(&skills, unit, list->skills[i])) list->skills[kept++] = list->skills[i];
+    list->count = kept;
+}
+
+/* Unlock a class's skills up to its class level, as a level-up would. */
 static void cl_unlock(uint8_t *unit, unsigned cls, unsigned level) {
     struct ClLearned learned;
     uint16_t info[3] = {(uint16_t)cls, (uint16_t)level, 0};
     memset(&learned, 0, sizeof learned);
     memcpy(&info[2], unit + CL_TEMPLATE, 2);
     cl_learn(unit + CL_BITS, info, &learned);
+    EsTable skills = cl_skills();
     for (uint32_t i = 0; i < learned.count && i < 100; i++)
-        ((ClRankInit)(mm_base + 0x43F260))(unit + CL_RANKS, learned.skills[i]);
+        cl_set_up_rank(&skills, unit, learned.skills[i]);
 }
 
 /* Keep the class ceiling tied to this particular unit, including in a
@@ -325,34 +366,159 @@ static uint8_t cl_item(uint8_t *unit, void *events, uint16_t item, uint32_t cap,
 }
 
 
-/* Level-up, refresh and class-change preview: use the class level, not the
- * character level, for roster units that have been set up. */
+/* The level a class teaches skills at: its earned level, capped at the
+ * character level. The caller passes the character level; with the option on,
+ * the active class unlocks up to it while it stays the active class. */
+static unsigned cl_skill_level(const uint8_t *unit, unsigned cls, unsigned asked) {
+    unsigned level = unit[CL_KEPT + cls];
+    if (level > unit[CL_LEVEL]) level = unit[CL_LEVEL];
+    if (cl_active_at_character_level && cls == unit[CL_CLASS] && asked > level) level = asked;
+    return level;
+}
+static int cl_set_up(uint8_t *unit) { return unit && cl_in_army(unit) && cl_marked(unit); }
+
+/* Level-up: use the class level, not the character level, for roster units
+ * that have been set up. */
 static uint32_t cl_learn_hook(uint8_t *bits, const uint8_t *info, void *out, uint8_t *unit) {
-    if (unit && cl_in_army(unit) && cl_marked(unit)) {
+    if (cl_set_up(unit)) {
         uint16_t copy[3];
         memcpy(copy, info, sizeof copy);
-        if (copy[0] < 256) {
-            unsigned level = unit[CL_KEPT + copy[0]];
-            if (level > unit[CL_LEVEL]) level = unit[CL_LEVEL];
-            /* The caller passes the character level. With the option on, the
-             * active class unlocks up to it; only earned class levels carry over. */
-            if (cl_active_at_character_level && copy[0] == unit[CL_CLASS] && copy[1] > level) level = copy[1];
-            copy[1] = (uint16_t)level;
-        }
-        return cl_learn(bits, copy, out);
+        if (copy[0] < 256) copy[1] = (uint16_t)cl_skill_level(unit, copy[0], copy[1]);
+        uint32_t learned = cl_learn(bits, copy, out);
+        cl_keep_ranks(unit, out);
+        return learned;
     }
     return cl_learn(bits, info, out);
+}
+
+static int cl_knows(const uint8_t *bits, unsigned skill) { return bits[skill >> 3] >> (skill & 7) & 1; }
+static unsigned cl_known(const uint8_t *bits) {
+    unsigned count = 0;
+    for (unsigned i = 0; i < CL_BITS_BYTES; i++)
+        for (unsigned b = bits[i]; b; b &= b - 1) ++count;
+    return count;
+}
+
+/* Learned skills (user, 14 December 2026: Lord may use skills from other
+ * classes, but Denam "shouldn't have the skills in other classes unless he
+ * levels those classes"; skills learned before class levels are dropped, weapon
+ * skills stay). The set becomes: weapon skills (rank rows 1-21) it already
+ * knew, every class's skills up to its earned level, and the class in `info`
+ * up to info's level. Lord still uses any skill learned in any class through
+ * its own skill column. Skills known before are set quietly; the others go
+ * through the game's routine into `out`, which the caller uses for rank set-up
+ * and its "learned" count. With `ranks`, newly earned skills of the other
+ * classes get their rank rows set up here. */
+static uint32_t cl_rebuild(uint8_t *unit, uint8_t *bits, const uint16_t *info, struct ClLearned *out, int ranks) {
+    uint8_t before[CL_BITS_BYTES], target[CL_BITS_BYTES];
+    struct ClLearned scratch;
+    uint16_t template_id;
+    EsTable skills = cl_skills(), classes = es_table(0xd68338, 0x54);
+    if (!skills.rows || !classes.rows) return cl_learn(bits, info, out);
+    memcpy(&template_id, unit + CL_TEMPLATE, 2);
+    memcpy(before, bits, sizeof before);
+    memset(bits, 0, CL_BITS_BYTES);
+    for (unsigned skill = 1; skill < CL_BITS_BYTES * 8; skill++) {
+        unsigned row = cl_rank_row(&skills, skill);
+        if (cl_knows(before, skill) && row && row <= CL_WEAPON_ROWS) bits[skill >> 3] |= (uint8_t)(1u << (skill & 7));
+    }
+    for (unsigned cls = 1; cls < 256 && cls < classes.count; cls++) {
+        unsigned level = unit[CL_KEPT + cls];
+        if (!level) continue;
+        if (level > unit[CL_LEVEL]) level = unit[CL_LEVEL];
+        uint16_t earned[3] = {(uint16_t)cls, (uint16_t)level, template_id};
+        memset(&scratch, 0, sizeof scratch);
+        cl_learn(bits, earned, &scratch);
+    }
+    if (ranks)
+        for (unsigned skill = 1; skill < CL_BITS_BYTES * 8; skill++)
+            if (cl_knows(bits, skill) && !cl_knows(before, skill)) cl_set_up_rank(&skills, unit, skill);
+    memcpy(target, bits, sizeof target);
+    memset(&scratch, 0, sizeof scratch);
+    cl_learn(target, info, &scratch);
+    for (unsigned i = 0; i < CL_BITS_BYTES; i++) bits[i] |= target[i] & before[i];
+    uint32_t learned = cl_learn(bits, info, out);
+    cl_keep_ranks(unit, out);
+    return learned;
+}
+
+static void cl_log_rebuild(const char *when, const uint8_t *unit, unsigned was, const uint8_t *before, const uint8_t *bits) {
+    unsigned dropped = 0, added = 0;
+    for (unsigned skill = 0; skill < CL_BITS_BYTES * 8; skill++) {
+        dropped += cl_knows(before, skill) && !cl_knows(bits, skill);
+        added += !cl_knows(before, skill) && cl_knows(bits, skill);
+    }
+    if (!dropped && !added) return;
+    char line[200];
+    snprintf(line, sizeof line, "Class levels: learned skills rebuilt %s: roster %u class %u level %u, %u -> %u (%u dropped, %u added).\r\n",
+             when, cl_index(unit), unit[CL_CLASS], unit[CL_LEVEL], was, cl_known(bits), dropped, added);
+    mm_log(line);
+}
+
+/* Refresh (class change): rebuild the unit's own set for the class being set up. */
+static uint32_t cl_refresh_hook(uint8_t *bits, const uint8_t *info, void *out, uint8_t *unit) {
+    if (!cl_set_up(unit) || bits != unit + CL_BITS) return cl_learn_hook(bits, info, out, unit);
+    uint16_t copy[3];
+    memcpy(copy, info, sizeof copy);
+    if (copy[0] >= 256) return cl_learn_hook(bits, info, out, unit);
+    copy[1] = (uint16_t)cl_skill_level(unit, copy[0], copy[1]);
+    uint8_t before[CL_BITS_BYTES];
+    memcpy(before, bits, sizeof before);
+    uint32_t learned = cl_rebuild(unit, bits, copy, out, 1);
+    cl_log_rebuild("on class change", unit, cl_known(before), before, bits);
+    return learned;
+}
+
+/* Lord preview (0x4405E0, used by the menu that lists which classes can use a
+ * skill; only Lord takes this path): "owns it now" OR "owns it after learning
+ * the other class". After a class change the set is rebuilt, so for another
+ * class the answer comes only from a rebuilt copy, where that class learns as
+ * the active class would (character level with the option on). */
+static uint32_t cl_preview_hook(uint8_t *bits, const uint8_t *info, void *out, uint8_t *unit) {
+    if (!cl_set_up(unit)) return cl_learn(bits, info, out);
+    uint16_t copy[3];
+    memcpy(copy, info, sizeof copy);
+    if (copy[0] >= 256) return cl_learn_hook(bits, info, out, unit);
+    unsigned earned = cl_skill_level(unit, copy[0], copy[1]);
+    if (!cl_active_at_character_level || copy[1] < earned) copy[1] = (uint16_t)earned;
+    return cl_rebuild(unit, bits, copy, out, 0);
+}
+typedef uint8_t (*ClKnows)(const uint8_t *, uint16_t);
+static uint8_t cl_preview_owns(const uint8_t *bits, uint16_t skill, void *unused, const uint8_t *target) {
+    (void)unused;
+    uint8_t *unit = (uint8_t *)bits - CL_BITS;
+    if (target && cl_set_up(unit) && target[0x49] != unit[CL_CLASS]) return 0;
+    return ((ClKnows)(mm_base + 0x43F2B0))(bits, skill);
+}
+
+/* Save load: the bits and rank table load before the kept levels, so rebuild
+ * here for the active class, then set up the ranks a refresh would. */
+static void cl_rebuild_loaded(uint8_t *unit) {
+    unsigned cls = unit[CL_CLASS];
+    if (!cl_set_up(unit) || !cls) return;
+    uint8_t *bits = unit + CL_BITS, before[CL_BITS_BYTES];
+    uint16_t info[3] = {(uint16_t)cls, (uint16_t)cl_skill_level(unit, cls, unit[CL_LEVEL]), 0};
+    struct ClLearned list;
+    memcpy(&info[2], unit + CL_TEMPLATE, 2);
+    memcpy(before, bits, sizeof before);
+    memset(&list, 0, sizeof list);
+    cl_rebuild(unit, bits, info, &list, 1);
+    EsTable skills = cl_skills();
+    for (uint32_t i = 0; i < list.count && i < 100; i++) cl_set_up_rank(&skills, unit, list.skills[i]);
+    cl_log_rebuild("on load", unit, cl_known(before), before, bits);
 }
 
 static void cl_after_load(uint8_t *kept, uint32_t version, void *stream) {
     cl_load_kept(kept, version, stream);
     cl_init(kept - CL_KEPT);
     cl_sync_saved(kept - CL_KEPT);
+    cl_rebuild_loaded(kept - CL_KEPT);
 }
 static void cl_after_old_load(uint8_t *kept) {
     cl_clear_kept(kept);
     cl_init(kept - CL_KEPT);
     cl_sync_saved(kept - CL_KEPT);
+    cl_rebuild_loaded(kept - CL_KEPT);
 }
 static uint32_t cl_after_create_xp(uint8_t *unit, void *results, uint32_t amount, uint32_t cap, void *extra) {
     uint32_t result = cl_add_xp(unit, results, amount, cap, extra);
@@ -374,6 +540,8 @@ enum {
     CL_ID_BACK_1 = 0x5A4DAEFEu, CL_ID_FRONT_1 = 0x2D4A9E68u,
     CL_ID_BACK_2 = 0x443B5BA6u, CL_ID_FRONT_2 = 0x333C6B30u,
     CL_TOTAL_XP = 0x7DC, CL_ID_CLASS_NAME = 0x8000B2F1u,
+    CL_ID_EXP_NUM = 0x43569FBFu, /* cl_grp_exp_num (node 1416): value, slash, max */
+    CL_ID_EXP_GROUP = 0xB32E0BCBu, /* cl_grp_exp (node 1400): caption, numbers and bar */
 };
 typedef uint64_t (*ClSetNumber)(void *, int);
 typedef void (*ClSetGauge)(void *, int);
@@ -739,7 +907,7 @@ static void cl_fill_header(uint8_t *screen, uint8_t *character, uint8_t *preview
     void *pieces = screen + 0x110;
     uint8_t *unit = character - CL_TEMPLATE;
     unsigned level, cur, max;
-    int pct;
+    int pct, capped = 0;
     const struct ClGain *hover = NULL;
     if (cl_item_preview && (preview == cl_item_preview || character == cl_item_preview)) {
         uint8_t *copy = (preview == cl_item_preview ? preview : character) - CL_TEMPLATE;
@@ -760,11 +928,15 @@ static void cl_fill_header(uint8_t *screen, uint8_t *character, uint8_t *preview
             max = top > 1 ? cl_xp_for(top) - cl_xp_for(top - 1) : 0;
             cur = max;
             pct = 100;
+            capped = !hover;
         }
     } else {
         /* Guests and others: Class levels does not apply; mirror the character row. */
         cl_progress(*(uint32_t *)(unit + CL_TOTAL_XP), &level, &cur, &max, &pct);
         level = (unsigned)shown_level;
+        unsigned cap = cl_union();
+        capped = !max || (cap && level >= cap);
+        if (capped) pct = 100;
     }
     unsigned levels = hover ? hover->end - hover->start : 0;
     int gold = pct, blue = 0;
@@ -780,6 +952,17 @@ static void cl_fill_header(uint8_t *screen, uint8_t *character, uint8_t *preview
     cl_visible(find(pieces, CL_LV_BLUE), levels != 0);
     cl_visible(find(pieces, CL_LV_EFFECT), 0);
     cl_delta(pieces, CL_LV_DIFF, CL_LV_PLUS, CL_LV_DELTA, levels);
+    /* The game hides the character's whole EXP group (grp_exp) when the unit
+     * has no army roster record: enemies, for example. It looks the unit up
+     * with 31E4A0 and hides grp_exp on a miss (52AD85 -> 52BF90 -> 52C39B).
+     * Do the same for the class row. The widgets persist while paging between
+     * units, so show it again for roster units. */
+    typedef void *(*ClRoster)(void *, const uint8_t *);
+    int roster = hover || ((ClRoster)(mm_base + 0x31E4A0))(mm_base + 0xED3960, character) != NULL;
+    cl_visible(find(pieces, CL_ID_EXP_GROUP), roster);
+    /* At the cap the game hides the character row's numbers (value, slash and
+     * max, group grp_exp_num) and fills the bar (52C364). Do the same here. */
+    cl_visible(find(pieces, CL_ID_EXP_NUM), !capped);
     cl_visible(find(pieces, CL_ID_EXP), !hover);
     cl_visible(find(pieces, CL_EXP_BLUE), hover != NULL);
     cl_visible(find(pieces, CL_EXP_EFFECT), 0);
@@ -1025,16 +1208,17 @@ static int mm_install_class_levels(const wchar_t *config) {
         {0x4e6391, 0x536270, 0, (void *)cl_charm_tick},    /* active Charm controller update */
         {0x31c105, 0x43fe50, 0, (void *)cl_award},          /* battle XP share */
         {0x441a88, 0x43f2e0, 1, (void *)cl_learn_hook},      /* level-up: unit in r13 */
-        {0x44141f, 0x43f2e0, 2, (void *)cl_learn_hook},      /* refresh: unit in rbp */
-        {0x44070f, 0x43f2e0, 3, (void *)cl_learn_hook},      /* preview: unit in rdi */
+        {0x44141f, 0x43f2e0, 2, (void *)cl_refresh_hook},    /* refresh: unit in rbp */
+        {0x44070f, 0x43f2e0, 3, (void *)cl_preview_hook},    /* preview: unit in rdi */
+        {0x440658, 0x43f2b0, 4, (void *)cl_preview_owns},    /* preview "owns now": class record in rbx */
         {0x44022d, 0x43df70, 0, (void *)cl_after_load},      /* load kept levels */
         {0x440234, 0x43e8b0, 0, (void *)cl_after_old_load},  /* old save: cleared */
         {0x31bfa2, 0x43fe50, 0, (void *)cl_after_create_xp}, /* new unit above level 1 */
         {0x31bfb1, 0x4413e0, 0, (void *)cl_after_create},    /* new level-1 unit */
     };
-    /* mov r9, r13 / rbp / rdi for skill learning */
+    /* mov r9, r13 / rbp / rdi for skill learning, rbx for the preview class record */
     static const unsigned char movs[][3] = {
-        {0x4d,0x89,0xe9},{0x49,0x89,0xe9},{0x49,0x89,0xf9}
+        {0x4d,0x89,0xe9},{0x49,0x89,0xe9},{0x49,0x89,0xf9},{0x49,0x89,0xd9}
     };
     const unsigned count = sizeof sites / sizeof sites[0];
     for (unsigned i = 0; i < count; i++) {
@@ -1076,8 +1260,8 @@ static int mm_install_class_levels(const wchar_t *config) {
         }
     }
     cl_install_header();
-    char line[160];
-    snprintf(line, sizeof line, "Class levels enabled (charms 1727-1731, class-only charm motion, capped class XP, results, XP rate %u%%, catch-up %u%%, active at character level: %s).\r\n",
+    char line[256];
+    snprintf(line, sizeof line, "Class levels enabled (charms 1727-1731, class-only charm motion, capped class XP, results, XP rate %u%%, catch-up %u%%, active at character level: %s, learned skills follow class levels).\r\n",
              cl_rate, cl_catch_up_rate, cl_active_at_character_level ? "on" : "off");
     mm_log(line);
     return 1;

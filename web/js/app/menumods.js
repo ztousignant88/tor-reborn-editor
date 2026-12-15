@@ -1,5 +1,7 @@
 import {source}from '../game/source.js';
-import {randomBattleDefaults,randomBattleValuesChanged} from '../game/randombattles.js';
+import {randomBattleDefaults,randomBattleValuesChanged,CARD_CONDITION,HIDDEN_CONDITIONS} from '../game/randombattles.js';
+import {ConditionsData} from '../game/battleconditions.js';
+import {CARD_REPLACEMENTS_DEFAULT,CARD_REPLACEMENTS_MAX,cardReplacementCounts} from '../game/cardobjectives.js';
 import {createPicker} from '../ui/picker.js';
 import { uiText } from '../ui/interface-language.js';
 import {renderEnemyLevels} from './enemylevels.js';
@@ -68,12 +70,15 @@ const options=[
  ["orcAgile", "Orcs are Agile 3/4", "Every orc (Uruks included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
  ["skeletonAgile", "Skeletons are Agile 3/4", "Every skeleton (Wights included) moves with Agile 3/4 instead of its class's walking type. Flying, floating or teleporting units keep those, and movement items still apply. Applies to enemies too."],
  ["oneSexClasses", "One-sex classes", "A class whose Races-tab menu art is None for one sex (or race) is left out of that unit's Change Class list, instead of showing a placeholder picture. Use it for male-only or female-only classes: set the other sex's menu art to None. The stock game always has art where a class is allowed, so nothing else changes."],
+ ["equipmentSecondSkillFix", "Second granted skill", "Lets equipment use its second granted skill. Fixes the item page crash, shows the skill beside the Battle Ability on the item page and in the shop with its own F1 help point and status icon, and lets the slot hold any skill number. Turns on automatically when any item in the project uses the second slot, because the item page crashes without it."],
+ ["equipmentSkillTypes", "Equipment grants support and automatic skills", "Battle Ability and the second granted skill can also grant Support and Automatic skills, such as resist skills, Rampart Aura and Berserk, not only Passive ones. Skills with weapon or lore ranks stay out. When the unit already has a skill of the same line, only the higher tier counts. Off: equipment grants only what the game normally allows."],
  ["dorgaluaXLFix", "XL Dorgalua fix", "Prevents recruited XL Dorgalua from crashing the game on load and gives him access to Umbra, Exhalatio and Deathproof. Uses his native punch as a fallback for armed counterattacks to prevent the battle from freezing."],
 ];
 const aiKeys=new Set(['aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights']);
 const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix','genericClassBodies']);
+const equipmentKeys=new Set(['equipmentSecondSkillFix','equipmentSkillTypes']);
 const miscKeys=new Set(['floatHoverFix','gremlinFly','faerieFly','ghostTeleport','lizardmanAgile','lamiaAgile','orcAgile','skeletonAgile','oneSexClasses']);
-const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':'menu')===scope);
+const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':equipmentKeys.has(key)?'equipment':'menu')===scope);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enemyEquipmentOptions=[
  ['enemyRandomEquipment', 'Randomize enemy auto equipment', 'Rolls among eligible pieces at the highest available tier for each empty auto-equipment slot. Set matching minimum levels under Auto Loadouts → Equipment pool to give enemies more choices.', 5],
@@ -111,7 +116,7 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
+const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,cardObjectiveReplace:false,cardObjectiveReplacements:[...CARD_REPLACEMENTS_DEFAULT],fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,equipmentSecondSkillFix:false,equipmentSkillTypes:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
 export class MenuMods{
  constructor(info,saved){
   this.info=info;this.saved=saved;this.value={...empty(),versusEnabled:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
@@ -177,6 +182,7 @@ export class MenuMods{
   if(scope==='ai'&&(this.value.trapAiEnabled!==saved.trapAiEnabled||this.value.trapAiProfile!==saved.trapAiProfile))return true;
   if(scope==='ai'&&(this.value.aiPlusProfiles!==saved.aiPlusProfiles||JSON.stringify(this.value.aiPlusReplacements??[])!==JSON.stringify(saved.aiPlusReplacements??[])))return true;
   if(scope==='menu'&&(this.value.expandedBattleLimit!==saved.expandedBattleLimit||this.shopHiringDirty))return true;
+  if(scope==='menu'&&(!!this.value.cardObjectiveReplace!==!!saved.cardObjectiveReplace||JSON.stringify(this.value.cardObjectiveReplacements??CARD_REPLACEMENTS_DEFAULT)!==JSON.stringify(saved.cardObjectiveReplacements??CARD_REPLACEMENTS_DEFAULT)))return true;
   return scopedOptions(scope).some(([key])=>!!this.value[key]!==!!saved[key]);
  }
  removeAIPlus(replacements){
@@ -235,6 +241,7 @@ export class MenuMods{
   if ((this.info.hardModeVersion??0)<3) delete settings.enemyItemPool;
   if ((this.info.hardModeVersion??0)<4) delete settings.enemyProficiencyLevel;
   if ((this.info.hardModeVersion??0)<12) delete settings.enemyProficiencySpread;
+  if (!this.info.cardObjectivesVersion) { delete settings.cardObjectiveReplace; delete settings.cardObjectiveReplacements; }
   if ((this.info.hardModeVersion??0)<5) delete settings.enemyRandomEquipment;
   if ((this.info.hardModeVersion??0)<6) for (const key of ["enemyAutoGear", "enemyAutoRareGear", "enemyAutoAccessories", "enemyAutoMovement"]) delete settings[key];
   if ((this.info.hardModeVersion??0)<7) delete settings.enemyForceCrestOfFire;
@@ -705,7 +712,7 @@ export class MenuMods{
     if(!this.info.project)hint=' Open a project to enable this feature.';
     else if(!this.info.expandedBattlesSupported)hint=' Requires Tactics Ogre Reborn on Steam 1.0.8.';
    }
-   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${esc(uiText(label))}</b><small>${esc(uiText(about))}${hint}</small></span></label>`;
+   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${esc(uiText(label))}</b><small>${esc(uiText(about))}${hint}</small></span></label>`+(key==='disableBuffCardSpawns'?this.cardObjectivesHtml(readOnly):'');
   };
   const choices=scopedOptions(scope);
   detail.innerHTML=`${!this.supported?'<p class="hint warn">Restart the editor server to enable runtime options.</p>':''}${this.saved?.error?`<p class="hint warn">${esc(this.saved.error)}</p>`:''}${choices.map(option).join('')}${resetLabel?`<div class="data-actions"><button data-native ${!choices.some(([key])=>this.value[key])||readOnly?'disabled':''}>${resetLabel}</button></div>`:''}<p class="hint">${this.dirtyIn(scope)?'Unsaved choices. Use the main Save button.':'Choices are saved.'} ${applyHint}</p>`;
@@ -719,5 +726,52 @@ export class MenuMods{
   };
   const reset=detail.querySelector('[data-native]');
   if(reset)reset.onclick=()=>{if(ed.ctx.readOnly?.())return;for(const [key]of choices)this.value[key]=false;onChange();};
+  this.wireCardObjectives(detail,onChange,ed,readOnly);
+ }
+ // Menu controls > Disable battlefield card spawns > Replace buff card objectives (loader module card_objectives.c).
+ cardObjectivesHtml(readOnly){
+  if(!this.value.disableBuffCardSpawns||!this.info.cardObjectivesVersion)return '';
+  const on=!!this.value.cardObjectiveReplace,list=this.value.cardObjectiveReplacements??CARD_REPLACEMENTS_DEFAULT;
+  const rows=list.map((_,i)=>`<div class="card-objective-row"><span class="muted">${esc(uiText(i?'If the battle already shows that':'Replace with'))}</span><span data-card-replacement="${i}"></span><button type="button" class="ghost" data-card-remove="${i}" aria-label="Remove replacement ${i+1}" ${readOnly||list.length<2?'disabled':''}>Remove</button></div>`).join('');
+  return `<div class="card-objectives"><label class="menu-mod-option"><input type="checkbox" data-card-objectives ${on?'checked':''} ${readOnly?'disabled':''}><span><b>${esc(uiText('Replace buff card objectives'))}</b><small>${esc(uiText('With cards off, “Obtain a buff card.” can’t be completed. This swaps it for another objective in every battle. Each battle keeps its own reward, and objectives already completed stay completed. Turn it off to bring the card objectives back. Restart the game after applying.'))}</small></span></label>${on?`<div class="card-objective-list">${rows}<p><button type="button" data-card-add ${readOnly||list.length>=CARD_REPLACEMENTS_MAX?'disabled':''}>Add another</button></p><p class="muted" data-card-summary></p></div>`:''}</div>`;
+ }
+ wireCardObjectives(detail,onChange,ed,readOnly){
+  const box=detail.querySelector('.card-objectives');if(!box)return;
+  const toggle=box.querySelector('[data-card-objectives]');
+  toggle.onchange=()=>{
+   if(readOnly)return;
+   this.value.cardObjectiveReplace=toggle.checked;
+   if(!Array.isArray(this.value.cardObjectiveReplacements)||!this.value.cardObjectiveReplacements.length)this.value.cardObjectiveReplacements=[...CARD_REPLACEMENTS_DEFAULT];
+   onChange();
+  };
+  if(!this.value.cardObjectiveReplace)return;
+  let data=null;try{data=new ConditionsData(ed.dat);}catch{}
+  const texts=ed.ctx.tables?.()?.texts;
+  const name=id=>{try{return data&&texts?data.conditionText(id,texts):`Objective ${id}`;}catch{return `Objective ${id}`;}};
+  const list=this.value.cardObjectiveReplacements,count=data?data.tables[69].count:256;
+  const allowed=id=>id<count&&id!==CARD_CONDITION&&!HIDDEN_CONDITIONS.includes(id);
+  for(const host of box.querySelectorAll('[data-card-replacement]')){
+   const i=Number(host.dataset.cardReplacement);
+   const options=Array.from({length:count-1},(_,k)=>k+1).filter(id=>allowed(id)&&(id===list[i]||!list.includes(id))).map(id=>({id,name:name(id)}));
+   const picker=createPicker({options,value:list[i],allowRaw:false,onChange:id=>{if(readOnly)return;this.value.cardObjectiveReplacements=list.map((c,k)=>k===i?Number(id):c);onChange();}});
+   picker.disabled=readOnly;picker.setAttribute('aria-label',`Replacement objective ${i+1}`);host.append(picker);
+  }
+  for(const button of box.querySelectorAll('[data-card-remove]'))button.onclick=()=>{
+   if(readOnly||list.length<2)return;
+   const i=Number(button.dataset.cardRemove);this.value.cardObjectiveReplacements=list.filter((_,k)=>k!==i);onChange();
+  };
+  const add=box.querySelector('[data-card-add]');
+  if(add)add.onclick=()=>{
+   if(readOnly||list.length>=CARD_REPLACEMENTS_MAX)return;
+   const next=[10,13,55,...Array.from({length:count-1},(_,k)=>k+1)].find(id=>allowed(id)&&!list.includes(id));
+   if(next!==undefined){this.value.cardObjectiveReplacements=[...list,next];onChange();}
+  };
+  const summary=box.querySelector('[data-card-summary]');
+  if(summary&&data){
+   const {counts,kept}=cardReplacementCounts(data,list);
+   const parts=[...counts].filter(([,n])=>n).map(([c,n])=>`${n} become “${name(c)}”`);
+   const first=`In this project’s battles: ${parts.join(', ')||'no card objectives'}${kept?`; ${kept} stay “Obtain a buff card.”, because every listed objective is already shown there`:''}`;
+   summary.textContent=`${first}${/[.!?]”?$/.test(first)?'':'.'} A battle that already shows an objective gets the next one in the list.`;
+  }
  }
 }

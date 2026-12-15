@@ -7,6 +7,7 @@ import {itemIcon} from '../game/icons.js';
 import {textureCanvas} from '../ui/texcanvas.js';
 import {parseXlce,view} from '../lib/pakd.js';
 import {CARD_CONDITION,RANDOM_STAGES,restoredAndEmpty} from '../game/randombattles.js';
+import {cardReplacementList,cardReplacements} from '../game/cardobjectives.js';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const chapters=['Chapter 1','Chapter 2','Chapter 3','Chapter 4','CODA'];
 export class BattleConditionsPanel{
@@ -46,8 +47,27 @@ export class BattleConditionsPanel{
     const rewards=Array.from({length:data.tables[70].count-1},(_,i)=>({id:i+1,name:data.rewardText(i+1,tables),art:async()=>{const r=data.tables[70].row(i+1);if(r[1]!==1)return null;const id=view(r).getUint16(2,true),t=data.dat.pakd.entries[id>=1000?13:11]?.data,n=id>=1000?id-1000:id;if(!t)return null;const table=parseXlce(t);if(n>=table.count)return null;const row=table.row(n),a=await itemIcon(view(row).getUint16(id>=1000?0x16:0x70,true),row[id>=1000?0x18:0x73]);return a.texture?textureCanvas(a.texture,.5):null;}}));
     const fromPool=id=>{const p=data.pool(id);return {draw:p.draw,entries:p.pairs.map(n=>({...data.pair(n)}))};};
     let variant=Number($('[data-variant]').value),pool=fromPool(brief.pools[Math.max(0,variant)]);draft.set(variant,pool);
-    const cardWarn=document.createElement('p');cardWarn.className='hint warn';cardWarn.textContent='Buff card spawns are off in this project (Menu controls › Disable battlefield card spawns), so “Obtain a buff card.” can’t be completed in most battles.';$('[data-bonuses]').after(cardWarn);
-    const updateCardWarn=()=>cardWarn.hidden=!(ctx.menuMods?.()?.disableBuffCardSpawns&&pool.entries.some(e=>e.condition===CARD_CONDITION));
+    const cardWarn=document.createElement('p');cardWarn.className='hint warn';$('[data-bonuses]').after(cardWarn);
+    // With "Replace buff card objectives" on, say what the card objective becomes in game (as the loader picks it).
+    let cardMap=null;
+    const updateCardWarn=()=>{
+      const mods=ctx.menuMods?.(),cards=!!mods?.disableBuffCardSpawns&&pool.entries.some(e=>e.condition===CARD_CONDITION);
+      cardWarn.hidden=!cards;if(!cards)return;
+      const list=cardReplacementList(mods);
+      if(!list){cardWarn.className='hint warn';cardWarn.textContent='Buff card spawns are off in this project (Menu controls › Disable battlefield card spawns), so “Obtain a buff card.” can’t be completed in most battles.';return;}
+      try{cardMap??=cardReplacements(data,list);}catch{cardMap=new Map();}
+      let saved=[];try{saved=data.pool(brief.pools[Math.max(0,variant)]).pairs;}catch{}
+      const sameAs=(id,e)=>{try{const p=data.pair(id);return p.condition===e.condition&&p.reward===e.reward;}catch{return false;}};
+      const picks=pool.entries.filter(e=>e.condition===CARD_CONDITION).map(e=>{
+        const others=new Set(pool.entries.filter(x=>x!==e).map(x=>x.condition));
+        const pair=saved.find(id=>sameAs(id,e)),known=pair===undefined?undefined:cardMap.get(pair);
+        return known!=null&&!others.has(known)?known:list.find(c=>c<data.tables[69].count&&!others.has(c))??null;
+      });
+      const kept=picks.includes(null);
+      cardWarn.className=kept?'hint warn':'hint';
+      cardWarn.textContent=kept?'Buff card spawns are off, and every replacement objective in Menu controls is already shown here, so “Obtain a buff card.” stays and can’t be completed.'
+        :`Buff card spawns are off, so in game “Obtain a buff card.” here becomes ${[...new Set(picks)].map(c=>`“${data.conditionText(c,texts)}”`).join(' / ')} (Menu controls › Replace buff card objectives). The reward stays the same.`;
+    };
     const renderBonuses=()=>{
       $('[data-draw]').value=pool.draw;const box=$('[data-bonuses]');box.replaceChildren();
       pool.entries.forEach((entry,i)=>{const row=document.createElement('div');row.className='condition-bonus-row';row.innerHTML=`<label>Objective ${i+1}<span data-condition></span></label><label>Reward<span data-reward></span></label><button type="button" class="ghost" aria-label="Remove bonus ${i+1}">Remove</button>`;

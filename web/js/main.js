@@ -1272,12 +1272,18 @@ async function savePending({ quiet = false } = {}) {
 
 async function restore() {
   const files = await source.backups();
-  if (!files.length) { toast('No backups yet: nothing has been changed by the editor.'); return; }
-  const ok = confirm(`Restore ${files.length} original file${files.length > 1 ? 's' : ''} from the editor's backups?\n\n${files.slice(0, 12).join('\n')}${files.length > 12 ? '\n…' : ''}\n\nUnsaved edits will be discarded.`);
+  const loader = await source.leftoverLoader();
+  if (!files.length && !loader.length) { toast('No backups yet: nothing has been changed by the editor.'); return; }
+  const leftover = loader.length ? `Remove the menu loader an earlier editor install left beside the game (this editor folder has no record of it):\n${loader.join(', ')}\n\nThat install's changes to game files can only be put back from its backups. If some stay, use Steam: right-click Tactics Ogre: Reborn → Properties → Installed Files → Verify integrity of game files.` : '';
+  const ok = confirm([
+    files.length ? `Restore ${files.length} original file${files.length > 1 ? 's' : ''} from the editor's backups?\n\n${files.slice(0, 12).join('\n')}${files.length > 12 ? '\n…' : ''}` : '',
+    leftover, 'Unsaved edits will be discarded.',
+  ].filter(Boolean).join('\n\n'));
   if (!ok) return;
-  const { restored, skippedSaves } = await source.restore();
+  const { restored, runtimeFiles, skippedSaves } = await source.restore();
   const warning = skippedSaves?.length ? ` Mod compatibility could not be checked for ${skippedSaves.join(', ')}.` : '';
-  toast(`Restored ${restored.length} file${restored.length > 1 ? 's' : ''}.${warning} Reloading…`);
+  const removed = runtimeFiles?.length && !restored.length ? `Removed the old menu loader (${runtimeFiles.join(', ')}).` : `Restored ${restored.length} file${restored.length > 1 ? 's' : ''}.`;
+  toast(`${removed}${warning} Reloading…`);
   leaving = true;
   setTimeout(() => location.reload(), warning ? 3500 : 800);
 }

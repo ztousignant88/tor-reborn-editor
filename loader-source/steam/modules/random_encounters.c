@@ -1369,7 +1369,7 @@ static void mm_install_random_encounters(const wchar_t *config) {
         AddVectoredExceptionHandler(1, re_fault);
         mm_log("Random encounters: crash log on.\r\n");
     }
-    char line[300], chance[32];
+    char line[512], chance[32]; /* the longest settings line is about 400 characters */
     char bonus_text[96] = "off";
     if (re_bonus && re_bonus_list.count == 1)
         snprintf(bonus_text, sizeof bonus_text, "condition %u / reward %u%s", re_bonus_list.condition[0],
@@ -1381,7 +1381,7 @@ static void mm_install_random_encounters(const wchar_t *config) {
         snprintf(chance, sizeof chance, "PSP per battle");
     else
         snprintf(chance, sizeof chance, "%u of 100 for all", re_chance);
-    snprintf(line, sizeof line,
+    int length = snprintf(line, sizeof line,
              "Random encounters: PSP battle bank %s; places open %s; flag repair %s; retreat %s; "
              "PSP battles %s; enemy skills %s; bonus objectives %s; weather rule %s; chance %s; rolls %s.\r\n",
              re_log_only ? "logging rolls only" : "enabled",
@@ -1389,5 +1389,7 @@ static void mm_install_random_encounters(const wchar_t *config) {
              re_retreat ? "allowed" : "off", re_psp_battles ? "restored" : "off", re_enemy_skills ? "on" : "off",
              bonus_text, re_ignore_weather ? "ignored (test)" : "on", chance,
              re_smart ? "at the last stop only (Smart Encounters)" : "at every stop");
+    if (length < 0 || length >= (int)sizeof line) /* cut short: still end the line */
+        memcpy(line + sizeof line - 6, "...\r\n", 6);
     mm_log(line);
 }

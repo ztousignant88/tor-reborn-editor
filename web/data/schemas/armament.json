@@ -1828,10 +1828,10 @@
      "key": "unused_passive_skill",
      "label": "Passive Skill (second slot)",
      "offset": 71,
-     "size": 1,
+     "size": 2,
      "type": "uint",
      "ref": "skill",
-     "notes": "The game still checks this skill as well as Battle Ability, so one item can carry two. Skill IDs up to 255 only. No stock item uses it. Not tested in game.",
+     "notes": "The game still checks this skill as well as Battle Ability, so one item can carry two. Bytes 0x47-0x48: the Second granted skill loader fix reads it as a 16-bit skill number (0x48 is zero in every stock row). No stock item uses it. Confirmed in game 2026-12-14.",
      "confidence": "confirmed"
     },
     {

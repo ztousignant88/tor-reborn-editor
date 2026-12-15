@@ -49,8 +49,8 @@ export function extendMappedSchemas(schemas) {
   }
   update('effect', 0x7c, { label: 'Required class', notes: 'Limits use to the selected class. Any class clears this restriction.' });
   update('effect', 0xa6, { label: 'Use alternate target rule (Likely)', notes: 'This switches a target check to rule 26 in the traced path. Stock Sacrifice and Lingering Kiss use it.' });
-  update('armament', 0x47, { label: 'Granted skill (second slot)', notes: 'The game checks this slot alongside the primary granted skill. It stores skill IDs 0–255.' });
-  update('armament', 0x88, { label: 'Granted skill', notes: 'Grants the selected skill while this equipment is used. On Use Effect selects a separate action.' });
+  update('armament', 0x47, { size: 2, label: 'Granted skill (second slot)', notes: 'A second granted skill, checked alongside the first. It uses bytes 0x47-0x48, so it can hold any skill number (byte 0x48 is free in every stock item). The stock item page crashes when this slot is used, so applying a project that uses it turns on Second granted skill (Integrated mods > Equipment Mods), which also shows the skill beside the Battle Ability with its own F1 help point and status icon. Normally only Passive skills work here; turn on Equipment grants support and automatic skills to also use Support and Automatic skills.' });
+  update('armament', 0x88, { label: 'Granted skill', notes: 'Grants the selected skill while this equipment is used. Normally only Passive skills work here; with Equipment grants support and automatic skills (Integrated mods > Equipment Mods) Support and Automatic skills also work. Skills with weapon or lore ranks are left out of the list. On Use Effect selects a separate action.' });
   update('armament', 0x67, { ref: 'weaponSound' });
   update('armament', 0x70, { ref: 'inventoryIcon' });
   update('commodity', 0x16, { ref: 'inventoryIcon' });

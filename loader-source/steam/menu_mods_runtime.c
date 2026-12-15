@@ -172,6 +172,7 @@ static int mm_install_fast_forward(void){
 #include "battle_capacity/battle_capacity.h"
 #include "modules/archer_range.c"
 #include "modules/buff_card_spawns.c"
+#include "modules/card_objectives.c"
 #include "modules/starting_status.c"
 #include "modules/world_map_battles.c"
 #include "modules/random_encounters.c"
@@ -197,6 +198,7 @@ static int mfx_spellbook_capacity_active;
 #include "modules/equipment_sets.c"
 #include "modules/skill_slots.c"
 #include "modules/class_levels.c"
+#include "modules/equipment_second_skill.c"
 #include "modules/enemy_careers.c"
 
 /* Both callers already validated allegiance, recruitability, statuses
@@ -240,6 +242,7 @@ static void mm_install_recruit_cheat(void) {
 #include "../battle_effect_text.h"
 #undef MOD_EFFECT_TEXT_SITES
 #include "modules/expanded_loadout_runtime.c"
+#include "modules/equipment_skills_install.c"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -301,6 +304,8 @@ static DWORD WINAPI mm_initialize(void *module){
         mm_install_offhand_damage_fix();
     if (GetPrivateProfileIntW(L"ArmorResistanceFix", L"Enabled", 0, config))
         mm_install_armor_resistance_fix();
+    if (GetPrivateProfileIntW(L"EquipmentSecondSkill", L"Enabled", 0, config))
+        mm_install_equipment_second_skill();
     mm_install_race_movement(config);
     if (GetPrivateProfileIntW(L"DorgaluaXLFix", L"Enabled", 0, config))
         mm_install_dorgalua_xl();
@@ -351,7 +356,7 @@ static DWORD WINAPI mm_initialize(void *module){
         ExitProcess(ERROR_BAD_FORMAT);
     }
     if(GetPrivateProfileIntW(L"HardMode",L"EnemyArcherRange",0,config))mm_install_archer_range();
-    if(GetPrivateProfileIntW(L"BuffCardSpawns",L"Disabled",0,config))mm_disable_buff_card_spawns();
+    if(GetPrivateProfileIntW(L"BuffCardSpawns",L"Disabled",0,config)){mm_disable_buff_card_spawns();mm_install_card_objectives(config);}
     mm_install_starting_status(config);
     mm_install_enemy_starting_cards(config);
     if (GetPrivateProfileIntW(L"GuaranteedRecruit", L"Enabled", 0, config)) mm_install_recruit_cheat();
@@ -391,6 +396,8 @@ static DWORD WINAPI mm_initialize(void *module){
                     L"Tactics Ogre Reborn", MB_OK | MB_ICONERROR);
         ExitProcess(ERROR_BAD_FORMAT);
     }
+    /* After the eight-slot runtime: it shares four of these hooks. */
+    if (GetPrivateProfileIntW(L"EquipmentSkills", L"Enabled", 0, config)) mm_install_equipment_skills();
     if(!GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)){mm_log("Fast Forward module disabled by config.\r\n");return 0;}
     (void)mm_install_fast_forward();
     return 0;

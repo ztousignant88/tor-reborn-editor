@@ -147,25 +147,46 @@ export class Projects {
     }
     this.ctx.setStatus(`Preparing to apply "${pick}"…`);
     const request = this.ctx.info().applyProgressVersion ? runProjectApply : body => source.project('apply', body);
-    const plan = await request({ name: pick, dryRun: true, revertOthers });
+    let plan = await request({ name: pick, dryRun: true, revertOthers });
     if (!plan) return stopped('the Apply preview could not be prepared (see the message it showed).');
+    let restoredFirst = false;
+    if (plan.unrecorded) {
+      const choice = this.unrecordedInstall(plan.unrecorded, pick);
+      if (choice === 'stop') { this.ctx.setStatus('Apply cancelled. Nothing was changed.'); return; }
+      if (choice === 'restore') {
+        this.ctx.setStatus('Restoring the original game files before Apply…');
+        try { await source.restore(); } catch (err) { return stopped(`Restore originals failed: ${err.message} Nothing was applied.`); }
+        restoredFirst = true;
+        plan = await request({ name: pick, dryRun: true, revertOthers });
+        if (!plan) return this.reload('Original game files restored, but the Apply preview could not be prepared. Nothing was applied.');
+      }
+    }
     const write = plan.files.filter((f) => f.status !== 'same').map((f) => f.path);
     const same = plan.files.filter((f) => f.status === 'same').length;
     const others = revertOthers ? plan.others : [...new Set([...(plan.classRestore ?? []), ...(plan.weaponRestore ?? []), ...(plan.spellRestore ?? []), ...(plan.levelCapRestore ?? []), ...(plan.aiChoiceRestore ?? []), ...(plan.dorgaluaXLRestore ?? []), ...(plan.encounterRestore ?? []), ...(plan.guestRetreatRestore ?? []), ...(plan.expandedLoadoutRestore ?? []), ...(plan.addonRestore ?? [])])];
     const runtimeFiles=plan.runtime?.changed??[];
-    if (!write.length && !others.length && !runtimeFiles.length) { const same = `Everything in "${pick}" is already in the game.`; this.ctx.setStatus(same); this.ctx.toast(same); return; }
+    // A loader taken over from an earlier install still needs this Apply to record it.
+    if (!write.length && !others.length && !runtimeFiles.length && !plan.runtime?.adopted?.length) {
+      const same = `Everything in "${pick}" is already in the game.`;
+      if (restoredFirst) return this.reload(`Original game files restored. ${same}`);
+      this.ctx.setStatus(same); this.ctx.toast(same); return;
+    }
     const text = [
       `Apply "${pick}" to the game in:\n${this.ctx.info().dataRoot}`,
       write.length ? `Writes ${plural(write.length, 'file')}:\n${list(write)}` : 'Writes no files.',
       same ? `Already in the game: ${plural(same, 'file')}.` : '',
       plan.changed.length ? `Changed in the game since "${pick}" was saved (by another mod or a direct save). Applying replaces them:\n${list(plan.changed)}` : '',
       others.length ? `Restore ${plural(others.length, 'file')} to the pre-project game data:\n${list(others)}` : '',
+      plan.runtime?.adopted?.length ? `Takes over the menu loader an earlier editor install left beside the game (this editor folder had no record of it), so this Apply can update or remove it: ${plan.runtime.adopted.join(', ')}.` : '',
       runtimeFiles.length ? `Updates menu runtime files beside the game executable: ${runtimeFiles.join(', ')}.\nEnabled: ${(plan.runtime.enabled??[]).join(', ')||'normal game behaviour'}. Close the game before applying; these changes take effect on the next launch.` : '',
       plan.skippedSaves?.length ? `Mod compatibility could only be checked in part or could not be checked for these saves. Keep any mods those saves rely on before loading them.\n${list(plan.skippedSaves)}` : '',
       plan.saveNotes?.length ? `Saves still holding content this Apply removes:\n${list(plan.saveNotes)}\nRemoved content may appear as placeholders when you load an affected save.` : '',
       'Originals are backed up the first time a file is changed.',
     ].filter(Boolean).join('\n\n');
-    if (!confirm(text)) { this.ctx.setStatus('Apply cancelled. Nothing was changed.'); return; }
+    if (!confirm(text)) {
+      if (restoredFirst) return this.reload('Original game files restored. Apply cancelled.');
+      this.ctx.setStatus('Apply cancelled. Nothing was changed.'); return;
+    }
     const r = await request({ name: pick, revertOthers });
     if (!r) return;
     await this.ctx.refreshInfo();
@@ -173,6 +194,21 @@ export class Projects {
     this.ctx.setStatus(message);
     if (this.ctx.pending().total) this.ctx.toast(`${message} Reload the editor before editing those files.`);
     else this.reload(message);
+  }
+
+  /**
+   * The game has the editor's menu loader, but this editor folder has no record of the
+   * project that installed it (a new editor folder, or projects copied without the
+   * hidden state file). Its changes may still be in the game files, and a new Apply
+   * would build on them. Returns 'restore', 'apply' or 'stop'.
+   */
+  unrecordedInstall({ loader, restorable }, pick) {
+    const why = `This game has the menu loader from an earlier editor install (${loader.join(', ')}), but this editor folder has no record of the project it applied. That happens with a new editor folder, or when the projects folder was copied without its hidden files.\n\nThe game files may still hold that project's changes (for example the Class EXP menus). Applying now builds "${pick}" on top of them, and taking mods out later would put those leftovers back instead of the originals.`;
+    if (restorable.length) {
+      if (confirm(`${why}\n\nRestore originals first? This puts ${plural(restorable.length, 'file')} back from this editor's backups and removes the old loader, then Apply continues:\n${list(restorable)}\n\nOK: restore originals, then apply (recommended). Cancel: other choices.`)) return 'restore';
+      return confirm(`Apply "${pick}" on top of the current game files without restoring originals?\n\nOK: apply anyway. Cancel: stop, nothing is changed.`) ? 'apply' : 'stop';
+    }
+    return confirm(`${why}\n\nThis editor folder has no backups of those files, so it can't put them back itself. To start clean, do one of these first:\n• Close the editor and copy the old editor folder's projects folder (with its hidden files) and backups folder into this one, then open the editor again.\n• In Steam, right-click Tactics Ogre: Reborn → Properties → Installed Files → Verify integrity of game files, then Apply again. Apply takes over the old loader.\n\nOK: apply anyway, on top of the current game files. Cancel: stop, nothing is changed.`) ? 'apply' : 'stop';
   }
 
   /**

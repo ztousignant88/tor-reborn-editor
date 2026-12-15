@@ -24,6 +24,8 @@ from tools.menu_mods.compiler import loadout_controls
 
 BUG_FIX_SECTIONS={'offhandDamageFix': 'OffhandDamageFix', 'armorResistanceFix': 'ArmorResistanceFix',
                   'dorgaluaXLFix': 'DorgaluaXLFix'}
+# Integrated mods > Equipment Mods: granted-skill switches, one ini section each.
+EQUIPMENT_SECTIONS={'equipmentSecondSkillFix': 'EquipmentSecondSkill', 'equipmentSkillTypes': 'EquipmentSkills'}
 # Integrated mods > Miscellaneous: loader switches, one ini section each.
 MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
                'faerieFly': 'FaerieFly', 'ghostTeleport': 'GhostTeleport',
@@ -31,9 +33,9 @@ MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
                'orcAgile': 'OrcAgile', 'skeletonAgile': 'SkeletonAgile',
                'oneSexClasses': 'OneSexClasses'}
 
-FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
+FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,*EQUIPMENT_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
-LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
+LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,*EQUIPMENT_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit')
@@ -51,6 +53,8 @@ LABELS['aiDefaultHealingWeights']='Default HP healing weights'
 LABELS['offhandDamageFix']='Two-handed weapon and empty offhand fix'
 LABELS['armorResistanceFix']='Armor physical resistance fix'
 LABELS['dorgaluaXLFix']='XL Dorgalua fix'
+LABELS['equipmentSecondSkillFix']='Second granted skill'
+LABELS['equipmentSkillTypes']='Equipment grants support and automatic skills'
 LABELS['oneSexClasses']='One-sex classes'
 LABELS['floatHoverFix']='Floating races keep their hover with Fly or Teleport'
 LABELS.update(gremlinFly='Gremlins fly',faerieFly='Faeries fly',ghostTeleport='Ghosts teleport')
@@ -103,6 +107,9 @@ LABELS['classLevelsActiveAtCharLevel']='Class levels: active class uses characte
 LABELS['enemyLevelScaling']='Scale enemy levels to your party'
 LABELS['enemyArcherRange']='Enemy archers use downhill range'
 LABELS['disableBuffCardSpawns']='Disable battlefield card spawns'
+LABELS['cardObjectiveReplace']='Replace buff card objectives'
+LABELS['cardObjectiveReplacements']='Buff card objective replacements'
+CARD_REPLACEMENTS_DEFAULT=[3,9]
 LABELS['battleLevelSync']='Disable battle level sync'
 LABELS.update(expandedBattleLimit='62-unit battle limit',finalShowdown='The Final Showdown',walkingDead='The Walking Dead')
 LABELS.update(finalShowdownOneTime='The Final Showdown (one time)',walkingDeadOneTime='The Walking Dead (one time)')
@@ -137,7 +144,7 @@ def settings(value=None):
  if isinstance(value,dict) and value.get('classLevels') is True:
   value={'classLevelsActiveAtCharLevel':True,'enemyClassLevels':True,**value}
  if isinstance(value,dict):value={**{k:False for k in LATER_FIELDS if k not in value},**value}
- if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'enemyProficiencySpread':0,'enemyTrainingTier':2,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
+ if isinstance(value,dict):value={'formationLimit':0,'trapAiProfile':0,'trapAiEnabled':bool(value.get('trapAiProfile')),'enemyLevelOffset':1,'enemyProficiencySpread':0,'cardObjectiveReplace':False,'cardObjectiveReplacements':list(CARD_REPLACEMENTS_DEFAULT),'enemyTrainingTier':2,'classXpRate':15,'classXpCatchUpRate':None,**{k:list(rule[0]) for k,rule in CLASS_TUNING.items()},'enemyClassRatings':list(ENEMY_CLASS_RATINGS),'enemyItemPool':0,'enemyEquipmentOverrides':{},**statuses.defaults(),**value}
  if isinstance(value,dict):value={**{k:[0,0,0,0] for k in CARD_SETTINGS if k not in value},**value}
  if isinstance(value,dict):
   # Retired settings in older projects and installed runtime receipts.
@@ -145,7 +152,7 @@ def settings(value=None):
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
   value.pop('playableGilbald',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,random_encounters.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','enemyProficiencySpread','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,random_encounters.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','enemyProficiencySpread','cardObjectiveReplace','cardObjectiveReplacements','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -160,6 +167,10 @@ def settings(value=None):
  if type(value['trapAiEnabled'])is not bool or (value['trapAiEnabled'] and not value['trapAiProfile']):raise ValueError('Enable Trap AI with a saved profile')
  if type(value['enemyLevelOffset'])is not int or not 0<=value['enemyLevelOffset']<=49:raise ValueError('Extra enemy levels must be an integer between 0 and 49')
  if type(value['enemyProficiencySpread'])is not int or not 0<=value['enemyProficiencySpread']<=10:raise ValueError('Enemy weapon rank spread must be an integer between 0 and 10')
+ if type(value['cardObjectiveReplace'])is not bool:raise ValueError('Replace buff card objectives must be on or off')
+ card_choices=value['cardObjectiveReplacements']
+ if not isinstance(card_choices,list)or not 1<=len(card_choices)<=4 or len(set(card_choices))!=len(card_choices) or any(type(c)is not int or not 1<=c<=255 or c==2 for c in card_choices):
+  raise ValueError('Buff card objective replacements must list 1 to 4 different objectives other than "Obtain a buff card."')
  catch_up=value['classXpCatchUpRate']
  if catch_up is not None and (type(catch_up)is not int or not 0<=catch_up<=1000):
   raise ValueError('Class EXP catch-up rate must be an integer from 0 to 1000 or follow the battle rate')
@@ -191,7 +202,7 @@ def settings(value=None):
  if any(value[k] for k in battle_encounters.FIGHTS):value[battle_encounters.KEY]=True
  for fight, option in battle_encounters.ONE_TIME_OPTIONS.items():
   if not value[fight]:value[option]=False
- result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyProficiencySpread':value['enemyProficiencySpread'],'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
+ result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyProficiencySpread':value['enemyProficiencySpread'],'cardObjectiveReplace':value['cardObjectiveReplace'],'cardObjectiveReplacements':list(value['cardObjectiveReplacements']),'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
  result[psp_action_skills.VALUES]=psp_action_skills.values(value)
  result[random_encounters.VALUES]=random_encounters.values(value)
  result[weapon_mods.ROGUE_BALANCE]=weapon_mods.rogue_balance(value.get(weapon_mods.ROGUE_BALANCE))
@@ -249,6 +260,19 @@ def bundle():
  if manifest.get('format')!='tor-editor-menu-runtime' or manifest.get('version')!=1:
   raise ValueError('The bundled menu mod is missing or changed; reinstall the editor update')
  return manifest
+def editor_loader_hashes():
+ # Every loader this editor bundles or bundled before; the editor may replace any of them.
+ manifest=bundle()
+ profiles=(*manifest.get('compatibleExecutables',{}).values(),*manifest.get('pspLegacyLoaders',{}).values())
+ return (manifest['dllSHA256'],*(p['dllSHA256'] for p in profiles),class_change.recipe()['dllSHA256'],*weapon_mods.loader_hashes(),*manifest.get('replaces',[]))
+def unrecorded(config):
+ """Runtime files an earlier editor install left with no receipt here: a new editor
+ folder, or a projects folder copied without its hidden state file. Only when
+ dinput8.dll is one of the editor's own loaders; any other loader stays another mod's."""
+ if (config.state().get('menuRuntime')or{}).get('files'):return []
+ dll=runtime_path(config,'dinput8.dll')
+ if not dll.is_file() or sha(dll.read_bytes()) not in editor_loader_hashes():return []
+ return [n for n in FILES if runtime_path(config,n).is_file()]
 def enemy_class_ini(v):
  if not v['enemyClassLevels']:return ''
  minimums=''.join(format(n,'X') for n in v['enemyClassMinimums'])
@@ -284,6 +308,7 @@ def ini(value):
   + (f"\r\n[EnemyLevels]\r\nEnabled=1\r\nOffset={v['enemyLevelOffset']}\r\n" if v['enemyLevelScaling'] else '')
   + (f"\r\n[ClassLevels]\r\nEnabled=1\r\nXpRate={v['classXpRate']}\r\nCatchUpRate={v['classXpRate'] if v['classXpCatchUpRate'] is None else v['classXpCatchUpRate']}\r\nActiveClassAtCharacterLevel={int(v['classLevelsActiveAtCharLevel'])}\r\n" if v['classLevels'] else '')
   + f"\r\n[BuffCardSpawns]\r\nDisabled={int(v['disableBuffCardSpawns'])}\r\n"
+  + (f"ReplaceObjectives=1\r\nReplacements={','.join(map(str,v['cardObjectiveReplacements']))}\r\n" if v['disableBuffCardSpawns'] and v['cardObjectiveReplace'] else '')
   + ('\r\n[PSPSpellRestoration]\r\nEnabled=1\r\n' if v['pspSpellRuntime'] else '')
   + ('\r\n[PSPActionSkills]\r\nEnabled=1\r\n' if v[psp_action_skills.KEY] else '')
   + ('\r\n[PSPSupportSkills]\r\nEnabled=1\r\n' if v['pspSupportSkills'] and v['pspSpellRuntime'] else '')
@@ -313,7 +338,7 @@ def ini(value):
   + ('\r\n[EnemySpells]\r\nEnabled=1\r\n' if v['enemyRandomSpells'] else '')
   + (f"\r\n[EnemyItems]\r\nPool={v['enemyItemPool']}\r\n" if v['enemyItemPool'] else '')
   + ('\r\n[AIMPRecovery]\r\nEnabled=1\r\n' if v['aiEnemyMpRecovery'] else '')
-  + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in {**BUG_FIX_SECTIONS,**MISC_SECTIONS}.items())
+  + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in {**BUG_FIX_SECTIONS,**MISC_SECTIONS,**EQUIPMENT_SECTIONS}.items())
   + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] else '')
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 
@@ -459,10 +484,13 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  active=action_skills_pilot or pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
  active=active or bool(item_text_section or v.get(icon_import.STOCK_SKILL_ICONS))
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
- manifest=bundle();current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
+ current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one
- compatible_hashes=tuple(profile['dllSHA256'] for profile in (*manifest.get('compatibleExecutables',{}).values(),*manifest.get('pspLegacyLoaders',{}).values()))
- if recorded and recorded.get('dinput8.dll') not in (manifest['dllSHA256'],*compatible_hashes,class_change.recipe()['dllSHA256'],*weapon_mods.loader_hashes(),*manifest.get('replaces',[])):raise ValueError('The installed menu loader belongs to another version/mod; it has been preserved')
+ if recorded and recorded.get('dinput8.dll') not in editor_loader_hashes():raise ValueError('The installed menu loader belongs to another version/mod; it has been preserved')
+ # The editor's own loader with no receipt here (lost state): take it over so Apply
+ # and Restore originals can replace or remove it instead of leaving it running.
+ adopted=[] if recorded else unrecorded(config)
+ if adopted:recorded={n:sha(current[n]) for n in adopted}
  if not recorded and project and v[battle_encounters.KEY] and battle_pilot_applied(config,config.state().get('applied') or {}):
   recorded={key:sha(current[key]) for key in ('dinput8.dll',PILOT_MARKER)}
  for name,expected in recorded.items():
@@ -521,7 +549,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   if current[name]!=desired[name]:entries.append({'name':name,'before':current[name],'after':desired[name]})
  receipt={'version':1,'project':project,'settings':v,'files':{n:sha(d)for n,d in desired.items()if d is not None}}if active else None
  if pilot:receipt.update(versusQueue=queue_key,versusRelics=True,versusNames=True,versusStats=True,versusAutoLaunch=True,versusSmallTeams=True,versusMaxTeamSize=max(versus.TEAM_SIZES))
- return {'entries':entries,'receipt':receipt,'settings':v,'public':{'changed':[e['name']for e in entries],'enabled':enabled_labels(v),'requiresRestart':bool(entries)}}
+ return {'entries':entries,'receipt':receipt,'settings':v,'public':{'changed':[e['name']for e in entries],'enabled':enabled_labels(v),'requiresRestart':bool(entries),'adopted':adopted}}
 def snapshot_restore(config,plan,atomic):
  for e in plan['entries']:
   p=runtime_path(config,e['name'])

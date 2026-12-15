@@ -30,9 +30,9 @@ export class IntegratedMods {
       changed:()=>!!ed.menuMods?.dirtyIn('misc'),
       render:(detail,onChange)=>ed.menuMods.renderMisc(detail,onChange,ed)});
     this.mods.push(this.classChange('modPreparation','Mod Preparation'));
-    this.mods.push({key:'equipment-set-bonuses',title:'Equipment Set Bonuses',
-      applied:()=>!!ed.menuMods?.value.equipmentSetBonuses,
-      changed:()=>!!ed.menuMods&&(ed.menuMods.setsDirty||['equipmentSetBonuses','equipmentSetFreeSkills'].some(
+    this.mods.push({key:'equipment-set-bonuses',title:'Equipment Mods',
+      applied:()=>!!ed.menuMods&&(!!ed.menuMods.value.equipmentSetBonuses||ed.menuMods.enabledIn('equipment')),
+      changed:()=>!!ed.menuMods&&(ed.menuMods.setsDirty||ed.menuMods.dirtyIn('equipment')||['equipmentSetBonuses','equipmentSetFreeSkills'].some(
         key=>!!ed.menuMods.value[key]!==!!JSON.parse(ed.menuMods.original)[key])),
       render:(detail,onChange)=>renderEquipmentSetBonuses(detail,ed.menuMods,ed,onChange)});
     this.mods.push(this.classChange('specialClassChange','Special Characters Can Change Class'));
