@@ -1,6 +1,6 @@
 # Rivals of Valeria
 
-**TO:R Editor 2026.12.18.1 · Steam 1.0.8.0**
+**TO:R Editor 2026.12.18.2 · Steam 1.0.8.0**
 
 A soldier you defeat may survive and cross your path again. You’ll recognize them by their name and the **RIVAL** badge. Victory keeps their fate a secret.
 
@@ -19,6 +19,14 @@ Training and tournament battles are excluded. Story, scaled and restored PSP enc
 ### Recognizing a rival
 
 In battle, open Unit Details and use Help on the **RIVAL** badge beneath a unit’s sprite to see their history and earned effects. Companions also carry the badge. Their Help identifies the rival and explains recruitment. The compact badge is available in all eight menu languages. New text is in English.
+
+## Rivals Everywhere
+
+For a larger cast and frequent rematches, turn on **Rivals Everywhere** just below **Enable Rivals of Valeria** in **Encounter chances**. Save and apply the project. The preset is optional and works with an existing rivalry history.
+
+It allows ten active rivals and up to three in a battle. The encounter roll is 95% for story and scaled battles and 100% for restored PSP encounters. There is no gap between rival battles, but each rival sits out one battle before returning. The base survival chance is 85%. When a new rivalry is possible, an existing rival can also return on a 95% roll. The second and third rival rolls are 40% and 25% respectively. The third roll requires the second to succeed.
+
+The checkbox reflects the current settings. Editing one of these values lets you customize the preset and clears the checkmark. Switching it off restores the standard values for these eleven settings, including the three-rival limit. Other settings and omitted battles stay as you configured them.
 
 ## Adjusting the odds
 

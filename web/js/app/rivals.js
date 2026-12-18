@@ -5,6 +5,7 @@ export function renderRivals(detail,mods,ed,onChange){
   const defaults=()=>Object.fromEntries(Object.entries(limits).map(([k,v])=>[k,v[0]]));
   const supported=mods.supported&&mods.info.expandedBattlesSupported&&mods.info.project;
   const blocked=!supported||mods.saved?.error||ed.ctx.readOnly?.();
+  const everywhere={"story":95,"scaled":95,"random":100,"cast":10,"extras":3,"returnChance":95,"doubleChance":40,"thirdChance":25,"gap":0,"rest":1,"recovery":85};
   const rules=value.rivalRules={...defaults(),...value.rivalRules};
   detail.innerHTML=`<section class="rv-panel">
     <style>
@@ -51,6 +52,8 @@ export function renderRivals(detail,mods,ed,onChange){
     <output></output></header>
     <details class="rv-section"><summary>Encounter chances <small data-rates></small></summary>
       <label><input type="checkbox" data-key="rivals"> Enable Rivals of Valeria</label>
+      <label><input type="checkbox" data-everywhere> Rivals Everywhere</label>
+      <p>Keep up to 10 recurring rivals, with a 95% encounter roll in story and scaled battles and 100% in restored PSP encounters. Eligible rivals and space are still required. Turning this off restores the default encounter, roster and survival settings. Your omitted battles stay unchanged.</p>
       <p>Tracking starts after the three tutorial battles, once you receive your first troops. Tynemouth Hill is the first eligible story battle. If you’re already past the tutorial, tracking starts with your next eligible battle.</p>
       <p>Training and tournament battles are excluded. A first return can take several victories.</p>
       <div data-rates-fields></div>
@@ -90,7 +93,19 @@ export function renderRivals(detail,mods,ed,onChange){
   const output=panel.querySelector('output');
   const shared=panel.querySelector('[data-shared]');
   const linked=['windChance','waterChance','fireChance','earthChance','lightningChance','iceChance','lightChance','pumpkinChance'];
+  const preset=panel.querySelector('[data-everywhere]');
+  const presetKeys=Object.keys(everywhere);
+  preset.onchange=()=>{
+    const rates=preset.checked?everywhere:defaults();
+    for(const key of presetKeys){
+      rules[key]=rates[key];
+      panel.querySelector('[data-key="'+key+'"]').value=rules[key];
+    }
+    report();onChange({keepDetail:true});
+  };
   function report(){
+    preset.disabled=!!blocked||!value.rivals;
+    preset.checked=presetKeys.every(key=>rules[key]===everywhere[key]);
     for(const status of panel.querySelectorAll('[data-rival-seat]')){
       status.hidden=Number(status.dataset.rivalSeat)<=rules.cast
     }
