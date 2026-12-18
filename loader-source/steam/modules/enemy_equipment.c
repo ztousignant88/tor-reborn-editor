@@ -20,6 +20,7 @@ typedef struct {
     uint16_t priority[EQUIPMENT_CAP];
 } EeRoll;
 static _Thread_local const EeRoll *ee_active;
+static void rv_autoload(uint8_t *ch);
 #include "enemy_equipment_pool_rules.c"
 
 static void ee_roll_priorities(EeRoll *roll, uint32_t seed) {
@@ -61,6 +62,7 @@ __attribute__((used, noinline)) static uintptr_t ee_generate(uint8_t *unit, cons
     if (ee_active)
         ee_fill_accessory(unit, entry, &roll);
     ee_active = parent;
+    rv_autoload(unit);
     return result;
 }
 

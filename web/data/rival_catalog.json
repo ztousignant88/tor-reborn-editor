@@ -1,0 +1,1007 @@
+{
+  "names": {
+    "5": "Old shield",
+    "8": "Shield mate",
+    "13": "Light feet",
+    "14": "Outrider",
+    "15": "Decoy",
+    "16": "Hill runner",
+    "29": "Steeled",
+    "30": "Ink ward",
+    "31": "Square aim",
+    "32": "Chalk circle",
+    "49": "Gale reader",
+    "50": "Stone reader",
+    "51": "Storm reader",
+    "52": "Tide reader",
+    "53": "Cinder reader",
+    "54": "Rime reader",
+    "55": "Dawn reader",
+    "56": "Dusk reader",
+    "57": "Defender's vigil",
+    "58": "Spell veil",
+    "59": "Sighted",
+    "60": "Camp healer",
+    "61": "Sparring master",
+    "62": "Arrow dancer",
+    "64": "Discipline",
+    "67": "Wall captain",
+    "73": "Hearth priest",
+    "74": "Plague scribe",
+    "75": "Dream broker",
+    "76": "Stone collector",
+    "77": "Ward tutor",
+    "86": "Herald of beasts",
+    "102": "Old agony",
+    "107": "Spare sandglass",
+    "117": "The Last Physician",
+    "119": "The Winter Standard",
+    "120": "The Two Moons",
+    "121": "The Hollow Man",
+    "168": "Dawn watch",
+    "169": "Dragon scar",
+    "170": "Claw scar",
+    "172": "The north wind",
+    "175": "Last refrain",
+    "176": "Far chorus",
+    "177": "The Unburied",
+    "178": "The Twice-Sworn",
+    "1": "Sturdy",
+    "2": "Deep reserves",
+    "3": "Gatekeeper",
+    "4": "Sure footing",
+    "6": "Return blow",
+    "7": "Grave watch",
+    "9": "Long stride",
+    "10": "Cragsman",
+    "11": "Ferryman",
+    "12": "Battering ram",
+    "17": "Blink reflex",
+    "18": "Clear head",
+    "19": "Light sleeper",
+    "20": "Old promises",
+    "21": "Antidote drill",
+    "22": "Chanter",
+    "23": "Second wind",
+    "24": "Steady nerve",
+    "25": "Lucky",
+    "26": "Keen eye",
+    "27": "Reservist",
+    "28": "Field ration",
+    "33": "Drill surgeon",
+    "34": "Timekeeper",
+    "35": "Pious",
+    "36": "Spare leaf",
+    "37": "Clean throat",
+    "38": "Snakebite kit",
+    "39": "Vigil",
+    "40": "Bandolier",
+    "45": "Tempered steel",
+    "46": "Heavy forge",
+    "47": "Fine sights",
+    "48": "Runecraft",
+    "65": "Red mist",
+    "66": "Twin blades",
+    "68": "Iron lungs",
+    "69": "Shield drill",
+    "70": "First cut",
+    "71": "Backstreet fighter",
+    "72": "Dust cloud",
+    "78": "Field chaplain",
+    "79": "Spell reach",
+    "80": "Black ink",
+    "81": "Standard bearer",
+    "82": "Overwatch",
+    "83": "Oath shield",
+    "84": "Breaker of ranks",
+    "85": "Disciplinarian",
+    "88": "Wyrm hunter",
+    "90": "Dragon company",
+    "91": "Cloud scout",
+    "92": "Gate walker",
+    "93": "Consecrated arms",
+    "94": "Master marksman",
+    "95": "Masterwork",
+    "96": "Runemaster",
+    "97": "Bitter blood",
+    "98": "Storm scar",
+    "99": "Vow of silence",
+    "100": "Ash hand",
+    "101": "High tide",
+    "103": "White heat",
+    "104": "Rite of ink",
+    "105": "Iron lot",
+    "106": "Ritual lot",
+    "108": "Siege flask",
+    "109": "Ash satchel",
+    "110": "Widow's brand",
+    "111": "Cinder debt",
+    "112": "Long winter",
+    "113": "The Red Harvest",
+    "114": "The Unbroken Gate",
+    "115": "The Second Bell",
+    "116": "The Mirror Court",
+    "118": "The Black Pennant",
+    "133": "First blood",
+    "134": "Folded steel",
+    "135": "A quiet mind",
+    "136": "Fleet of foot",
+    "137": "Iron breath",
+    "138": "Narrow escape",
+    "139": "A shaking hand",
+    "140": "Votive blade",
+    "141": "Widow's cage",
+    "142": "War cry",
+    "143": "Pinned underfoot",
+    "144": "Ransom",
+    "145": "Halt",
+    "146": "The Silent Bell",
+    "147": "False truce",
+    "148": "All eyes on me",
+    "149": "A borrowed hour",
+    "150": "The last drop",
+    "151": "Storm caller",
+    "152": "The open book",
+    "153": "The tithe",
+    "154": "Unbroken sign",
+    "155": "An old hymn",
+    "156": "Kindly hand",
+    "157": "A closed door",
+    "158": "Unbeliever",
+    "159": "The White Keep",
+    "160": "The Borrowed Scales",
+    "161": "The Living Shield",
+    "163": "Hold fast",
+    "164": "A kindly star",
+    "165": "Maker's mark",
+    "166": "Beast hunter",
+    "167": "Stone breaker",
+    "171": "A true eye",
+    "173": "Crosswind",
+    "41": "Quartermaster's favor",
+    "42": "Sword keeper",
+    "43": "Light harness",
+    "44": "Siege harness",
+    "63": "First prayer",
+    "87": "Dragon caller",
+    "89": "Patron's purse",
+    "122": "Faerie's promise",
+    "123": "Gremlin's bargain",
+    "124": "Lantern keeper",
+    "125": "Potter's apprentice",
+    "126": "The mason's word",
+    "127": "Foundry guard",
+    "128": "Baldur sentinel",
+    "129": "The last watch",
+    "130": "The voice at dusk",
+    "131": "A hand upon my shoulder",
+    "132": "The creditor",
+    "162": "The Stone Oath",
+    "174": "Undertow",
+    "179": "The whistle",
+    "180": "Wyrmkeeper",
+    "181": "Salt and bread",
+    "182": "A debt unpaid",
+    "183": "Sworn Kin",
+    "184": "Windbound",
+    "185": "Shadow Copy",
+    "186": "Beast Kin",
+    "187": "Sodden",
+    "188": "Emberlung",
+    "189": "The Cairn",
+    "190": "The Lodestar",
+    "191": "Thin Ice",
+    "192": "The Pilgrim",
+    "193": "The Last Step",
+    "194": "The Old Wound",
+    "195": "The Empty Saddle"
+  },
+  "classes": {
+    "1": "Warrior",
+    "2": "Archer",
+    "3": "Wizard",
+    "4": "Cleric",
+    "5": "Rune Fencer",
+    "6": "Knight",
+    "7": "Terror Knight",
+    "8": "Berserker",
+    "9": "Swordmaster",
+    "10": "Dragoon",
+    "11": "Ninja",
+    "12": "Rogue",
+    "13": "Fusilier",
+    "14": "Beast Tamer",
+    "15": "Warlock",
+    "16": "Necromancer",
+    "17": "Lich",
+    "18": "Divine Knight",
+    "19": "Hoplite",
+    "20": "Juggernaut",
+    "21": "Patriarch",
+    "22": "Familiar",
+    "58": "Vartan",
+    "62": "Songstress"
+  },
+  "details": {
+    "5": [
+      "Minor",
+      "Parry I"
+    ],
+    "8": [
+      "Minor",
+      "Pincer Attack I"
+    ],
+    "13": [
+      "Minor",
+      "Featherstep I"
+    ],
+    "14": [
+      "Minor",
+      "Dash I"
+    ],
+    "15": [
+      "Minor",
+      "Pumpkin Lure"
+    ],
+    "16": [
+      "Minor",
+      "Nimble"
+    ],
+    "29": [
+      "Minor",
+      "Fortified"
+    ],
+    "30": [
+      "Minor",
+      "Resilient"
+    ],
+    "31": [
+      "Minor",
+      "Trueflight"
+    ],
+    "32": [
+      "Minor",
+      "Spellstrike"
+    ],
+    "49": [
+      "Intermediate",
+      "Aerial Resonance I"
+    ],
+    "50": [
+      "Intermediate",
+      "Telluric Resonance I"
+    ],
+    "51": [
+      "Intermediate",
+      "Charged Resonance I"
+    ],
+    "52": [
+      "Intermediate",
+      "Aquatic Resonance I"
+    ],
+    "53": [
+      "Intermediate",
+      "Blazing Resonance I"
+    ],
+    "54": [
+      "Intermediate",
+      "Icy Resonance I"
+    ],
+    "55": [
+      "Intermediate",
+      "Luminous Resonance I"
+    ],
+    "56": [
+      "Intermediate",
+      "Shadow Resonance I"
+    ],
+    "57": [
+      "Minor",
+      "Nullify"
+    ],
+    "58": [
+      "Minor",
+      "Negate"
+    ],
+    "59": [
+      "Minor",
+      "Truestrike"
+    ],
+    "60": [
+      "Minor",
+      "Healcraft"
+    ],
+    "61": [
+      "Minor",
+      "Dodge"
+    ],
+    "62": [
+      "Minor",
+      "Sidestep"
+    ],
+    "64": [
+      "Minor",
+      "Meditate I"
+    ],
+    "67": [
+      "Intermediate",
+      "Rampart I + Broaden Force"
+    ],
+    "73": [
+      "Intermediate",
+      "Swiftness / Heal / Ease"
+    ],
+    "74": [
+      "Intermediate",
+      "Poison / Torpor"
+    ],
+    "75": [
+      "Intermediate",
+      "Sleep / Paralysis"
+    ],
+    "76": [
+      "Intermediate",
+      "Petrifog / Petriburst"
+    ],
+    "77": [
+      "Intermediate",
+      "Renewal / Spellcharge"
+    ],
+    "86": [
+      "Intermediate",
+      "Empower Beast I"
+    ],
+    "102": [
+      "Intermediate",
+      "Pain Aura"
+    ],
+    "107": [
+      "Intermediate",
+      "Quickened"
+    ],
+    "117": [
+      "Legendary",
+      "Stardust Grace + Blessing"
+    ],
+    "119": [
+      "Legendary",
+      "Bentisca + Wyrmscale"
+    ],
+    "120": [
+      "Legendary",
+      "Dual wield + Back Attack"
+    ],
+    "121": [
+      "Legendary",
+      "Hollow Man / Lure"
+    ],
+    "168": [
+      "Minor",
+      "Evilsbane"
+    ],
+    "169": [
+      "Minor",
+      "Repel Dragon I"
+    ],
+    "170": [
+      "Minor",
+      "Repel Beast I"
+    ],
+    "172": [
+      "Intermediate",
+      "El Colas Winds"
+    ],
+    "175": [
+      "Intermediate",
+      "Echoing Voice"
+    ],
+    "176": [
+      "Intermediate",
+      "Resounding Voice"
+    ],
+    "177": [
+      "Legendary",
+      "Shadow Resonance I"
+    ],
+    "178": [
+      "Legendary",
+      "Guardian + Phalanx II"
+    ],
+    "1": [
+      "Minor",
+      "Constitution I"
+    ],
+    "2": [
+      "Minor",
+      "Insight I"
+    ],
+    "3": [
+      "Minor",
+      "Rampart Aura I"
+    ],
+    "4": [
+      "Minor",
+      "Steadfast"
+    ],
+    "6": [
+      "Minor",
+      "Counterattack I"
+    ],
+    "7": [
+      "Minor",
+      "Sanctuary I"
+    ],
+    "9": [
+      "Minor",
+      "Swiftfoot I"
+    ],
+    "10": [
+      "Minor",
+      "Jump I"
+    ],
+    "11": [
+      "Minor",
+      "Wade I"
+    ],
+    "12": [
+      "Minor",
+      "Siege"
+    ],
+    "17": [
+      "Minor",
+      "Resist Petrify"
+    ],
+    "18": [
+      "Minor",
+      "Resist Stun"
+    ],
+    "19": [
+      "Minor",
+      "Resist Sleep"
+    ],
+    "20": [
+      "Minor",
+      "Resist Charm"
+    ],
+    "21": [
+      "Minor",
+      "Resist Poison"
+    ],
+    "22": [
+      "Minor",
+      "Resist Silence"
+    ],
+    "23": [
+      "Minor",
+      "Resist Slow"
+    ],
+    "24": [
+      "Minor",
+      "Resist Fear"
+    ],
+    "25": [
+      "Minor",
+      "Auto Skill Card"
+    ],
+    "26": [
+      "Minor",
+      "Critical Card"
+    ],
+    "27": [
+      "Minor",
+      "MP Recharge Card"
+    ],
+    "28": [
+      "Minor",
+      "HP Regen Card"
+    ],
+    "33": [
+      "Minor",
+      "First Aid I"
+    ],
+    "34": [
+      "Minor",
+      "First Aid I"
+    ],
+    "35": [
+      "Minor",
+      "Break Curse"
+    ],
+    "36": [
+      "Minor",
+      "Magic Leaf"
+    ],
+    "37": [
+      "Minor",
+      "Illumina Nectar"
+    ],
+    "38": [
+      "Minor",
+      "Maca Antidote"
+    ],
+    "39": [
+      "Minor",
+      "Zolia Draught"
+    ],
+    "40": [
+      "Minor",
+      "Mending Essence"
+    ],
+    "45": [
+      "Minor",
+      "Weapon tier +1 (+5 equipment levels, guaranteed weapon drop)"
+    ],
+    "46": [
+      "Minor",
+      "Weapon tier +1 (+5 equipment levels, guaranteed weapon drop)"
+    ],
+    "47": [
+      "Minor",
+      "Weapon tier +1 (+5 equipment levels, guaranteed weapon drop)"
+    ],
+    "48": [
+      "Minor",
+      "Weapon tier +1 (+5 equipment levels, guaranteed weapon drop)"
+    ],
+    "65": [
+      "Intermediate",
+      "Berserk"
+    ],
+    "66": [
+      "Intermediate",
+      "Double Attack with compatible one-handed weapons"
+    ],
+    "68": [
+      "Intermediate",
+      "Constitution II"
+    ],
+    "69": [
+      "Intermediate",
+      "Phalanx I"
+    ],
+    "70": [
+      "Intermediate",
+      "Preempt"
+    ],
+    "71": [
+      "Intermediate",
+      "Back Attack"
+    ],
+    "72": [
+      "Intermediate",
+      "Smoke Screen I"
+    ],
+    "78": [
+      "Intermediate",
+      "Mother's Blessing"
+    ],
+    "79": [
+      "Intermediate",
+      "Engulf I"
+    ],
+    "80": [
+      "Intermediate",
+      "Concentration"
+    ],
+    "81": [
+      "Intermediate",
+      "Vigorous Attack"
+    ],
+    "82": [
+      "Intermediate",
+      "Eagle Eye"
+    ],
+    "83": [
+      "Intermediate",
+      "Guardian Force"
+    ],
+    "84": [
+      "Intermediate",
+      "Lament of the Dead I"
+    ],
+    "85": [
+      "Intermediate",
+      "Intimidate I"
+    ],
+    "88": [
+      "Intermediate",
+      "Dragonsbane"
+    ],
+    "90": [
+      "Intermediate",
+      "Wyrmscale Armor + Wyrmscale Sleeves + Sparkguard Boots"
+    ],
+    "91": [
+      "Intermediate",
+      "Winged Boots"
+    ],
+    "92": [
+      "Intermediate",
+      "Sidhe Shoes"
+    ],
+    "93": [
+      "Intermediate",
+      "Weapon tier +2 (+10 equipment levels, guaranteed weapon drop)"
+    ],
+    "94": [
+      "Intermediate",
+      "Weapon tier +2 (+10 equipment levels, guaranteed weapon drop)"
+    ],
+    "95": [
+      "Intermediate",
+      "Weapon tier +2 (+10 equipment levels, guaranteed weapon drop)"
+    ],
+    "96": [
+      "Intermediate",
+      "Weapon tier +2 (+10 equipment levels, guaranteed weapon drop)"
+    ],
+    "97": [
+      "Intermediate",
+      "Poison-bringer"
+    ],
+    "98": [
+      "Intermediate",
+      "Stun-bringer"
+    ],
+    "99": [
+      "Intermediate",
+      "Silence-bringer"
+    ],
+    "100": [
+      "Intermediate",
+      "Fire-touched + Ice Averse"
+    ],
+    "101": [
+      "Intermediate",
+      "Water-touched + Lightning Averse"
+    ],
+    "103": [
+      "Intermediate",
+      "Strengthened"
+    ],
+    "104": [
+      "Intermediate",
+      "Spellcraft"
+    ],
+    "105": [
+      "Intermediate",
+      "Physical Card"
+    ],
+    "106": [
+      "Intermediate",
+      "Magic Card"
+    ],
+    "108": [
+      "Intermediate",
+      "Dynast-King's Mead"
+    ],
+    "109": [
+      "Intermediate",
+      "Echo Stone"
+    ],
+    "110": [
+      "Intermediate",
+      "Brand of the Sacrifice"
+    ],
+    "111": [
+      "Intermediate",
+      "Inferno Orb"
+    ],
+    "112": [
+      "Intermediate",
+      "Black Ice Orb"
+    ],
+    "113": [
+      "Legendary",
+      "Berserk + Auto Skill Card"
+    ],
+    "114": [
+      "Legendary",
+      "Rampart Aura III + Steadfast"
+    ],
+    "115": [
+      "Legendary",
+      "Velocity Shift"
+    ],
+    "116": [
+      "Legendary",
+      "Reflection"
+    ],
+    "118": [
+      "Legendary",
+      "Lament of the Dead I + Intimidate I"
+    ],
+    "133": [
+      "Intermediate",
+      "Quick Draw"
+    ],
+    "134": [
+      "Minor",
+      "Mighty Strike"
+    ],
+    "135": [
+      "Intermediate",
+      "Mind's Eye I"
+    ],
+    "136": [
+      "Intermediate",
+      "Speedstar"
+    ],
+    "137": [
+      "Minor",
+      "Steelstance I"
+    ],
+    "138": [
+      "Intermediate",
+      "Evade"
+    ],
+    "139": [
+      "Intermediate",
+      "Paralysis Blade"
+    ],
+    "140": [
+      "Minor",
+      "Consecrate Edge"
+    ],
+    "141": [
+      "Intermediate",
+      "Iron Maiden I"
+    ],
+    "142": [
+      "Minor",
+      "Howl I"
+    ],
+    "143": [
+      "Minor",
+      "Glare I"
+    ],
+    "144": [
+      "Intermediate",
+      "Threaten I"
+    ],
+    "145": [
+      "Intermediate",
+      "Check I"
+    ],
+    "146": [
+      "Legendary",
+      "Bloody Gag I"
+    ],
+    "147": [
+      "Intermediate",
+      "Witch's Smile I"
+    ],
+    "148": [
+      "Intermediate",
+      "Irresistible Beauty I"
+    ],
+    "149": [
+      "Intermediate",
+      "Conserve RT"
+    ],
+    "150": [
+      "Intermediate",
+      "Conserve MP"
+    ],
+    "151": [
+      "Intermediate",
+      "Nature's Touch"
+    ],
+    "152": [
+      "Intermediate",
+      "Magic Time!"
+    ],
+    "153": [
+      "Intermediate",
+      "Salvation"
+    ],
+    "154": [
+      "Minor",
+      "Concentration"
+    ],
+    "155": [
+      "Minor",
+      "Mother's Mercy"
+    ],
+    "156": [
+      "Intermediate",
+      "Princess's Whim I"
+    ],
+    "157": [
+      "Intermediate",
+      "Intercession"
+    ],
+    "158": [
+      "Intermediate",
+      "Apostate I"
+    ],
+    "159": [
+      "Legendary",
+      "Ivory Tower I"
+    ],
+    "160": [
+      "Legendary",
+      "Dragon's Scale I"
+    ],
+    "161": [
+      "Legendary",
+      "Risk Management"
+    ],
+    "163": [
+      "Intermediate",
+      "Rapier Glance I"
+    ],
+    "164": [
+      "Minor",
+      "Lucky Star I"
+    ],
+    "165": [
+      "Intermediate",
+      "Empower Golem I"
+    ],
+    "166": [
+      "Minor",
+      "Beastbane"
+    ],
+    "167": [
+      "Minor",
+      "Golemsbane"
+    ],
+    "171": [
+      "Intermediate",
+      "Dragon's Eye"
+    ],
+    "173": [
+      "Intermediate",
+      "Huapango Winds I"
+    ],
+    "41": [
+      "Minor",
+      "Improves one piece of armor to its crafted +1 version."
+    ],
+    "42": [
+      "Minor",
+      "Improves the original weapon family within the current gear band."
+    ],
+    "43": [
+      "Minor",
+      "Trades a little defense for less weight on one armor piece."
+    ],
+    "44": [
+      "Minor",
+      "Favors heavier armor with higher defense."
+    ],
+    "63": [
+      "Minor",
+      "Prepares the best legal rank of Deadshot."
+    ],
+    "87": [
+      "Intermediate",
+      "Empower Dragon I"
+    ],
+    "89": [
+      "Intermediate",
+      "Favors a rare, reusable armor upgrade."
+    ],
+    "122": [
+      "Intermediate",
+      "Faerie starts with an MP Recharge Card."
+    ],
+    "123": [
+      "Intermediate",
+      "Gremlin starts with an Auto Skill Card."
+    ],
+    "124": [
+      "Intermediate",
+      "Pumpkinhead starts with an Auto Skill Card or MP Recharge Card for songs."
+    ],
+    "125": [
+      "Intermediate",
+      "Clay Golem starts with a Physical Card."
+    ],
+    "126": [
+      "Intermediate",
+      "Stone Golem starts with an Auto Skill Card."
+    ],
+    "127": [
+      "Intermediate",
+      "Iron Golem starts with a Critical Card."
+    ],
+    "128": [
+      "Intermediate",
+      "Baldur Golem starts with an MP Recharge Card."
+    ],
+    "129": [
+      "Intermediate",
+      "Skeleton starts with a Physical Card."
+    ],
+    "130": [
+      "Intermediate",
+      "Ghost starts with a Magic Card."
+    ],
+    "131": [
+      "Legendary",
+      "Divine Knight starts with Auto Skill and MP Recharge Cards. A replacement Faerie keeps only the MP bonus."
+    ],
+    "132": [
+      "Legendary",
+      "Lich starts with Magic and MP Recharge Cards. A replacement Skeleton keeps only a Physical Card."
+    ],
+    "162": [
+      "Intermediate",
+      "Gordian Lock I"
+    ],
+    "174": [
+      "Intermediate",
+      "Black Mucus I"
+    ],
+    "179": [
+      "Intermediate",
+      "A beast companion starts with a Critical Card."
+    ],
+    "180": [
+      "Intermediate",
+      "A Dragon or Hydra companion starts with an Auto Skill Card."
+    ],
+    "181": [
+      "Intermediate",
+      "A living comrade starts with an MP Recharge Card."
+    ],
+    "182": [
+      "Intermediate",
+      "A Zombie companion starts with a Physical Card."
+    ],
+    "183": [
+      "Legendary",
+      "A sworn partner shares the rival's class and traits, even across race restrictions. Humans pair with the opposite sex. This partner cannot be recruited or replaced."
+    ],
+    "184": [
+      "Minor",
+      "After a lethal Air spell, the rival returns with Float as their permanent base movement."
+    ],
+    "187": [
+      "Minor",
+      "After a lethal Water spell, the rival returns with permanent Aquaveil and two or three Octopus attacks."
+    ],
+    "186": [
+      "Legendary",
+      "A great beast shares combat traits and cannot be recruited or replaced. Only Necromancers, Liches and undead rivals can roll a zombie."
+    ],
+    "185": [
+      "Legendary",
+      "A shadow shares the rival's class and combat traits. It cannot be recruited. Even if slain, it returns when the rival does."
+    ],
+    "188": [
+      "Intermediate",
+      "Flame Breath can Weaken a cluster of enemies."
+    ],
+    "189": [
+      "Intermediate",
+      "Steadfast prevents knockback. Fortified lasts throughout the battle."
+    ],
+    "190": [
+      "Intermediate",
+      "Physical strikes and Lightning spells can Stun. Gains legal Lightning spells."
+    ],
+    "191": [
+      "Intermediate",
+      "Ivory Tower I blocks one physical hit per turn. A melee attacker risks Slow."
+    ],
+    "192": [
+      "Intermediate",
+      "Light healer with Sanctuary I, First Aid I and guaranteed Mother’s Blessing."
+    ],
+    "193": [
+      "Intermediate",
+      "Returns in Winged Boots after a fatal fall."
+    ],
+    "194": [
+      "Intermediate",
+      "Takes 25% less damage from attacks and finishers belonging to the remembered weapon family."
+    ],
+    "195": [
+      "Intermediate",
+      "Guards the replacement beast and favors healing and supporting it."
+    ]
+  }
+}

@@ -13,6 +13,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from tools.menu_mods.compiler.save_archive import MAIN_TAG, SaveArchive
+from . import rival_history
 from tools.menu_mods.compiler.tor_formats import FormatError
 
 
@@ -119,6 +120,8 @@ def mod_removal_saves(skipped):
             skipped.add(where)
             continue
         extra = len(main) - NORMAL_SAVE_MAIN
+        if extra>0 and rival_history.decode(main) is not None:
+            extra -= rival_history.section(main)[1]
         if extra:
             known_prefix = main[:4] in (b"\x02\x01\x00\x81", b"\x03\x01\x00\x81")
             suspended = path.name.upper() == "GAME-00000101.SAV" and extra > 1_000_000
@@ -142,6 +145,9 @@ def summarize(path):
         _, main = load_archive(raw)
         leader = main[UNIT_START + 1:UNIT_START + 1 + NAME_SIZE].split(b"\0", 1)[0]
         count = sum(bool(main[UNIT_START + i * UNIT_SIZE]) for i in range(UNIT_SLOTS))
+        history = rival_history.decode(main)
+        if history is not None:
+            info["rivalHistory"] = history
         info.update(ok=True, units=count, goth=struct.unpack_from("<I", main, GOTH)[0],
                     leader=leader.decode("utf-8", "replace"), expandedUnits=expanded_units(main))
     except FormatError as exc:

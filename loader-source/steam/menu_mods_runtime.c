@@ -88,7 +88,8 @@ static void mm_update_caption(const wchar_t *label,int suspended){
     if(!InterlockedExchange(&mm_caption_dirty,0))return;
     wchar_t title[768];
     if (ff_global) {
-        swprintf(title, 768, L"%ls | Global Fast Forward (5x)", mm_original_title);
+        swprintf(title, 768, L"%ls | Global Fast Forward (5x)%ls", mm_original_title,
+                 suspended ? L" [temporarily normal]" : L"");
     } else {
         swprintf(title, 768, L"%ls | Battle Speed %u/%u: %ls%ls", mm_original_title,
                  ff_current_step()+1, MM_SPEED_STEPS, label, suspended ? L" [temporarily normal]" : L"");
@@ -117,8 +118,31 @@ static int mm_prepare_clocks(void){
     mm_qpc_clock=(MMClock){now.QuadPart,now.QuadPart,1.0};DWORD g=mm_real_gtc(),t=mm_real_tgt();
     mm_gtc_clock=(MMTickClock){g,g,1.0};mm_tgt_clock=(MMTickClock){t,t,1.0};InterlockedExchange(&mm_clock_ready,1);return 1;
 }
+enum { MM_SPEED_ACTIVE=0x2ee148 };
+static int mm_speed_call(unsigned site,unsigned length,unsigned char *relay){
+    unsigned char patch[16];
+    if(length<5||length>sizeof patch)return 0;
+    memset(patch,0x90,length);patch[0]=0xe8;
+    int32_t delta=(int32_t)(relay-(mm_base+site+5));
+    memcpy(patch+1,&delta,4);
+    return mm_write(mm_base+site,patch,length);
+}
+/* Without the optional speed mod, Rivals still needs the stock Fast flag
+ * for the duration of a reveal. Leave keys, clocks, UI and title alone. */
+static int mm_install_reveal_timing(void){
+    unsigned char *site=mm_base+MM_SPEED_ACTIVE;
+    if(memcmp(site,fp_active,sizeof fp_active))return 0;
+    unsigned char *relay=mm_near_page();
+    if(!relay)return 0;
+    mm_abs_jump(relay,(void*)mm_tick_bridge);
+    FlushInstructionCache(GetCurrentProcess(),relay,14);
+    ff_native_only=1;
+    if(mm_speed_call(MM_SPEED_ACTIVE,sizeof fp_active,relay))return 1;
+    mm_write(site,fp_active,sizeof fp_active);
+    return 0;
+}
 static int mm_install_fast_forward(void){
-    unsigned sites[]={0x2edf12,0x2ee109,0x2ee148};unsigned lengths[]={sizeof(fp_mouse),sizeof(fp_input),sizeof(fp_active)};
+    unsigned sites[]={0x2edf12,0x2ee109,MM_SPEED_ACTIVE};unsigned lengths[]={sizeof(fp_mouse),sizeof(fp_input),sizeof(fp_active)};
     const unsigned char *original[]={fp_mouse,fp_input,fp_active};
     for(unsigned i=0;i<3;i++)if(memcmp(mm_base+sites[i],original[i],lengths[i])){mm_log("Disabled: native input fingerprint mismatch.\r\n");return 0;}
     if(memcmp(mm_base+0x2f9590,fp_ui,sizeof(fp_ui))){mm_log("Disabled: speed UI fingerprint mismatch.\r\n");return 0;}
@@ -135,11 +159,8 @@ static int mm_install_fast_forward(void){
     mm_abs_jump(relay,(void*)mm_cycle_bridge);mm_abs_jump(relay+32,(void*)mm_tick_bridge);mm_abs_jump(relay+64,(void*)mm_ui_hook);
     FlushInstructionCache(GetCurrentProcess(),relay,96);FlushInstructionCache(GetCurrentProcess(),ui_trampoline,sizeof(fp_ui)+14);
     void *q=(void*)mm_scaled_qpc,*g=(void*)mm_scaled_gtc,*t=(void*)mm_scaled_tgt;int ok=mm_write(mm_base+MM_IAT_QPC,&q,8)&&mm_write(mm_base+MM_IAT_GTC,&g,8)&&mm_write(mm_base+MM_IAT_TGT,&t,8);
-    for(unsigned i=0;i<3&&ok;i++){
-        unsigned char patch[16];memset(patch,0x90,lengths[i]);patch[0]=0xe8;
-        int32_t delta=(int32_t)((relay+(i==2?32:0))-(mm_base+sites[i]+5));memcpy(patch+1,&delta,4);
-        ok=mm_write(mm_base+sites[i],patch,lengths[i]);
-    }
+    for(unsigned i=0;i<3&&ok;i++)
+        ok=mm_speed_call(sites[i],lengths[i],relay+(i==2?32:0));
     if(ok){unsigned char patch[sizeof(fp_ui)];memset(patch,0x90,sizeof(patch));patch[0]=0xe9;int32_t delta=(int32_t)((relay+64)-(mm_base+0x2f9590+5));memcpy(patch+1,&delta,4);ok=mm_write(mm_base+0x2f9590,patch,sizeof(patch));}
     void *dispatch = (void *)ff_dispatch;
     if (ok) ok = mm_write(mm_base + MM_IAT_DISPATCH, &dispatch, sizeof(dispatch));
@@ -209,6 +230,7 @@ static int mm_recruit_chance(const uint8_t *caster, const uint8_t *target) {
     return ((Chance)(mm_base + 0x451af0))(caster, target);
 }
 
+static int mm_guaranteed_recruit_active;
 static void mm_install_recruit_cheat(void) {
     static const unsigned sites[] = {0x44d0e8, 0x44fa35}; /* forecast, resolution */
     uint8_t original[2][5];
@@ -233,6 +255,7 @@ static void mm_install_recruit_cheat(void) {
             return;
         }
     }
+    mm_guaranteed_recruit_active = 1;
     mm_log("100% Recruit: enabled for player-side recruitment.\r\n");
 }
 #include "modules/effect_runtime.c"
@@ -243,6 +266,7 @@ static void mm_install_recruit_cheat(void) {
 #undef MOD_EFFECT_TEXT_SITES
 #include "modules/expanded_loadout_runtime.c"
 #include "modules/equipment_skills_install.c"
+#include "modules/rivals.c"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -398,7 +422,15 @@ static DWORD WINAPI mm_initialize(void *module){
     }
     /* After the eight-slot runtime: it shares four of these hooks. */
     if (GetPrivateProfileIntW(L"EquipmentSkills", L"Enabled", 0, config)) mm_install_equipment_skills();
-    if(!GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)){mm_log("Fast Forward module disabled by config.\r\n");return 0;}
+    if (GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&
+        !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config))
+        rv_install(config, equipment_expanded);
+    if(!GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)){
+        mm_log("Fast Forward module disabled by config.\r\n");
+        if(rv_live&&!mm_install_reveal_timing())
+            mm_log("Rivals: stock Fast timing unavailable. Using original speed.\r\n");
+        return 0;
+    }
     (void)mm_install_fast_forward();
     return 0;
 }

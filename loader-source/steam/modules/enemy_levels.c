@@ -5,6 +5,7 @@ static int el_enabled, el_offset, el_locked, el_target;
 static void (*el_tick_native)(uint8_t *, int, uint8_t *, void *, unsigned);
 static void (*el_finish_loadout)(uint8_t *, int);
 static void (*el_refresh_ranks)(uint8_t *);
+static void rv_scaled_mastery(uint8_t *unit);
 
 static unsigned el_u16(const uint8_t *p) {
     uint16_t v; memcpy(&v, p, sizeof v); return v;
@@ -102,9 +103,12 @@ static void el_apply(int lock) {
     for (unsigned i = 0; i < count; ++i) {
         uint8_t *u = units + i * 0x7d0;
         if (u[0x10] && u[0x188] == 2) {
+            int changed=u[0x182]!=el_target;
             el_adjust(u, el_target);
             if (first_combat_tick && el_finish_loadout)
                 el_finish_loadout(u, 1);
+            if (changed || first_combat_tick)
+                rv_scaled_mastery(u);
         }
     }
 }

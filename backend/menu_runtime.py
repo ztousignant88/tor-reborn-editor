@@ -1,7 +1,7 @@
 """Project settings and owned, reversible deployment of the bundled menu runtime."""
 from pathlib import Path
 import hashlib,json,os,subprocess,datetime,uuid
-from . import ai_choices_data
+from . import ai_choices_data, rivals
 from . import art_registry
 from . import class_change, class_xp_charms
 from . import dorgalua_xl
@@ -38,12 +38,12 @@ FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','a
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,*EQUIPMENT_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
-FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit')
-LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit')
+FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
+LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
 FIELDS+=(random_encounters.KEY,)
 LATER_FIELDS+=(random_encounters.KEY,)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -83,6 +83,7 @@ LABELS['enemyAutoHeavenlyWeapons']='Add Heavenly General weapons'
 LABELS['enemyForceCrestOfFire']='Equip every enemy with the Crest of Fire'
 LABELS['enemyEquipmentOverrides']='Enemy equipment pool overrides'
 LABELS['enemyItemPool']='Fill empty enemy item slots'
+LABELS[rivals.KEY]='Rivals of Valeria'
 LABELS['guaranteedRecruit']='100% Recruit'
 LABELS['levelCap99']='Raise player level cap to 99'
 # Each pair is (fixed, party-scaled) for chapters 1–4, then epilogue/CODA.
@@ -132,6 +133,12 @@ def custom_classes_ini(value):
  classes=custom_classes(value)
  return (b'\r\n[CustomClasses]\r\nClasses='+','.join(map(str,classes)).encode('ascii')+b'\r\n') if classes else b''
 
+# Compatibility with projects saved by a development build.
+_INACTIVE_FIELDS = ('mpAll', 'mpAllMinimum100', 'mpAllFinishers')
+def stored_settings(editor, current):
+ prior=editor.get('menuMods') or {}
+ return {**current, **{k:prior[k] for k in _INACTIVE_FIELDS if type(prior.get(k)) is bool}}
+
 def settings(value=None):
  if isinstance(value,dict) and value.get('equipmentSetFreeSkills') is True and 'equipmentSetBonuses' not in value:
   value={**value,'equipmentSetBonuses':True}
@@ -148,11 +155,12 @@ def settings(value=None):
  if isinstance(value,dict):value={**{k:[0,0,0,0] for k in CARD_SETTINGS if k not in value},**value}
  if isinstance(value,dict):
   # Retired settings in older projects and installed runtime receipts.
+  for k in _INACTIVE_FIELDS:value.pop(k,None)
   value.pop('classLevelsLogNumbers',None)
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
   value.pop('playableGilbald',None)
- if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,random_encounters.VALUES,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','enemyProficiencySpread','cardObjectiveReplace','cardObjectiveReplacements','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
+ if not isinstance(value,dict)or set(value)-{'aiPlusProfiles','aiPlusReplacements',CUSTOM_CLASSES,icon_import.STOCK_SKILL_ICONS,psp_action_skills.VALUES,random_encounters.VALUES,rivals.VALUES,rivals.OMISSIONS,weapon_mods.ROGUE_BALANCE,weapon_mods.THROW_FINISHER_BALANCE}!={'version',*FIELDS,*CARD_SETTINGS,*statuses.defaults(),'formationLimit','trapAiProfile','trapAiEnabled','enemyLevelOffset','enemyProficiencySpread','cardObjectiveReplace','cardObjectiveReplacements','classXpRate','classXpCatchUpRate','enemyTrainingTier',*CLASS_TUNING,'enemyClassRatings','enemyItemPool','enemyEquipmentOverrides'}or type(value['version'])is not int or value['version']!=1 or any(type(value[k])is not bool for k in FIELDS):raise ValueError('Invalid menu mod settings')
  profile_mode = value.get('aiPlusProfiles', '')
  scoring = any(value[key] for key in ('aiStatus', 'aiStatusAll', 'aiChoices'))
  if profile_mode not in ('', 'add', 'remove') or (profile_mode == 'remove' and scoring):
@@ -205,6 +213,8 @@ def settings(value=None):
  result={'version':1,**{k:value[k]for k in FIELDS},**{k:list(value[k])for k in CARD_SETTINGS},'formationLimit':value['formationLimit'],'trapAiProfile':value['trapAiProfile'],'trapAiEnabled':value['trapAiEnabled'],'enemyLevelOffset':value['enemyLevelOffset'],'enemyProficiencySpread':value['enemyProficiencySpread'],'cardObjectiveReplace':value['cardObjectiveReplace'],'cardObjectiveReplacements':list(value['cardObjectiveReplacements']),'classXpRate':value['classXpRate'],'classXpCatchUpRate':catch_up,'enemyTrainingTier':value['enemyTrainingTier'],**{k:list(value[k]) for k in CLASS_TUNING},'enemyClassRatings':list(ratings),'enemyEquipmentOverrides':equipment_overrides.settings(value['enemyEquipmentOverrides']),'enemyItemPool':value['enemyItemPool'],**statuses.settings(value)}
  result[psp_action_skills.VALUES]=psp_action_skills.values(value)
  result[random_encounters.VALUES]=random_encounters.values(value)
+ result[rivals.VALUES]=rivals.rules(value)
+ result[rivals.OMISSIONS]=rivals.omissions(value)
  result[weapon_mods.ROGUE_BALANCE]=weapon_mods.rogue_balance(value.get(weapon_mods.ROGUE_BALANCE))
  result[weapon_mods.THROW_FINISHER_BALANCE]=weapon_mods.throw_finisher_balance(value.get(weapon_mods.THROW_FINISHER_BALANCE))
  always=custom_classes(value)
@@ -291,6 +301,7 @@ def ini(value):
   '[UnionLevel]\r\nEnabled='+str(int(v['unionLevel'] or v['levelCap99']))+'\r\n\r\n'
   '[FormationLimit]\r\nUnits='+str(v['formationLimit'])+'\r\n\r\n'
   '[BattleLevelSync]\r\nDisabled='+str(int(v['battleLevelSync']))+'\r\n\r\n'
+  + rivals.ini(v)
   + ('[GuaranteedRecruit]\r\nEnabled=1\r\n\r\n' if v['guaranteedRecruit'] else '')
   + ('[GuestControl]\r\nEnabled=1\r\n\r\n' if v['guestPlayerControl'] else '')
   +
@@ -347,6 +358,8 @@ def select_loader(value,executable_hash,sets=False):
  manifest=bundle()
  if (value[psp_action_skills.KEY] or value[psp_resource_skills.KEY] or psp_ranked_skills.enabled(value)) and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('Experimental PSP skills require Steam 1.0.8.0')
+ if value[rivals.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
+  raise ValueError('Rivals of Valeria requires Steam 1.0.8.0')
  if value['classLevels'] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('Class levels require Steam 1.0.8.0')
  if value[random_encounters.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
@@ -461,6 +474,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v['enemyLevelScaling'] and not project:raise ValueError('Open a project to scale enemy levels')
  if statuses.active(v) and not project:raise ValueError('Open a project to configure starting statuses')
  if cards_active(v) and not project:raise ValueError('Open a project to configure starting cards')
+ if v[rivals.KEY] and not project:raise ValueError('Open a project to use Rivals of Valeria')
  if v['specialClassChange'] and not class_payload:raise ValueError('Special Class Change is built when you preview Apply project or export')
  meta=config.project(project) if project else {}
  if v[versus.MOD_KEY] and not project:raise ValueError('Open a project to use Versus')
@@ -479,6 +493,10 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  sections+=item_text_section
  hiring_section=shop_hiring_config(meta,v,read)
  sections+=hiring_section
+ atlas=None
+ if v[rivals.KEY] and not pilot:
+  placement,atlas=rivals.placement_files(read)
+  sections+=placement
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
  active=action_skills_pilot or pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
@@ -496,6 +514,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  for name,expected in recorded.items():
   if current[name]is not None and sha(current[name])!=expected:raise ValueError(name+' was changed outside the editor. It has been preserved.')
  desired={n:None for n in FILES}
+ if atlas is not None:desired[rivals.rival_maps.SIDECAR]=atlas
  executable_hash=None
  if active or class_payload or encounters:
   exe=game_root(config)/'Tactics Ogre Reborn.exe'
@@ -583,7 +602,7 @@ def deploy(config,plan,atomic):
 def info(config):
  name=config.open_project();value=selected(config,name);owned=config.state().get('menuRuntime')or{};available=True;error=None
  try:
-  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] else prepare(config,value,name)['public']
+  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] or value.get(rivals.KEY) else prepare(config,value,name)['public']
  except(ValueError,OSError)as e:available=False;error=str(e);public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False}
  editor=config.project(name).get('editor',{}) if name else {}
  groups=modprep_groups.settings(editor.get('communityClassGroups'))
@@ -644,6 +663,7 @@ def save(config,body,atomic):
  if value[battle_encounters.KEY]:
   if not name:raise ValueError('Open a project to use the expanded battle limit')
   if not battle_capacity_supported(config):raise ValueError('The expanded battle limit and its encounters require Steam 1.0.8.0')
+ if value[rivals.KEY] and (not name or not battle_capacity_supported(config)):raise ValueError('Open a Steam 1.0.8.0 project for Rivals of Valeria')
  if value['classLevels'] and not name:raise ValueError('Open a project to apply Class levels, Class EXP Charms and the results layout')
  if value['dorgaluaXLFix'] and not name:raise ValueError('Open a project to use the XL Dorgalua fix')
  if value['genericClassBodies'] and not name:raise ValueError('Open a project to use the generic class fix')
@@ -672,7 +692,7 @@ def save(config,body,atomic):
   editor=meta.setdefault('editor',{})
   if editor.get(world_map.KEY):
    world_map.custom(value,editor)
-  editor['menuMods']=value
+  editor['menuMods']=stored_settings(editor,value)
   if 'communityClassGroups' in body:editor['communityClassGroups']=modprep_groups.settings(body['communityClassGroups'])
   if modprep_groups.OVERRIDES in body:editor[modprep_groups.OVERRIDES]=modprep_groups.override_settings(body[modprep_groups.OVERRIDES])
   if 'communityEquipmentSets' in body:editor['communityEquipmentSets']=modprep_sets.settings(body['communityEquipmentSets'])
@@ -697,7 +717,7 @@ def save(config,body,atomic):
  if (config.state().get('applied') or {}).get('playableGilbaldFiles') or any(installed[key] for key in shop_hiring.OPTIONS):
   raise ValueError('Open a project and use Apply Project to change shop hiring.')
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
- if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed['classLevels'] or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or psp_ranked_skills.enabled(installed) or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
+ if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed.get(rivals.KEY) or installed['classLevels'] or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or psp_ranked_skills.enabled(installed) or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')
  plan=prepare(config,value);state=config.state();receipt,changed=deploy(config,plan,atomic)
  try:

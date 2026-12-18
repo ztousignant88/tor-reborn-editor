@@ -50,6 +50,15 @@
  * uses it. Ranks are capped by the copy's level argument as the native copy
  * does. The wrap chains whatever call is there (native or the expanded
  * loadout hook) and is installed once.
+ * Enemy elements (EnemyElements=1): the 22 random rosters also give every
+ * enemy element 0 (None, roster +0x98), while every other stock roster gives
+ * each enemy one (user report, 2026-12-15). The unit build 0x3359E0 stores
+ * the roster element at character +0x4D (0x335AF3-0x335B10; 9 asks the
+ * template) before the roster skill copy, and nothing before the copy reads
+ * it, so the same wrap gives an enemy of a random-battle stage whose element
+ * is still 0 one picked by how often Reborn's own enemies of its class have
+ * each element (re_element_spread). Auto equipment and auto spells, which
+ * run after the copy, see the new element.
  * Bonus objectives (BonusObjectives=1): Reborn gave the random-battle stages
  * no bonus pools (stage +0x30..+0x39, five pool ids by chapter variant; all
  * 22 are 0). At the start, a stage whose five ids are all 0 gets pool 405
@@ -138,6 +147,8 @@
  *                      the player clicked); 0 = every stop, as on the PSP
  *   EnemySkills=1      1 = enemies whose roster row has no skills get a
  *                      skill set from Reborn's enemies of the same class
+ *   EnemyElements=1    1 = enemies whose roster gives no element (0) get
+ *                      one by the spread of Reborn's enemies of that class
  *   IgnoreWeather=0    test only: 1 = the weather condition of the special
  *                      battles (Templars >= 4, Kraken == 1) always passes
  *   Places=0011...     one digit per place ID 0-63; 1 = eligible
@@ -174,7 +185,7 @@ enum {
 };
 
 static unsigned re_chance, re_log_only, re_party_level, re_approach, re_from_start, re_repair, re_retreat;
-static unsigned re_psp_chance, re_psp_battles, re_enemy_skills, re_ignore_weather, re_bonus, re_cards_off;
+static unsigned re_psp_chance, re_psp_battles, re_enemy_skills, re_enemy_elements, re_ignore_weather, re_bonus, re_cards_off;
 static unsigned re_bonus_condition = 2, re_bonus_reward = 80, re_fallback_condition = 3,
                 re_fallback_reward = 80, re_smart, re_bonus_swapped;
 static uint8_t *re_skill_relay;
@@ -1001,23 +1012,223 @@ static const struct {
     {161, 2, {{543, 0}, {486, 0}, {391, 0}, {788, 0}}},
 };
 
+/* Element spread per class, from Reborn's own enemies (every unit file except
+ * the 22 random rosters, stock data): generic soldiers (unit name 0) when a
+ * class has at least 10, else every enemy of that class. Counts for Air,
+ * Earth, Lightning, Water, Fire, Ice, Light, Dark (+0x98 values 1-8). */
+static const struct { uint8_t job; uint16_t count[8]; } re_element_spread[] = {
+    {1, {81, 72, 49, 38, 36, 81, 0, 8}},
+    {2, {210, 146, 68, 89, 86, 194, 0, 16}},
+    {3, {162, 107, 46, 55, 37, 107, 0, 16}},
+    {4, {0, 1, 0, 0, 0, 0, 265, 0}},
+    {5, {54, 47, 23, 23, 42, 33, 0, 0}},
+    {6, {30, 46, 26, 40, 31, 50, 0, 11}},
+    {7, {40, 84, 22, 34, 23, 49, 0, 9}},
+    {8, {41, 45, 23, 34, 35, 40, 0, 0}},
+    {9, {13, 24, 6, 8, 10, 10, 0, 0}},
+    {10, {18, 23, 11, 14, 11, 5, 0, 0}},
+    {11, {29, 34, 19, 23, 23, 5, 0, 0}},
+    {12, {61, 66, 36, 32, 10, 44, 0, 0}},
+    {13, {0, 3, 6, 1, 6, 16, 0, 0}},
+    {14, {36, 15, 10, 23, 13, 26, 0, 0}},
+    {15, {43, 64, 14, 32, 14, 61, 0, 9}},
+    {16, {0, 0, 0, 0, 0, 0, 0, 18}},
+    {17, {0, 0, 0, 0, 0, 1, 0, 15}},
+    {18, {0, 0, 0, 0, 0, 0, 2, 0}},
+    {19, {14, 34, 6, 29, 12, 32, 0, 0}},
+    {20, {13, 38, 11, 40, 11, 47, 0, 0}},
+    {21, {21, 23, 0, 26, 12, 26, 0, 0}},
+    {22, {46, 45, 26, 23, 6, 34, 0, 0}},
+    {27, {62, 0, 0, 0, 0, 0, 0, 0}},
+    {28, {0, 65, 0, 2, 0, 0, 0, 0}},
+    {29, {0, 1, 62, 0, 0, 0, 0, 0}},
+    {30, {0, 0, 0, 77, 0, 0, 0, 0}},
+    {31, {0, 0, 0, 0, 75, 0, 0, 0}},
+    {32, {0, 0, 0, 0, 0, 53, 0, 0}},
+    {33, {0, 0, 0, 0, 0, 0, 16, 0}},
+    {34, {0, 0, 0, 0, 0, 0, 0, 38}},
+    {35, {5, 12, 11, 8, 4, 12, 0, 0}},
+    {36, {23, 5, 9, 4, 10, 9, 0, 0}},
+    {37, {10, 11, 5, 5, 5, 5, 0, 0}},
+    {38, {8, 11, 10, 6, 11, 7, 0, 0}},
+    {39, {11, 9, 5, 8, 2, 6, 0, 0}},
+    {40, {113, 1, 0, 0, 1, 0, 0, 1}},
+    {41, {16, 7, 11, 13, 16, 12, 0, 1}},
+    {42, {0, 0, 0, 109, 0, 3, 0, 0}},
+    {43, {8, 9, 11, 9, 20, 3, 0, 0}},
+    {56, {0, 0, 1, 0, 0, 0, 0, 0}},
+    {57, {0, 0, 0, 0, 1, 0, 0, 0}},
+    {58, {1, 0, 0, 0, 0, 0, 0, 0}},
+    {59, {0, 1, 0, 0, 0, 1, 0, 0}},
+    {61, {0, 0, 0, 1, 0, 0, 0, 0}},
+    {64, {0, 0, 0, 0, 0, 4, 0, 0}},
+    {65, {0, 0, 0, 0, 1, 0, 0, 0}},
+    {66, {2, 0, 0, 0, 0, 0, 0, 0}},
+    {67, {0, 3, 0, 0, 0, 0, 0, 0}},
+    {68, {0, 0, 0, 3, 0, 0, 0, 0}},
+    {69, {0, 0, 0, 0, 0, 0, 0, 4}},
+    {71, {0, 0, 2, 0, 0, 0, 0, 0}},
+    {72, {0, 0, 0, 0, 0, 0, 2, 0}},
+    {73, {0, 0, 0, 0, 0, 0, 1, 0}},
+    {75, {0, 0, 0, 0, 0, 0, 0, 3}},
+    {76, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {77, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {78, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {81, {6, 2, 3, 5, 2, 4, 0, 0}},
+    {82, {17, 17, 3, 9, 3, 4, 0, 0}},
+    {83, {9, 5, 4, 4, 3, 6, 0, 0}},
+    {84, {0, 0, 0, 0, 0, 0, 39, 0}},
+    {85, {5, 3, 1, 5, 3, 6, 0, 0}},
+    {86, {12, 12, 3, 4, 4, 6, 0, 0}},
+    {87, {4, 7, 3, 4, 4, 5, 0, 0}},
+    {88, {2, 4, 0, 2, 1, 0, 0, 0}},
+    {89, {0, 5, 0, 2, 3, 4, 0, 0}},
+    {90, {2, 1, 0, 7, 1, 3, 0, 0}},
+    {91, {1, 8, 3, 2, 1, 1, 0, 0}},
+    {92, {1, 4, 0, 4, 0, 0, 0, 0}},
+    {93, {2, 10, 2, 4, 0, 3, 0, 0}},
+    {94, {5, 3, 2, 2, 2, 0, 0, 0}},
+    {95, {4, 5, 5, 1, 1, 1, 0, 0}},
+    {96, {0, 0, 0, 0, 0, 0, 0, 4}},
+    {97, {0, 1, 2, 1, 0, 1, 2, 0}},
+    {102, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {103, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {111, {5, 10, 1, 7, 2, 12, 0, 0}},
+    {112, {18, 6, 0, 3, 9, 14, 0, 0}},
+    {113, {12, 10, 1, 6, 4, 4, 0, 0}},
+    {114, {0, 0, 0, 0, 0, 0, 40, 0}},
+    {115, {9, 6, 2, 5, 3, 7, 0, 0}},
+    {116, {2, 12, 2, 9, 1, 9, 0, 0}},
+    {117, {11, 11, 5, 8, 1, 6, 0, 0}},
+    {118, {9, 9, 1, 5, 10, 6, 0, 0}},
+    {119, {2, 7, 2, 2, 1, 3, 0, 0}},
+    {120, {5, 9, 4, 3, 1, 11, 0, 0}},
+    {121, {28, 14, 3, 6, 2, 15, 0, 0}},
+    {122, {22, 6, 4, 3, 6, 1, 0, 0}},
+    {123, {10, 7, 0, 3, 3, 7, 0, 0}},
+    {124, {15, 5, 1, 2, 1, 0, 0, 0}},
+    {125, {7, 13, 0, 1, 0, 3, 0, 0}},
+    {126, {0, 0, 0, 0, 0, 0, 0, 31}},
+    {129, {1, 2, 1, 2, 0, 1, 0, 0}},
+    {130, {0, 0, 0, 0, 0, 0, 0, 11}},
+    {131, {0, 0, 0, 0, 0, 0, 59, 0}},
+    {132, {12, 12, 6, 7, 7, 9, 0, 0}},
+    {133, {11, 25, 5, 15, 3, 20, 0, 0}},
+    {134, {10, 17, 5, 5, 4, 24, 0, 0}},
+    {135, {15, 9, 4, 8, 4, 9, 0, 0}},
+    {136, {12, 29, 4, 11, 5, 34, 0, 0}},
+    {137, {25, 23, 0, 5, 1, 46, 0, 0}},
+    {138, {21, 16, 4, 0, 3, 28, 0, 0}},
+    {139, {25, 8, 13, 4, 5, 12, 0, 0}},
+    {140, {9, 14, 2, 5, 4, 3, 0, 0}},
+    {151, {0, 0, 0, 0, 0, 0, 15, 0}},
+    {152, {4, 0, 4, 0, 0, 0, 0, 34}},
+    {153, {1, 2, 1, 18, 0, 21, 0, 0}},
+    {154, {3, 1, 2, 2, 0, 3, 0, 0}},
+    {155, {2, 1, 2, 1, 2, 0, 0, 0}},
+    {156, {4, 22, 1, 8, 2, 16, 0, 0}},
+    {157, {59, 0, 2, 0, 1, 0, 0, 0}},
+    {158, {0, 0, 0, 0, 14, 0, 0, 0}},
+    {159, {2, 0, 1, 1, 10, 1, 0, 0}},
+    {160, {14, 12, 9, 7, 6, 7, 0, 0}},
+    {161, {0, 0, 0, 41, 0, 1, 0, 0}},
+    {162, {0, 1, 0, 31, 0, 1, 0, 0}},
+    {163, {6, 6, 4, 7, 9, 3, 0, 0}},
+    {164, {1, 3, 0, 0, 6, 1, 0, 0}},
+    {165, {0, 0, 0, 0, 0, 2, 0, 0}},
+    {166, {0, 0, 0, 0, 1, 0, 0, 0}},
+    {167, {2, 0, 0, 0, 0, 0, 0, 0}},
+    {168, {0, 2, 0, 0, 0, 0, 0, 0}},
+    {169, {0, 0, 0, 2, 0, 0, 0, 0}},
+    {170, {0, 0, 0, 0, 0, 0, 0, 2}},
+    {172, {0, 0, 2, 0, 0, 0, 0, 0}},
+    {173, {0, 0, 0, 0, 0, 0, 1, 0}},
+    {174, {0, 0, 0, 0, 4, 0, 0, 0}},
+    {175, {4, 0, 0, 0, 0, 0, 0, 0}},
+    {234, {0, 0, 0, 0, 0, 1, 0, 0}},
+    {235, {0, 0, 0, 0, 1, 0, 0, 0}},
+    {236, {0, 1, 0, 0, 0, 0, 0, 0}},
+    {237, {0, 0, 0, 1, 0, 0, 0, 0}},
+    {238, {0, 0, 0, 0, 0, 1, 0, 0}},
+    {239, {0, 0, 1, 0, 0, 0, 0, 0}},
+    {240, {0, 0, 1, 0, 0, 0, 0, 0}},
+    {241, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {242, {0, 0, 0, 0, 1, 0, 0, 0}},
+    {243, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {244, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {245, {0, 0, 0, 0, 0, 0, 1, 0}},
+    {246, {0, 0, 0, 0, 0, 0, 1, 0}},
+    {247, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {248, {0, 0, 0, 0, 0, 0, 0, 1}},
+    {249, {2, 0, 0, 0, 0, 0, 0, 0}},
+    {250, {0, 2, 0, 0, 0, 0, 0, 0}},
+    {251, {0, 0, 2, 0, 0, 0, 0, 0}},
+    {252, {0, 0, 0, 2, 0, 0, 0, 0}},
+    {253, {0, 0, 0, 0, 2, 0, 0, 0}},
+    {254, {0, 0, 0, 0, 0, 2, 0, 0}},
+};
+/* Classes not in the table: every generic enemy. */
+static const uint16_t re_element_overall[8] = {1630, 1462, 651, 1101, 720, 1352, 436, 222};
+
+/* Character +0x4D element (1-8) for an enemy of class job, weighted by
+ * re_element_spread; classes not listed use every generic enemy. */
+static unsigned re_pick_element(unsigned job) {
+    const uint16_t *count = re_element_overall;
+    for (unsigned i = 0; i < sizeof re_element_spread / sizeof re_element_spread[0]; ++i)
+        if (re_element_spread[i].job == job) {
+            count = re_element_spread[i].count;
+            break;
+        }
+    unsigned total = 0;
+    for (unsigned e = 0; e < 8; ++e)
+        total += count[e];
+    if (!total) {
+        count = re_element_overall;
+        for (unsigned e = 0; e < 8; ++e)
+            total += count[e];
+    }
+    unsigned roll = re_next() % total, element = 0;
+    while (roll >= count[element]) {
+        roll -= count[element];
+        ++element;
+    }
+    return element + 1;
+}
+
 typedef void (*ReLoadSkills)(uint8_t *, const uint8_t *, int);
 
 static void re_load_skills(uint8_t *skills, const uint8_t *entry, int level) {
     ((ReLoadSkills)re_skill_previous)(skills, entry, level);
-    const uint8_t *character = skills - 0xbe;
-    if (re_u16(mm_base + RE_MODE) != 1 || character[0x50] != 2 || re_u16(skills + 2))
+    uint8_t *character = skills - 0xbe;
+    if (re_u16(mm_base + RE_MODE) != 1 || character[0x50] != 2)
+        return;
+    const int no_element = re_enemy_elements && !character[0x4d];
+    const int no_skills = re_enemy_skills && !re_u16(skills + 2);
+    if (!no_element && !no_skills)
         return;
     if (!re_random_stage(re_u16(mm_base + RE_STAGE_WORD))) {
         static volatile LONG noted;
         if (InterlockedIncrement(&noted) == 1) {
             char line[120];
-            snprintf(line, sizeof line, "Random encounters: enemy skills skipped, current stage word %u.\r\n",
+            snprintf(line, sizeof line, "Random encounters: enemy skills and elements skipped, current stage word %u.\r\n",
                      re_u16(mm_base + RE_STAGE_WORD));
             re_log(line);
         }
         return;
     }
+    if (no_element) {
+        const unsigned element = re_pick_element(character[0x49]);
+        character[0x4d] = (uint8_t)element;
+        static volatile LONG elements_logged;
+        if (InterlockedIncrement(&elements_logged) <= 200) {
+            char line[120];
+            snprintf(line, sizeof line, "Random encounters: stage %u enemy class %u got element %u.\r\n",
+                     re_u16(mm_base + RE_STAGE_WORD), character[0x49], element);
+            re_log(line);
+        }
+    }
+    if (!no_skills)
+        return;
     for (unsigned i = 0; i < 4; ++i)
         if (re_u16(entry + 0x22 + i * 4))
             return;
@@ -1068,7 +1279,7 @@ static void re_load_skills(uint8_t *skills, const uint8_t *entry, int level) {
  * there (native or another module's hook) is already final. */
 static void re_hook_skills(void) {
     static int done;
-    if (!re_enemy_skills || !re_skill_relay || done)
+    if ((!re_enemy_skills && !re_enemy_elements) || !re_skill_relay || done)
         return;
     done = 1;
     uint8_t *site = mm_base + RE_SKILL_SITE;
@@ -1076,7 +1287,7 @@ static void re_hook_skills(void) {
     memcpy(&relative, site + 1, sizeof relative);
     uint8_t *target = site + 5 + relative;
     if (site[0] != 0xe8 || !mm_readable(target, 16)) {
-        re_log("Random encounters: the roster skill copy call differs; enemy skills off.\r\n");
+        re_log("Random encounters: the roster skill copy call differs; enemy skills and elements off.\r\n");
         return;
     }
     re_skill_previous = target;
@@ -1287,6 +1498,7 @@ static void mm_install_random_encounters(const wchar_t *config) {
     re_psp_chance = GetPrivateProfileIntW(L"RandomEncounters", L"PspChance", 1, config) != 0;
     re_psp_battles = GetPrivateProfileIntW(L"RandomEncounters", L"PspBattles", 1, config) != 0;
     re_enemy_skills = GetPrivateProfileIntW(L"RandomEncounters", L"EnemySkills", 1, config) != 0;
+    re_enemy_elements = GetPrivateProfileIntW(L"RandomEncounters", L"EnemyElements", 1, config) != 0;
     re_bonus = GetPrivateProfileIntW(L"RandomEncounters", L"BonusObjectives", 1, config) != 0;
     re_cards_off = GetPrivateProfileIntW(L"BuffCardSpawns", L"Disabled", 0, config) != 0;
     re_bonus_condition = GetPrivateProfileIntW(L"RandomEncounters", L"BonusCondition", 2, config);
@@ -1336,7 +1548,7 @@ static void mm_install_random_encounters(const wchar_t *config) {
         return;
     }
     mm_abs_jump(relay, (void *)re_step);
-    if (re_enemy_skills) {
+    if (re_enemy_skills || re_enemy_elements) {
         re_skill_relay = relay + 16;
         mm_abs_jump(re_skill_relay, (void *)re_load_skills);
     }
@@ -1383,11 +1595,11 @@ static void mm_install_random_encounters(const wchar_t *config) {
         snprintf(chance, sizeof chance, "%u of 100 for all", re_chance);
     int length = snprintf(line, sizeof line,
              "Random encounters: PSP battle bank %s; places open %s; flag repair %s; retreat %s; "
-             "PSP battles %s; enemy skills %s; bonus objectives %s; weather rule %s; chance %s; rolls %s.\r\n",
+             "PSP battles %s; enemy skills %s; enemy elements %s; bonus objectives %s; weather rule %s; chance %s; rolls %s.\r\n",
              re_log_only ? "logging rolls only" : "enabled",
              re_from_start ? "from the start" : "when the story opens them", re_repair ? "on" : "off",
              re_retreat ? "allowed" : "off", re_psp_battles ? "restored" : "off", re_enemy_skills ? "on" : "off",
-             bonus_text, re_ignore_weather ? "ignored (test)" : "on", chance,
+             re_enemy_elements ? "on" : "off", bonus_text, re_ignore_weather ? "ignored (test)" : "on", chance,
              re_smart ? "at the last stop only (Smart Encounters)" : "at every stop");
     if (length < 0 || length >= (int)sizeof line) /* cut short: still end the line */
         memcpy(line + sizeof line - 6, "...\r\n", 6);

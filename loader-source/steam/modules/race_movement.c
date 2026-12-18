@@ -34,6 +34,14 @@ static const struct {
 };
 enum { MM_RACE_MOVES = sizeof mm_race_moves / sizeof mm_race_moves[0] };
 static int mm_race_move_on[MM_RACE_MOVES];
+static int mm_race_keep_hover;
+static int rv_windbound(const unsigned char *unit);
+
+/* Apply at the base movement step so equipment and temporary restrictions
+ * still go through Reborn's priority checks. Also used after construction. */
+static void mm_float_walker(unsigned char *unit) {
+    if (unit[0x4b] <= MM_MOVE_SLOW) unit[0x4b] = MM_MOVE_FLOAT;
+}
 
 static const unsigned char *mm_race_row(unsigned global, unsigned id, size_t size) {
     const unsigned char *table;
@@ -57,7 +65,9 @@ static const unsigned char *mm_race_sheet(const unsigned char *unit) {
 static unsigned char mm_race_hover_move_type(const unsigned char *unit, unsigned char raw) {
     typedef unsigned char (*MoveType)(const unsigned char *, unsigned char);
     const unsigned char type = ((MoveType)(mm_base + 0x332d20))(unit, raw);
-    if ((type != MM_MOVE_FLY && type != MM_MOVE_TELEPORT) || !mm_readable(unit, 0x50)) return type;
+    if ((type != MM_MOVE_FLY && type != MM_MOVE_TELEPORT) || !mm_readable(unit, 0x51)) return type;
+    if (rv_windbound(unit)) return MM_MOVE_FLOAT;
+    if (!mm_race_keep_hover) return type;
     const unsigned char *sheet = mm_race_sheet(unit);
     unsigned own = sheet ? sheet[0x30] : 0;
     if (!own) {
@@ -73,7 +83,7 @@ static unsigned char mm_race_move_base(unsigned char *equipment, unsigned kind) 
     /* The race default becomes the unit's base move type. Equipment then applies
        through the game's own priority, so a Teleport item still upgrades a flying
        gremlin, and a ghost keeps Teleport with a Fly item. */
-    if (mm_readable(unit, 0x50)) {
+    if (mm_readable(unit, 0x51)) {
         const unsigned base = unit[0x4b];
         const unsigned char *sheet = mm_race_sheet(unit);
         const unsigned race = sheet ? sheet[0x39] : 0, klass = unit[0x49];
@@ -85,6 +95,7 @@ static unsigned char mm_race_move_base(unsigned char *equipment, unsigned kind) 
                 unit[0x4b] = (unsigned char)mm_race_moves[i].to;
             break;
         }
+        if (rv_windbound(unit)) mm_float_walker(unit);
     }
     return ((Grants)(mm_base + 0x3a1d30))(equipment, kind);
 }
@@ -129,7 +140,12 @@ static void mm_install_race_movement(const wchar_t *config) {
         at += snprintf(line + at, sizeof line - at, " %ls", mm_race_moves[i].section);
     }
     /* Flying and teleporting floaters rely on the hover, so they install it too. */
-    const int hover = hover_option || floaters;
+    const int rivals = GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&
+                       !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config);
+    mm_race_keep_hover = hover_option || floaters;
+    const int hover = mm_race_keep_hover || rivals;
+    any |= rivals;
+    if (rivals) at += snprintf(line + at, sizeof line - at, " Windbound");
     if (!hover && !any)
         return;
     static const unsigned char height_call[] = {0xe8, 0x42, 0x11, 0xff, 0xff};   /* 0x341bd9 -> 0x332d20 */

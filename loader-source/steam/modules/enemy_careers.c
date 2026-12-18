@@ -152,7 +152,8 @@ static EcProfile *ec_prepare(uint8_t *unit, const EsTable *classes,
     if (rating == 10 && n >= EC_CAPACITY) {
         mm_log("Enemy classes: custom group exceeds 59 saved classes. Limiting history to 59.\r\n");
     }
-    ec_assign(p, cls, level, rating, pool, n);
+    if (versus || !rv_build_career(p, ch, rating, pool, n))
+        ec_assign(p, cls, level, rating, pool, n);
     return p;
 }
 

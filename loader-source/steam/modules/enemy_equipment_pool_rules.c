@@ -45,7 +45,7 @@ static unsigned ee_minimum(const uint8_t *row, unsigned id) {
     return row[0x60];
 }
 
-static int ee_in_pool(const uint8_t *row, unsigned id, int level) {
+static int ee_pool_member(const uint8_t *row, unsigned id, int level, int upgraded_weapon) {
     const unsigned type = row[2], name = es_word(row + 0x86);
     if (type == 29 && (ee_options & EE_FORCE_CREST))
         return id == EE_CREST_ID && level >= 1;
@@ -66,7 +66,7 @@ static int ee_in_pool(const uint8_t *row, unsigned id, int level) {
         return (ee_options & EE_ACCESSORIES) != 0;
     if (ee_heavenly_weapon(id))
         return (ee_options & EE_HEAVENLY) != 0;
-    if (ee_options & (EE_GEAR | EE_RARE)) {
+    if (upgraded_weapon || (ee_options & (EE_GEAR | EE_RARE))) {
         // Empty cursed weapons and hidden test rows have separate initialization.
         if (id >= 610 && id <= 660)
             return 0;
@@ -74,6 +74,9 @@ static int ee_in_pool(const uint8_t *row, unsigned id, int level) {
         return !row[0x50] || (ee_options & EE_RARE);
     }
     return row[0xe] == 0;
+}
+static int ee_in_pool(const uint8_t *row, unsigned id, int level) {
+    return ee_pool_member(row, id, level, 0);
 }
 
 static void ee_fill_accessory(uint8_t *unit, const uint8_t *entry, const EeRoll *roll) {

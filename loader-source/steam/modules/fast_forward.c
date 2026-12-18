@@ -4,14 +4,37 @@ static int ff_adopted;
 static int ff_reset_pending;
 static int ff_global;
 static int ff_battle_active;
+/* Only the currently playing reveal can release its speed override.
+ * Keep the selected button, F3 reset and F4 state live throughout. */
+static const void *ff_reveal_owner;
+static int ff_native_only; /* Rivals with stock Normal/Fast controls */
 static const wchar_t *ff_labels[]={L"Normal",L"Fast",L"Fast+ (2x timing)",L"Faster (3x timing)",L"Turbo (5x timing)"};
 static const char *ff_names[]={"Normal","Fast","Fast+ (2x timing)","Faster (3x timing)","Turbo (5x timing)"};
 static unsigned ff_current_step(void) { return ff_reset_pending ? 0 : ff_step; }
 
 static void ff_refresh(void) {
+    if (ff_native_only) return;
     unsigned step = ff_current_step();
-    mm_set_rate(ff_global ? 5.0 : mm_step_rate(step, ff_battle_active));
-    mm_update_caption(ff_labels[step], mm_native_fast(step) && !ff_battle_active);
+    int hold = ff_reveal_owner != NULL;
+    mm_set_rate(hold ? 1.0 : ff_global ? 5.0 : mm_step_rate(step, ff_battle_active));
+    mm_update_caption(ff_labels[step], ff_global ? hold :
+                      mm_native_fast(step) && (hold || !ff_battle_active));
+}
+
+static int ff_begin_reveal(const void *owner) {
+    /* No manager until the speed transition hook has actually run. */
+    if (!ff_manager || ff_reveal_owner == owner) return 0;
+    ff_reveal_owner = owner;
+    ff_refresh();
+    /* Give the native transition one update before creating any FX.
+     * Never wait repeatedly if the battle has stopped ticking. */
+    return ff_global || mm_base[0xd6aea8];
+}
+
+static void ff_end_reveal(const void *owner) {
+    if (!owner || ff_reveal_owner != owner) return;
+    ff_reveal_owner = NULL;
+    ff_refresh();
 }
 
 static LRESULT WINAPI ff_dispatch(const MSG *message) {
@@ -51,8 +74,13 @@ __attribute__((used,noinline)) void mm_tick(void *manager){
         ff_refresh();
         return;
     }
-    if(!ff_adopted||ff_manager!=manager){ff_step=((unsigned char*)manager)[0x329]?1:0;ff_adopted=1;ff_manager=manager;mm_caption_dirty=1;}
     unsigned char *battle = manager;
+    if (ff_native_only) {
+        ff_manager = manager;
+        if (ff_reveal_owner) battle[0x328] = 0;
+        return;
+    }
+    if(!ff_adopted||ff_manager!=manager){ff_step=battle[0x329]?1:0;ff_adopted=1;ff_manager=manager;mm_caption_dirty=1;}
     int active = battle[0x328] != 0;
     if (ff_reset_pending && (ff_step != 0 || active || battle[0x329])) {
         ff_step = 0;
@@ -63,6 +91,12 @@ __attribute__((used,noinline)) void mm_tick(void *manager){
         mm_original_ui(0);
     }
     ff_reset_pending = 0;
+    /* AL and [328] must agree at the game's speed transition. Changing
+     * [329] instead would also change the player's selected speed. */
+    if (ff_reveal_owner) {
+        battle[0x328] = 0;
+        active = 0;
+    }
     ff_battle_active = active;
     ff_refresh();
 }

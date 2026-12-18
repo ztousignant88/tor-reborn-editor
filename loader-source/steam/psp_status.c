@@ -297,9 +297,14 @@ static uint32_t retreat_tile(uint32_t origin, const uint8_t *options, unsigned c
     return best;
 }
 
+/* Rivals and PSP statuses share the only native AI planning call. Keep
+ * forced status behavior first. A disabled Rivals mod always declines. */
+int psp_owns_planner;
+extern int rivals_plan_escape(uint8_t *,uint8_t *);
 static void plan_turn(uint8_t *workspace, uint8_t *command, void *script, unsigned flags) {
     const uint8_t *actor = pointer(workspace + 0x1cb78);
     if (!has_status(actor, PARANOIA) && !has_status(actor, SPENDTHRIFT)) {
+        if (rivals_plan_escape(workspace,command)) return;
         ((void (*)(void *, void *, void *, unsigned))(image + PLAN_TURN))(workspace, command, script, flags);
         return;
     }
@@ -901,7 +906,8 @@ static int install_knockback_skills(void) {
 int psp_install_status(unsigned char *base, void (*logger)(const char *)) {
     image = base;
     shared_log = logger;
-    return install_hooks();
+    psp_owns_planner=install_hooks();
+    return psp_owns_planner;
 }
 
 /* Channeling I-IV (161-164) and Absorb MP I-II (218, 219).

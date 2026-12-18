@@ -27,7 +27,7 @@ from tools.menu_mods.compiler import loadout_controls
 from tools.menu_mods.compiler import class_level_layout
 from tools.menu_mods.compiler import second_skill_layout
 from backend import class_change
-from backend import item_text, class_xp_charms
+from backend import item_text, class_xp_charms, rival_marker
 from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
@@ -338,7 +338,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "integratedContentError": preview[2] if preview else None,
                     "integratedContentPending": bool(project) and preview is None,
                     "hardModeVersion": 12,
-                    "randomEncountersVersion": 2,
+                    "randomEncountersVersion": 3,
                     "cardObjectivesVersion": 1,
                     "expandedBattlesSupported": menu_runtime.battle_capacity_supported(self.config),
                     "expandedLoadout": bool(project and menu_options[loadout_controls.KEY]),
@@ -353,6 +353,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "enemyLevelsVersion": 1,
                     "classLevelsVersion": 5,
                     "guaranteedRecruitVersion": 1,
+                    "rivalLimits": menu_runtime.rivals.LIMITS,
+                    "rivalOmissions": menu_runtime.rivals.omissions({}),
                     "levelCap99Version": 1,
                     "levelCap99Enabled": menu_options["levelCap99"],
                     "startingCardsVersion": 1,
@@ -552,7 +554,7 @@ class Handler(SimpleHTTPRequestHandler):
                     menu_runtime.validate_world_event_expansion(config, name, value)
                 world_map.validate_expansion(updated, value)
                 if value[world_map.EXPANSION]:
-                    editor["menuMods"] = value
+                    editor["menuMods"] = menu_runtime.stored_settings(editor, value)
                 files = meta.get("files", {})
                 discarded_assets = set()
                 for slot, event in saved["events"].items():
@@ -1362,6 +1364,7 @@ class Handler(SimpleHTTPRequestHandler):
         former_bodies = set(applied.get("genericClassBodyFiles", []))
         former_loadout = set(applied.get("expandedLoadoutFiles", []))
         former_loadout |= set(applied.get("classLevelFiles", []))
+        former_loadout |= set(applied.get("rivalMarkerFiles", []))
         former_loadout |= set(applied.get("secondSkillFiles", []))
         former_addons = set(applied.get("playableGilbaldFiles", []))  # Earlier integrated test receipt.
         former_encounters = set(applied.get('encounterFiles', []))
@@ -1437,6 +1440,9 @@ class Handler(SimpleHTTPRequestHandler):
 
         if value.get(class_level_layout.KEY) and not editor_view:
             generated.update(class_level_layout.project(effective))
+
+        if value.get("rivals") and not editor_view:
+            generated.update(rival_marker.project(effective))
 
         # The item page crashes on equipment's second granted skill without this fix,
         # so it turns on whenever the project uses that slot.
@@ -1674,7 +1680,11 @@ class Handler(SimpleHTTPRequestHandler):
                     package.writestr(psp_action_skills.SIDECAR, psp_action_skills.atlases(exported))
                 hiring = menu_runtime.shop_hiring_config(meta, value, exported)
                 loadout_ini = loadout_controls.ini(exported) if value[loadout_controls.KEY] else b""
-                package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section)
+                placement = b""
+                if value.get("rivals") and not versus.enabled_in(meta):
+                    placement, atlas = menu_runtime.rivals.placement_files(exported)
+                    package.writestr(menu_runtime.rivals.rival_maps.SIDECAR, atlas)
+                package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section+placement)
                 package.writestr("class-change-export.json", json.dumps({
                     "version": 1, "project": name, "settings": value,
                     "executableSHA256": executable_hash,
@@ -1757,7 +1767,7 @@ class Handler(SimpleHTTPRequestHandler):
             bodies_restore = set(others) & set(before.get("genericClassBodyFiles", []))
             encounter_restore = set(others) & set(before.get('encounterFiles', []))
             loadout_restore = set(others) & (set(before.get("expandedLoadoutFiles", [])) | set(before.get("classLevelFiles", []))
-                                             | set(before.get("secondSkillFiles", [])))
+                                             | set(before.get("secondSkillFiles", [])) | set(before.get("rivalMarkerFiles", [])))
             addon_restore = set(others) & set(before.get("playableGilbaldFiles", []))
             if value[battle_encounters.KEY] and menu_runtime.battle_pilot_applied(self.config, before):
                 encounter_restore.update(others)
@@ -1926,6 +1936,8 @@ class Handler(SimpleHTTPRequestHandler):
                     next_state["applied"]["permissionSetFiles"] = sorted(set_files)
                 if ai_files:
                     next_state["applied"]["aiChoiceFiles"] = sorted(ai_files)
+                if value.get("rivals"):
+                    next_state["applied"]["rivalMarkerFiles"] = sorted(set(rival_marker.PATHS) & set(files))
                 if ai_choices_data.removal_assignments(value):
                     assigned = {rel.casefold() for rel in ai_files if ai_validation.UNIT_FILE.fullmatch(rel)
                                 or rel.casefold().startswith("event/scene/")}

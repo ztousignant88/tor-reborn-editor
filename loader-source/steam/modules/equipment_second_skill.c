@@ -199,7 +199,9 @@ static int ssk_install_widen(void) {
 
 /* ---- Equipment skills ---------------------------------------------------------------- */
 
-enum { SSK_ITEM_SKILLS = 16, SSK_UNIT_PREFIX = 0x118, SSK_AUTO_LIMIT = 14 };
+/* Local scratch only. Allow two grants on eight items plus two per
+ * earned trait. The engine's 14-entry automatic action list stays fixed. */
+enum { SSK_ITEM_SKILLS = 16+2*6, SSK_UNIT_PREFIX = 0x118, SSK_AUTO_LIMIT = 14 };
 
 typedef uint16_t (*SskSlotSkill)(const uint8_t *, unsigned);     /* 0x333690 */
 typedef int (*SskSlotMultiplier)(const uint8_t *, unsigned);     /* 0x333850 */
@@ -239,8 +241,11 @@ static int ssk_same_group(const uint8_t *a, const uint8_t *b) {
 
 /* Grantable skills on the unit's equipment (the 7 items at +0x54 and 0x331AB0's item,
  * both slots), one per tier group: the highest number. */
+static int rv_active(const uint8_t *);
+static int rv_extra_skills(const uint8_t *, uint16_t *, int, EsTable);
 static int ssk_unit_item_skills(const uint8_t *unit, uint16_t out[SSK_ITEM_SKILLS], EsTable skills) {
     if (!unit) return 0;
+    if (!ssk_item_skills) return rv_extra_skills(unit, out, 0, skills);
     void *manager = ((SskGearManager)(mm_base + 0x2e6f20))();
     if (!manager) return 0;
     int n = 0;
@@ -266,7 +271,7 @@ static int ssk_unit_item_skills(const uint8_t *unit, uint16_t out[SSK_ITEM_SKILL
             if (!merged && n < SSK_ITEM_SKILLS) out[n++] = (uint16_t)id;
         }
     }
-    return n;
+    return rv_extra_skills(unit, out, n, skills);
 }
 
 typedef struct { uint16_t id; int multiplier; } SskLearned;
@@ -309,7 +314,7 @@ static int ssk_key_value(const uint8_t *keys, const uint8_t *values, unsigned co
  * count x1, as a learned one does. When the item's tier is higher than a learned skill
  * of the same group, the learned contribution is taken back out. */
 static int ssk_item_passive_bonus(const uint8_t *unit, const uint8_t *keys, const uint8_t *values, unsigned count) {
-    if (!ssk_item_skills || !unit) return 0;
+    if (!unit || (!ssk_item_skills && !rv_active(unit))) return 0;
     const EsTable skills = ssk_skills();
     if (!skills.rows) return 0;
     uint16_t items[SSK_ITEM_SKILLS];
@@ -339,7 +344,7 @@ static int ssk_item_passive_bonus(const uint8_t *unit, const uint8_t *keys, cons
 /* After the native Automatic list (0x44C790): {4, 0, skill, chance} entries, count at
  * +0x54, at most 14. Same gate and chance formula as the native skill pass. */
 static void ssk_item_automatic(uint8_t *actions, const uint8_t *unit) {
-    if (!ssk_item_skills || !actions || !unit) return;
+    if (!actions || !unit || (!ssk_item_skills && !rv_active(unit))) return;
     /* The native list skips units with these state bits (0x44C7A9-0x44C7E3). */
     if ((unit[0x70] & 0x35) || (unit[0x71] & 0x48)) return;
     const EsTable skills = ssk_skills();
@@ -407,7 +412,7 @@ static unsigned ssk_tier(EsTable skills, unsigned skill, const uint8_t *row) {
  * Sanctuary, Constitution, Insight, Pincer Attack, ...). Items raise it to their tier. */
 static uint16_t ssk_family_tier(const uint8_t *unit, uint16_t skill) {
     uint16_t tier = ((SskFamilyTier)(mm_base + 0x331750))(unit, skill);
-    if (!ssk_item_skills || !unit) return tier;
+    if (!unit || (!ssk_item_skills && !rv_active(unit))) return tier;
     const EsTable skills = ssk_skills();
     const uint8_t *want = ssk_skill_row(skills, skill);
     if (!want) return tier;
@@ -430,7 +435,8 @@ typedef int (*SskClassAllows)(const uint8_t *, unsigned, unsigned);
 
 static int ssk_class_check(const uint8_t *action, unsigned klass, unsigned sub, const uint8_t *actor) {
     const int result = ((SskClassAllows)(mm_base + 0x3c19a0))(action, klass, sub);
-    if (!result || !ssk_item_skills || !action || !actor || action[0] != 4) return result;
+    if (!result || !action || !actor || action[0] != 4 ||
+        (!ssk_item_skills && !rv_active(actor + 0x138))) return result;
     const EsTable skills = ssk_skills();
     if (!skills.rows) return result;
     uint16_t items[SSK_ITEM_SKILLS];

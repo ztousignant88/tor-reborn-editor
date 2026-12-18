@@ -66,6 +66,10 @@ static unsigned es_choose(uint32_t *seed, unsigned count) {
 
 #include "enemy_career_rules.h"
 
+static int rv_build_career(EcProfile *,const uint8_t *,unsigned,uint8_t *,unsigned);
+static unsigned rv_skill_pick(const EcProfile *,const uint16_t *,unsigned,const uint8_t *);
+static int rv_skill_clash(const uint8_t *,const uint8_t *,EsTable,EsTable);
+
 /* Enemy Class Experience only. Score what this actor can use right now.
  * The scan still owns job, level and template eligibility. */
 enum { ES_SUPPORT = 1, ES_ACTION = 2, ES_SPECIAL = 4, ES_AUTO = 5 };
@@ -354,6 +358,8 @@ static unsigned es_fill_skills(uint8_t *unit) {
         const unsigned rank_type = skill[7];
         if (rank_type >= 1 && rank_type <= 21)
             continue;
+        if (rv_skill_clash(character, skill, skills, effects))
+            continue;
         const unsigned family = es_choice_family(&skills, id, career != NULL);
         unsigned j = 0;
         while (j < blocked_count && blocked[j] != family)
@@ -381,8 +387,10 @@ static unsigned es_fill_skills(uint8_t *unit) {
                                &skills, &effects, slots, slot_limit);
     unsigned added = 0;
     for (; added < vacancy_count && candidate_count; ++added) {
-        unsigned pick = career ? es_pick(&role, &skills, candidates, candidate_count,
-                                         required, active, &seed) : es_choose(&seed, candidate_count);
+        unsigned pick = career && !added ? rv_skill_pick(career,candidates,candidate_count,origin) : candidate_count;
+        if (pick == candidate_count)
+            pick = career ? es_pick(&role, &skills, candidates, candidate_count,
+                                    required, active, &seed) : es_choose(&seed, candidate_count);
         if (pick == candidate_count) break;
         uint16_t id = candidates[pick];
         candidates[pick] = candidates[--candidate_count];

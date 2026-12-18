@@ -10,6 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&l
 
 const SWITCHES = {
   enemySkills: ['Give enemies skills', 'Enemies whose unit file names no skills get a skill set Reborn gives the same class in its party-scaled battles (Phorampa, Pirate’s Graveyard), so auto equipment picks matching weapons. Skills you set in the unit file are kept.'],
+  enemyElements: ['Give enemies elements', 'In restored random battles, enemies without an element get one based on the affinities of their class in Reborn. Enemies keep any element you set in the unit file.'],
   retreat: ['Allow Retreat', 'Random battles can be left with Retreat, as on the PSP.'],
   pspBattles: ['Restore the four empty PSP battles', 'Reborn left four of the PSP’s random battles empty: Mount Weobry, Neimrahava Wood, the Templars on the Vanessan Way and the Kraken on the Leupha Coast. The mod fills them in from the PSP when the game starts.'],
 };

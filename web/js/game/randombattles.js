@@ -42,7 +42,7 @@ export const RESTORED_STAGES = new Set(RANDOM_BATTLES.filter(battle => battle.re
 
 export const randomBattleDefaults = () => ({
   pspChance: true, chance: 25, places: [...RANDOM_PLACES], partyLevel: true, levelBonus: 0,
-  retreat: true, pspBattles: true, enemySkills: true, bonusObjectives: true,
+  retreat: true, pspBattles: true, enemySkills: true, enemyElements: true, bonusObjectives: true,
   bonusCondition: 2, bonusReward: 80, fallbackCondition: 3, fallbackReward: 80,
   bonusExtra: [], bonusShown: 1, smartEncounters: false,
   fromStart: false, ignoreWeather: false, logOnly: false, crashLog: false,

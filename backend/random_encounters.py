@@ -3,8 +3,8 @@
 Reborn kept the PSP's random-battle bank (event_data entries 10-12: 22 rules,
 one per place and stage) but removed the roll that starts it. The loader
 module rolls it again on world-map arrivals, restores the four PSP stages
-Reborn left empty (250, 486, 488, 489), gives the enemies skills, and gives
-the battles a bonus objective. This file validates the project setting and
+Reborn left empty (250, 486, 488, 489), gives the enemies skills and
+elements, and gives the battles a bonus objective. This file validates the project setting and
 writes the [RandomEncounters] section of menu-mods.ini.
 """
 
@@ -27,6 +27,9 @@ BOOLEANS = {
     'retreat': True,
     'pspBattles': True,
     'enemySkills': True,
+    # Reborn's random rosters give every enemy element 0 (None); the loader
+    # picks one by how Reborn's own enemies of the same class are spread.
+    'enemyElements': True,
     'bonusObjectives': True,
     'fromStart': False,
     'ignoreWeather': False,
@@ -121,6 +124,7 @@ def ini(value):
             f"Retreat={flag('retreat')}\r\n"
             f"PspBattles={flag('pspBattles')}\r\n"
             f"EnemySkills={flag('enemySkills')}\r\n"
+            f"EnemyElements={flag('enemyElements')}\r\n"
             f"BonusObjectives={flag('bonusObjectives')}\r\n"
             f"BonusCondition={value['bonusCondition']}\r\n"
             f"BonusReward={value['bonusReward']}\r\n"

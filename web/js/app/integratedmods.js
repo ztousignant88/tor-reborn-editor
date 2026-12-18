@@ -1,5 +1,6 @@
 import {classExperienceTitle, renderClassLevels} from './classlevels.js';
 import {renderEquipmentSetBonuses} from './equipmentsetbonuses.js';
+import {renderRivals} from './rivals.js';
 import {renderRandomBattles} from './randombattles.js';
 import { uiText } from '../ui/interface-language.js';
 import { parseXlce } from '../lib/pakd.js';
@@ -17,6 +18,9 @@ export class IntegratedMods {
       applied:()=>!!ed.menuMods?.value.expandedLoadout,
       changed:()=>!!ed.menuMods?.dirtyIn('expanded-loadout'),
       render:(detail,onChange)=>ed.menuMods.renderExpandedLoadout(detail,onChange,ed)});
+    this.mods.push({key:'rivals',title:'Rivals of Valeria',
+      applied:()=>!!ed.menuMods?.enabledIn('rivals'),changed:()=>!!ed.menuMods?.dirtyIn('rivals'),
+      render:(detail,onChange)=>renderRivals(detail,ed.menuMods,ed,onChange)});
     this.mods.push({key:'class-experience',title:classExperienceTitle,
       applied:()=>!!ed.menuMods?.enabledIn('class-experience'),
       changed:()=>!!ed.menuMods?.dirtyIn('class-experience'),

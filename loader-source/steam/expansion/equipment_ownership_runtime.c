@@ -40,8 +40,6 @@ static uint8_t save_namespace[16];
 static int save_namespace_set;
 static _Thread_local int save_status;
 static const void *load_context;
-static const uint8_t *load_payload;
-static uint32_t load_length;
 static int load_status;
 
 typedef struct {
@@ -519,6 +517,11 @@ EQUIPMENT_API int equipment_install_save_guards(unsigned char *image, unsigned c
     return guard_result;
 }
 
+/* Chain both optional save extensions behind the same native close. */
+extern size_t rivals_append_save(uint8_t *, size_t, size_t, int);
+extern void rivals_load_save(const uint8_t *, size_t);
+extern void mm_note_party_archive(const uint8_t *, uint32_t);
+extern const uint8_t *mm_party_archive(const void *, uint32_t *);
 static void close_save(void *context, int suspended)
 {
     native_close_save(context);
@@ -546,6 +549,7 @@ static void close_save(void *context, int suspended)
         length = equipment_append(&party, save_namespace, base, size, CAPACITY);
     }
     if (length) {
+        length = rivals_append_save(base, length, CAPACITY, suspended);
         end = base + length;
         memcpy((uint8_t *)context + 16, &end, sizeof(end));
         save_status = 1;
@@ -567,22 +571,21 @@ static void open_save(void *context, void *payload, uint32_t length)
     native_open_save(context, payload, length);
     if (context != load_context)
         return;
-    load_payload = payload;
-    load_length = length;
+    mm_note_party_archive(payload, length);
     load_status = 0;
 }
 
 static void read_party(void *party, uint32_t version, void *cursor)
 {
+    int main_party = party == party_pointer && save_namespace_set;
+    uint32_t load_length = 0;
+    const uint8_t *load_payload = main_party ? mm_party_archive(load_context, &load_length) : NULL;
     native_read_party(party, version, cursor);
-    if (party != party_pointer || !save_namespace_set || !load_payload)
+    if (!main_party)
         return;
-    const uint8_t *base;
-    memcpy(&base, (const uint8_t *)load_context + 8, sizeof(base));
-    int mode = base == load_payload ? equipment_payload_mode(load_payload, load_length) : -1;
+    int mode = load_payload ? equipment_payload_mode(load_payload, load_length) : -1;
     load_status = mode < 0 ? -1 : equipment_load_owned_payload(load_payload, load_length, mode);
-    load_payload = NULL;
-    load_length = 0;
+    rivals_load_save(load_status < 0 ? NULL : load_payload, load_length);
 }
 
 static const struct {

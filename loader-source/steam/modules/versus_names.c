@@ -1,7 +1,10 @@
 static const char *(*vs_native_name)(const uint8_t *);
 static uint8_t *(*vs_native_name_copy)(const uint8_t *, uint8_t *);
 
+static const char *rv_name(const uint8_t *);
 static const char *vs_saved_name(const uint8_t *character) {
+    const char *literal = rv_name(character);
+    if (literal) return literal;
     if (vs_match[5] < '3') return NULL;
     /* The stock NPC initializer records the entry index at character +9.
      * The same index is serialized during Chariot and follows the fighter. */

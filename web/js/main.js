@@ -1090,6 +1090,28 @@ function openDataEditor() {
       createModProject: () => projects.saveAs(),
       pending: () => pendingChanges().total, saveChanges: () => save(),
       battleEditsPending: () => state.battles.some(doc => doc.dirty),
+      rivalBattles: () => {
+        // Match the placement compiler. One stage may have several scenes,
+        // maps or rosters, and a map can be reused by unrelated battles.
+        const byKey = new Map(state.battles.map(doc => [doc.key, doc]));
+        const stages = new Map();
+        for (const [key, battle] of Object.entries(catalog.links.battles)) {
+          const doc = byKey.get(key);
+          const names = doc ? namedUnits(doc) : [];
+          for (const c of battle.contexts) {
+            if (!c.map || c.stage < 4 || c.stage >= 540) continue;
+            const row = stages.get(c.stage) ?? {stage:c.stage, titles:new Set(), names:new Set(), files:new Set(), maps:new Set()};
+            const place = catalog.placeLabel(c.map) || catalog.placeName(c.place);
+            const title = (doc && catalog.label(doc)) || [place,c.scene || c.chapter].filter(Boolean).join(' · ');
+            if (title) row.titles.add(title);
+            names.forEach(n => row.names.add(n));
+            row.files.add(key);
+            row.maps.add(c.map);
+            stages.set(c.stage,row);
+          }
+        }
+        return [...stages.values()].sort((a,b) => a.stage-b.stage);
+      },
       stageLabels: () => {
         const labels = new Map();
         for (const doc of state.battles) {
