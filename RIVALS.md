@@ -1,6 +1,6 @@
 # Rivals of Valeria
 
-**TO:R Editor 2026.12.18 · Steam 1.0.8.0**
+**TO:R Editor 2026.12.18.1 · Steam 1.0.8.0**
 
 A soldier you defeat may survive and cross your path again. You’ll recognize them by their name and the **RIVAL** badge. Victory keeps their fate a secret.
 

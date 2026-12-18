@@ -361,6 +361,12 @@ static int rv_can_react(const RvMember *m,uint8_t *pool){
     return !(m->turn_flags&(RV_SENT|RV_LEFT|RV_FAREWELL))&&owner[0x10]&&rv_u16(owner+0x148)&&
         !owner[VS_CHARACTER+10]&&owner[VS_UNIT_SLOT]==m->slot&&rv_member(owner+VS_CHARACTER)==m;
 }
+/* The stock CommentJob creates the window first (3b14dc), then focuses
+ * the speaker (3b1df4) and waits for the camera (3b60fe) before showing
+ * it. Death holds are serialized below. Never queue a child on the turn
+ * that is itself waiting for this fade to finish. */
+static uint8_t *rv_focus_window;
+static unsigned rv_focus_ticks;
 static int rv_hold_fade(uint8_t *u){
     RvEncounter *e=&rv_pending;
     uint8_t *pool;int pet;
@@ -375,6 +381,20 @@ static int rv_hold_fade(uint8_t *u){
     uint8_t *window=rv_ptr(u+0x320);
     if(pet?(*flags&RV_REACTED):(m->turn_flags&RV_FAREWELL)){
         if(!window)return 0;
+        if(window==rv_focus_window){
+            uint8_t *battle=rv_ptr(u+0x728);
+            if(rv_u32(window+0x5f8)==0){
+                /* Two update ticks of lead-in, then the native completion
+                 * test. A stalled camera must never block the battle. */
+                if(++rv_focus_ticks<2||(rv_focus_ticks<120&&
+                   !((uint8_t (*)(void *))(mm_base+0x362c80))(battle)))return 1;
+                rv_focus_window=NULL;
+                ((void (*)(void *))(mm_base+0x3d3080))(window);
+                window[0x5cc]=0;
+                return 1;
+            }
+            rv_focus_window=NULL;
+        }
         if(rv_u32(window+0x5f8)!=3)return 1;
         ((void (*)(void *))(mm_base+0x3d8090))(window);
         memset(u+0x320,0,sizeof window);
@@ -408,8 +428,10 @@ static int rv_hold_fade(uint8_t *u){
     memcpy(u+0x320,&window,sizeof window);
     if(pet)*flags|=RV_REACTED;
     else m->turn_flags|=RV_FAREWELL;
-    ((void (*)(void *))(mm_base+0x3d3080))(window);
-    window[0x5cc]=0;
+    rv_focus_window=window;
+    rv_focus_ticks=0;
+    ((void (*)(void *,void *,unsigned,unsigned,unsigned))(mm_base+0x363500))
+        (rv_ptr(u+0x728),args.unit,0,0,0);
     if(rv_rules.test)rv_log(pet?"companion reaction opened before fade":"defeat window opened before fade",e->stage,m->who.id,u[VS_UNIT_SLOT]);
     return 1;
 }
