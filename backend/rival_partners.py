@@ -87,6 +87,13 @@ for original in (19,6,22,18,*range(27,35),*range(81,85),*range(86,95)):
     BEAST_KIN[len(PARTNERS)]=original
     add('KIN_'+p.symbol,'Beast Kin - '+p.label,*p[2:])
 
+# 122-137. Keep the Templar job, equipment rules and AI from its own
+# generic battle row. Only the suggested skill families are shared.
+for job in range(1,17):
+    human=PARTNERS[40+job]
+    assert human.job==job and human.symbol.startswith('GUARD_')
+    add('TEMPLAR_'+human.symbol[6:],'Templar ('+human.label+')',159,80+job,human.first,human.second)
+
 def key(i):
     i=BEAST_KIN.get(i,i)
     i=PARTNERS[i].living or i

@@ -74,6 +74,68 @@ static int rv_resisted_damage(const RvPerson *p,unsigned family,int amount){
     if(amount<=0||!family||!rv_has(p,RV_WOUND)||family!=p->wound)return amount;
     return (int)(((int64_t)amount*75+50)/100);
 }
+/* The battle holds its own intensity at +1a08. Follow the native change
+ * at 3628a6..36292e. Never write the world map weather or locked stages. */
+static int rv_outdoors(void){return rv_u32(mm_base+0xf22408)!=2;}
+static void rv_weather(uint8_t *battle,const RvMember *m,uint8_t grade){
+    if(!battle||battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e]||!rv_outdoors())return;
+    const uint8_t *stage=rv_ptr(mm_base+0xe8f9c8);
+    if(!stage||!mm_readable(stage,0x24)||stage[0x23]==1||battle[0x1a08]>5)return;
+    battle[0x1a08]=grade;
+    if(mm_base[0xf2240d]!=grade)
+        ((uint8_t (*)(void *,unsigned,int))(mm_base+0x3219f0))(mm_base+0xf22408,grade,0);
+    if(rv_trace_encounters)rv_log(grade==5?"Stormcaller weather":"Rehearsal clear skies",rv_pending.stage,m->who.id,grade);
+}
+static void rv_call_storm(uint8_t *battle,const RvMember *m){
+    rv_weather(battle,m,5);
+}
+static int rv_alone(const uint8_t *actor){
+    const uint8_t *pool=rv_primary();
+    unsigned at=rv_u32(actor+0x14);
+    if(!pool||(at&0xffe0ffe0u))return 0;
+    for(unsigned i=0;i<battle_capacity_unit_count();i++){
+        if(i==actor[VS_UNIT_SLOT])continue;
+        const uint8_t *u=rv_field_unit(pool,i);
+        if(u&&u[0x188]==actor[0x188]&&rv_range(at,rv_u32(u+0x14))==1)return 0;
+    }
+    return 1;
+}
+static int rv_duel_state(const RvMember *m){
+    const uint8_t *u=rv_field_unit(rv_primary(),m->slot);
+    return u&&rv_member(u+VS_CHARACTER)==m?rv_alone(u):-1;
+}
+/* The same calculation runs during attack previews, AI evaluation and
+ * resolution. Sample each direction and state only once per encounter. */
+static void rv_trace_duel(const RvMember *m,int dealt,int alone,int from,int to){
+    if(!rv_trace_encounters)return;
+    unsigned i=(unsigned)(m-rv_pending.members),bit=1u<<(2*dealt+alone);
+    if(i>=RV_PARTY||(rv_duel_trace[i]&bit))return;
+    rv_duel_trace[i]|=(uint8_t)bit;
+    char msg[164];
+    snprintf(msg,sizeof msg,"Rivals: Duelist, soldier %u, bonus %s, damage %s %d -> %d before other hit modifiers (includes previews).\r\n",
+             m->who.id,alone?"on":"off",dealt?"dealt":"taken",from,to);
+    mm_log(msg);
+}
+static int rv_legend_damage(const uint8_t *actor,const uint8_t *target,int amount){
+    if(!actor||actor[0x188]==target[0x188])return amount;
+    const RvMember *att=rv_member(actor+VS_CHARACTER),*def=rv_member(target+VS_CHARACTER);
+    int boost=0;
+    if(att&&rv_has(&att->who,RV_STORM)){
+        const uint8_t *b=rv_ptr(mm_base+0xd6ad30);
+        boost=b&&rv_outdoors()&&b[0x1a08]>=4&&b[0x1a08]<=5;
+    }
+    int duel=att&&rv_has(&att->who,RV_DUELIST);
+    int alone=duel&&rv_alone(actor),before=amount;
+    if(boost||alone)amount=(int)(((int64_t)amount*125+50)/100);
+    if(duel)rv_trace_duel(att,1,alone,before,amount);
+    if(def&&rv_has(&def->who,RV_DUELIST)){
+        int isolated=rv_alone(target);
+        before=amount;
+        if(isolated)amount=(int)(((int64_t)amount*75+50)/100);
+        rv_trace_duel(def,0,isolated,before,amount);
+    }
+    return amount;
+}
 /* Steam 1.0.8.0 dispatches HP damage (kind 1) at 44efb3. Its call at
  * 44d52c computes the hit before 44d531..44d59a populate the result and
  * HP delta used by the forecast, floating number and actual HP playback.
@@ -85,6 +147,7 @@ static int rv_hit_value(void *work,const uint8_t *actor,const uint8_t *target,
     int raw=((Value)(mm_base+0x451c40))(work,actor,target,block,attack,extra);
     if(raw<=0||!rv_live||!rv_pending.arrived||rv_pending.settled||!target||!attack||
        !block||block[0]!=1||actor==target)return raw;
+    raw=rv_legend_damage(actor,target,raw);
     const RvMember *m=rv_trait_source(target+VS_CHARACTER);
     if(!m||!m->who.wound||!rv_has(&m->who,RV_WOUND))return raw;
     const RvCastScope cmd=rv_spell_scope(attack+0x10,1);

@@ -56,7 +56,7 @@ static int rv_transform(RvPerson *p,unsigned legend,unsigned pumpkinJob){
     const RvTrait *trait=rv_trait(legend);
     EsTable skills=ssk_skills();
     if(!trait||!skills.rows)return 0;
-    for(unsigned j=0;j<2&&trait->skills[j];j++)
+    for(unsigned j=0;j<3&&trait->skills[j];j++)
         if(!ssk_grantable(ssk_skill_row(skills,trait->skills[j])))return 0;
     unsigned kind=legend==RV_RING?RV_LICH:legend==RV_ROOD?RV_ANGEL:RV_PUMPKIN;
     uint8_t *row=next.row;

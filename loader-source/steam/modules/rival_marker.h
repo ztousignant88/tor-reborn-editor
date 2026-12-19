@@ -5,22 +5,32 @@
 
 /* Help link 193 is shared by Unit Details and both battle panels. Its parameter
  * is a 16-bit value copied into the active Select Help descriptor. */
-enum { RV_HELP_LINK=193, RV_HELP_GROUP=11, RV_HELP_BASE=0x5230, RV_PET=RV_PARTY };
+enum { RV_HELP_LINK=193, RV_HELP_GROUP=11, RV_HELP_BASE=0x5230, RV_PET=RV_PARTY,
+       RV_SUMMON_HELP=RV_PET+RV_PETS, RV_HELP_COUNT=RV_SUMMON_HELP+RV_PARTY };
 #define RV_BREAK "\xef\xa3\xbf\x80"
-static const char *const rv_effects[RV_MAX_TRAIT+1]={
-#include "rival_effects.inc"
-};
 static unsigned rv_marker_key(const uint8_t *ch){
     if(!rv_live||!rv_pending.count||rv_pending.settled||!ch||ch[8]!=2||ch[0x50]!=2)return 0;
     RvMember *m=rv_member(ch);
     if(m)return RV_HELP_BASE+(unsigned)(m-rv_pending.members);
     unsigned k=rv_pet_key(&rv_pending,ch);
     if(k<RV_PETS&&rv_partner(ch))return RV_HELP_BASE+RV_PET+k;
+    unsigned owner=rv_summoner_index(ch);
+    if(owner<rv_pending.count)return RV_HELP_BASE+RV_SUMMON_HELP+owner;
     return 0;
 }
+static int rv_duel_state(const RvMember *m);
 static const char *rv_marker_text(unsigned key){
     unsigned pos=key-RV_HELP_BASE;
-    if(!rv_live||rv_pending.settled||pos>=RV_PET+RV_PETS)return NULL;
+    if(!rv_live||rv_pending.settled||pos>=RV_HELP_COUNT)return NULL;
+    if(pos>=RV_SUMMON_HELP){
+        unsigned owner=pos-RV_SUMMON_HELP;
+        static char text[RV_PARTY][256];
+        if(owner>=rv_pending.count||!rv_has(&rv_pending.members[owner].who,RV_DARK_CALL))return NULL;
+        snprintf(text[owner],sizeof text[owner],"Summoned by %s. Cannot be recruited." RV_BREAK
+                 "The summoner can replace fallen companions." RV_BREAK
+                 "Stilled undead keep their place until exorcised.",rv_pending.members[owner].who.name);
+        return text[owner];
+    }
     int pet=pos>=RV_PET;
     unsigned owner=pos%RV_PARTY;
     if(pet&&!rv_pet_joined(&rv_pending,pos-RV_PET))return NULL;
@@ -90,9 +100,26 @@ static const char *rv_marker_text(unsigned key){
         unsigned id=p->earned[i];
         const char *effect=id<=RV_MAX_TRAIT?rv_effects[id]:NULL;
         char defense[56];
+        if(rv_orb(id)){
+            snprintf(defense,sizeof defense,"Orb Holder (%s)",rv_orb_name(id,p->id,p->origin,p->name));
+            effect=defense;
+        }
+        if(id==RV_NINJA){
+            snprintf(defense,sizeof defense,"Ninja (Waterwalk, Nimble, %s)",rv_ninja_effect(p->id,p->origin));
+            effect=defense;
+        }
+        if(!pet&&id==RV_DUELIST){
+            int state=rv_duel_state(rv_pending.members+owner);
+            if(state>=0)effect=state?"Duelist (Double Attack, bonus ON: +25% dealt, -25% taken)":
+                                     "Duelist (Double Attack, bonus OFF: ally alongside)";
+            if(n==1){
+                size_t used=strlen(out);
+                snprintf(out+used,cap-used,"  %s" RV_BREAK "Only allies one tile north, south, east or west count.",effect);
+                return out;
+            }
+        }
         if(id==RV_WOUND){
-            static const char *const family[]={"","Fists","Daggers","Swords (1H)","Swords (2H)","Axes","Blades","Spears","Hammers","Clubs","Katana (1H)","Katana (2H)","Cudgels","Staves","Whips","Spellbooks","Instruments","Blowguns","Bows","Crossbows","Fusils","Thrown"};
-            snprintf(defense,sizeof defense,"Old Wound (%s -25%%)",family[p->wound<=21?p->wound:0]);
+            snprintf(defense,sizeof defense,"Old Wound (%s -25%%)",rv_wound_family(p->wound));
             effect=defense;
         }
         if(id==RV_KIN||id==RV_BEAST_KIN){

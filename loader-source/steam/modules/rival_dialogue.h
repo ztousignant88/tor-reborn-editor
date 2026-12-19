@@ -9,6 +9,7 @@
 #include "rival_voice.h"
 #include "rival_reactions.h"
 #include "rival_undead_lines.h"
+#include "rival_legend_text.h"
 /* CommentJob borrows the text until
  * dismissal, so copy the native name before its caller returns. */
 static const char *rv_defection_for(const RvEncounter *e,const RvMember *m,const char *name,unsigned kind){
@@ -59,6 +60,13 @@ static const char *rv_defection_for(const RvEncounter *e,const RvMember *m,const
         personal="The deed is done. Why turn now?";
     if(!personal&&(speaker.mode!=RV_HUNT||hired||speaker.broken))
         personal=rv_voice_defection(speaker);
+    if(!speaker.broken&&p->id){
+        if(rv_full_mad(p,speaker))
+            personal=prior.kind?"Both gone! Which of you was real?":rv_personal(p,RV_MAD_BETRAYAL);
+        else if(!prior.kind&&!personal&&!rv_living(kind)&&kind!=RV_LICH&&kind!=RV_ANGEL&&
+                (rv_people(p)||p->meetings%3!=0))
+            personal=rv_personal(p,RV_BETRAYAL);
+    }
     if(personal)second=personal;
     if(speaker.broken)call="Hnn...";
     else if(speaker.mode==RV_MAD)call="Wait!";
@@ -96,12 +104,20 @@ static const char *rv_lament_for(const RvEncounter *e,const RvMember *m,unsigned
     unsigned owner=(unsigned)(m-e->members);
     RvVoice speaker=rv_voice(e,m);
     RvParting prior=rv_other_loss(e->packs+owner,kind);
+    if(rv_full_mad(p,speaker)){
+        if(prior.kind)return prior.fate==RV_RECRUITED?
+            "One walks away, one falls..." RV_NL "Which of them am I?":
+            "I shut my eyes after the first!" RV_NL "How did I see you fall?";
+        return rv_personal(p,RV_MAD_LOSS);
+    }
     const char *followup=rv_followup_loss(speaker,kind,prior,e->plans[owner].fulfilled);
     if(followup)return followup;
     /* Losing a projection is different from losing a mortal companion. */
     if(kind==RV_SHADE&&speaker.mode!=RV_MAD)
         return speaker.broken?"Light... alone..." RV_NL "Where... am I...?":rv_company_lament(kind,speaker.flip);
     /* Kin are irreplaceable. Even an assassin bids a friend farewell. */
+    if(kind==RV_SWORN&&!speaker.broken&&speaker.mode!=RV_MAD&&rv_people(p))
+        return rv_culture_lines[rv_people(p)-1][3];
     if(rv_beast_kin(kind)&&speaker.mode!=RV_MAD){
         if(speaker.broken)return "Old... friend..." RV_NL "Fare... well...";
         if(speaker.mode==RV_GRUDGE&&!rv_living(kind))
@@ -113,6 +129,10 @@ static const char *rv_lament_for(const RvEncounter *e,const RvMember *m,unsigned
         return "I came to tell you it was done." RV_NL "You can lay your arms aside...";
     const char *personal=rv_voice_loss(speaker,kind);
     if(personal)return personal;
+    if(p->id&&!speaker.broken&&!rv_linked(kind)&&!rv_living(kind)&&
+       kind!=RV_LICH&&kind!=RV_ANGEL&&rv_partner_kind(kind)!=RV_SKEL&&rv_partner_kind(kind)!=RV_GHOST&&
+       speaker.mode==RV_CALM&&p->meetings%3!=0)
+        return rv_personal(p,RV_LOSS);
     if(kind==RV_GRYPHON&&rv_form(p)==RV_SKEL)
         return p->bond==RV_SLAIN?"Another grave to dig..." RV_NL "And mine still lies empty.":
             "He knew me, bones and all." RV_NL "The only soul who knew me.";
@@ -195,6 +215,42 @@ static const char *rv_new_companion(const RvPerson *p){
         "I lost a friend the last time." RV_NL "Keep behind me. Swear it.":
         "I dug one grave with these hands." RV_NL "I'll not dig yours as well.";
 }
+/* A declaration occupies the usual greeting, never a second comment.
+ * A commander, a wit and a penitent lead with different readings. Each
+ * of the seven peoples has its own mapping of the four local voices. */
+static const char *rv_legend_open(const RvEncounter *e,const RvMember *m){
+    const RvPerson *p=&m->who;
+    unsigned id=rv_legend_trait(p->earned);
+    if(!id||!p->id||!p->meetings||p->last_fate==RV_POISONED)return NULL;
+    const RvPack *pack=e->packs+(m-e->members);
+    unsigned a=rv_first_here(pack)?pack->ally:0,b=rv_second_here(pack)?pack->second.kind:0;
+    if(rv_company_id(id)&&(!a||!b||!rv_company_accepts(id,a)||!rv_company_accepts(id,b)))return NULL;
+    if((id==131&&a!=RV_ANGEL&&b!=RV_ANGEL)||(id==132&&a!=RV_LICH&&b!=RV_LICH)||
+       (id==RV_KIN&&a!=RV_SWORN&&b!=RV_SWORN)||(id==RV_SHADOW&&a!=RV_SHADE&&b!=RV_SHADE)||
+       (id==RV_BEAST_KIN&&!rv_beast_kin(a)&&!rv_beast_kin(b)))return NULL;
+    int first=rh_enabled;
+    for(unsigned j=0;j<rh_count;j++)if(rh_entries[j].id==p->id){
+        first=rv_legend_trait(rh_entries[j].traits)!=id;break;
+    }
+    /* Let personal history and the speaker's native voice alternate
+     * with the legend. Keep a stable choice across redraw and Chariot. */
+    if(!first&&p->meetings%2==0)return NULL;
+    static const uint8_t readings[RV_VOICES]={
+        0,1,2,0, 0,1,1,0, 1,2,0,1, 0,2,2,2, 1,1,2,2,
+        0,0,2,1, 2,0,0,1, 0,1,0,1, 0,2,2,1, 1,0,2,1, 1,0,2,1, 1,2,2,1
+    };
+    unsigned tone=readings[rv_persona(p)];
+    if(!first&&p->meetings%4==1)tone=(tone+1+(p->meetings/4)%2)%3;
+    unsigned used=0;
+    const char *const *lines=rv_legend_text[id].opening;
+    for(const RvMember *prev=e->members;prev<m;prev++){
+        if(rv_legend_trait(prev->who.earned)!=id)continue;
+        const char *chosen=rv_legend_open(e,prev);
+        for(unsigned k=0;k<3;k++)if(chosen==lines[k])used|=1u<<k;
+    }
+    for(unsigned k=0;k<3;k++)if(!(used&(1u<<((tone+k)%3))))return lines[(tone+k)%3];
+    return NULL;
+}
 static const char *rv_speech(const RvEncounter *e,const RvMember *m){
     const RvPerson *p=&m->who;
     const RvPack *pack=e->packs+(m-e->members);
@@ -203,6 +259,8 @@ static const char *rv_speech(const RvEncounter *e,const RvMember *m){
     int paired=rv_first_here(pack);
     int replaced=paired&&p->ally&&p->bond!=RV_TOGETHER;
     if(p->last_fate==RV_HOLLOWED){
+        unsigned voice=rv_persona(p);
+        if(p->id&&voice<RV_HUMAN_VOICES)return rv_hollow_lines[voice];
         if(p->row[6]==62)return "A fine voice, they say. Would that" RV_NL "I had my own face to go with it.";
         if(p->row[6]==8)return "Look well! Your damned sorcery" RV_NL "has made a harvest fool of me!";
         return "My own mother set a candle in me." RV_NL "Gods, she knew me not!";
@@ -247,6 +305,10 @@ static const char *rv_speech(const RvEncounter *e,const RvMember *m){
     if(p->last_fate==RV_STILLED)
         return rv_form(p)==RV_SKEL?"You scattered my bones so far," RV_NL "I lack a finger still.":
             "I heard you leave the field." RV_NL "For a time, I hoped to follow.";
+    const char *legend=rv_legend_open(e,m);
+    if(legend)return legend;
+    const char *greeting=rv_greeting(e,m);
+    if(greeting)return greeting;
     if(!paired&&rv_second_here(pack)){
         unsigned other=pack->second.kind;
         const char *survivor=rv_company_greeting(other,(p->personality+p->meetings)&1);

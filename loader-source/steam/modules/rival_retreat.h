@@ -64,6 +64,26 @@ static unsigned rv_withdrawal(const uint8_t *actor){
     /* A zero stone setting means this rival must stand and fight. */
     return rv_rules.shiftChance?RV_STONE:0;
 }
+/* A class chooses how to leave only after a retreat qualifies. Race,
+ * other traits and a summoner's donor table do not confer necromancy.
+ * The Templar versions share the same class-specific effects. */
+static unsigned rv_exit_style(unsigned job){
+    if(job==11||job==91)return RH_SMOKE;
+    if(job==16||job==17||job==96)return RH_PLUME;
+    return RH_STONE;
+}
+static unsigned rv_exit_record(const RvMember *m){
+    return m->turn_flags&RV_STONE?rv_exit_style(m->who.row[6]):RH_FOOT;
+}
+static unsigned rv_exit_fate(const RvMember *m){
+    switch(rv_exit_record(m)){
+    case RH_PLUME:return RV_PLUMED;
+    case RH_SMOKE:return RV_VANISHED;
+    case RH_STONE:return RV_SHIFTED;
+    default:return RV_FLED;
+    }
+}
+static void *rv_escape_visual(uint8_t *battle,uint8_t *unit,unsigned id,unsigned style);
 static int rv_retreat_trial(void){
     return rv_rules.test&&rv_pending.stage==220&&rv_pending.count==2&&
         rv_pending.members[0].who.meetings==2&&rv_pending.members[1].who.meetings==2&&
@@ -79,6 +99,10 @@ static unsigned rv_escape_mode(const RvMember *m,const uint8_t *unit){
     if(plan->goal.mode==RV_HUNT&&plan->fulfilled)return RV_STONE;
     unsigned intent=m->turn_flags&(RV_RUN|RV_STONE);
     if(intent)return intent==RV_RUN&&ra_ready?rv_withdrawal(unit):intent;
+    if(rv_has(&m->who,RV_DARK_CALL)&&rv_summon_drill()){
+        unsigned maxhp=rv_u16(unit+VS_CHARACTER+0x12e);
+        return maxhp&&100u*rv_u16(unit+0x148)<=30u*maxhp?RV_STONE:0;
+    }
     if(rv_rules.test){
         if(!rv_retreat_trial()||!rv_width)return 0;
         const uint8_t *xy=m->who.row+10;
@@ -91,7 +115,7 @@ static unsigned rv_escape_mode(const RvMember *m,const uint8_t *unit){
     uint32_t seed=rv_cast.seed^(m->who.id*0x9e3779b9u)^rv_pending.signature^
                   ((rv_cast.seq+1u)*0x6d2b79f5u);
     if(!rv_roll(&seed,rv_rules.retreatChance))return 0;
-    if(rv_roll(&seed,rv_rules.shiftChance))return RV_STONE;
+    if(rv_exit_style(m->who.row[6])!=RH_STONE||rv_roll(&seed,rv_rules.shiftChance))return RV_STONE;
     return rv_withdrawal(unit);
 }
 /* Look up the saved relationship, even after the leader's actor has
@@ -118,12 +142,18 @@ static unsigned rv_follow_mode(const RvMember *m,const uint8_t *u){
     if(!m||(rv_u16(u+VS_CONDITIONS)&(psp_owns_planner?0x1e0:0x20)))return 0;
     unsigned intent=m->turn_flags&(RV_RUN|RV_STONE);
     if(intent==RV_STONE)return (m->turn_flags&RV_LEFT)?RV_STONE:0;
-    return intent==RV_RUN?RV_RUN:0;
+    if(intent!=RV_RUN)return 0;
+    return rv_exit_style(u[VS_CHARACTER+0x49])==RH_STONE?RV_RUN:RV_STONE;
 }
 static const char *rv_parting(const RvEncounter *e,const RvMember *m,unsigned mode){
-    const char *words=rv_voice_exit(rv_voice(e,m),mode,e->plans[m-e->members].fulfilled);
+    RvVoice speaker=rv_voice(e,m);
+    int fulfilled=e->plans[m-e->members].fulfilled;
+    if(rv_full_mad(&m->who,speaker))
+        return rv_personal(&m->who,RV_MAD_EXIT);
+    const char *words=rv_voice_exit(speaker,mode,fulfilled);
     if(words)return words;
     const RvPerson *p=&m->who;
+    if(p->id)return rv_personal(p,mode==RV_STONE?RV_STONE_EXIT:RV_FOOT_EXIT);
 #define RV_NL "\xef\xa3\xbf\x80"
     static const char *const stone[]={
         "Hold them a moment longer!" RV_NL "Where's that damned stone?",
@@ -160,6 +190,40 @@ static const char *rv_retreat_call(const RvMember *m,unsigned mode,const uint8_t
         if(!count)first=u+VS_CHARACTER;
         count++;
     }
+    if(mode==RV_STONE&&rv_exit_style(m->who.row[6])==RH_SMOKE){
+        RvVoice voice=rv_voice(&rv_pending,m);
+#define RV_NL "\xef\xa3\xbf\x80"
+        if(voice.broken)return count?"Go... now..." RV_NL "Smoke... hides us...":"Lost... in smoke...";
+        if(count)return count==1?"Stay in my shadow." RV_NL "When the smoke rises, go!":
+            "Fall back, both of you!" RV_NL "I'll cover your retreat.";
+        if(rv_pending.plans[i].fulfilled)return "The name is struck from the writ." RV_NL "I have no quarrel with the rest.";
+        if(voice.mode==RV_MAD)return "Which of us will you follow?" RV_NL "There were three of me just now!";
+        static const char *const smoke[]={
+            "A word of counsel." RV_NL "Shut your eyes.",
+            "You'd see the last of me?" RV_NL "As you wish.",
+            "A keen edge, that." RV_NL "Let us see it cleave smoke.",
+            "My master taught me one trick" RV_NL "I never cared to show him."
+        };
+        return smoke[(m->who.personality+m->who.meetings)%4];
+#undef RV_NL
+    }
+    if(mode==RV_STONE&&rv_exit_style(m->who.row[6])==RH_PLUME){
+        RvVoice voice=rv_voice(&rv_pending,m);
+#define RV_NL "\xef\xa3\xbf\x80"
+        if(voice.broken)return count?"Go... now..." RV_NL "Wings... carry me...":"Black wings... take me...";
+        if(count)return count==1?"Away with you! I'll find you" RV_NL "ere the last light fails.":
+            "Fall back, both of you!" RV_NL "I'll spy the road from above.";
+        if(voice.mode==RV_MAD)return "Hush! They're counting feathers." RV_NL "If they miss but one, I'm free!";
+        if(rv_pending.plans[i].fulfilled)return "The deed is done." RV_NL "Let the crows have the rest.";
+        static const char *const flight[]={
+            "You'll have a feather for your" RV_NL "trouble. Naught more.",
+            "The field is yours." RV_NL "The skies, I think, are mine.",
+            "A fine net you've cast." RV_NL "Pity you left the sky open.",
+            "Look for me among the crows," RV_NL "if you can tell us apart."
+        };
+        return flight[(m->who.personality+m->who.meetings)%4];
+#undef RV_NL
+    }
     if(!count)return rv_parting(&rv_pending,m,mode);
     RvVoice v=rv_voice(&rv_pending,m);
     int stone=mode==RV_STONE;
@@ -191,7 +255,9 @@ static const char *rv_retreat_call(const RvMember *m,unsigned mode,const uint8_t
         "%s, use your stone!" RV_NL "I'll not leave you behind.",
         "%s, your stone! Now!" RV_NL "Let them chase the wind!"
     };
-    snprintf(calls[i],sizeof calls[i],stone?stones[v.voice]:run[v.voice],name);
+    const char *order=rv_company_order(rv_people(&m->who),stone);
+    if(!order)order=stone?stones[v.voice]:run[v.voice];
+    snprintf(calls[i],sizeof calls[i],order,name);
     return calls[i];
 #undef RV_NL
 }
@@ -236,6 +302,12 @@ int rivals_plan_escape(uint8_t *work,uint8_t *command){
     if(!actor)return 0;
     const RvMember *m=rv_member(actor+VS_CHARACTER);
     unsigned mode;
+    if(m&&rv_stance.id==m->who.id&&rv_stance.hold&&rv_legend_drill()&&m->slot==actor[VS_UNIT_SLOT]){
+        /* Give the tester one predictable Wait. The real end-of-turn path
+         * must still earn the effect. Subsequent turns use the normal AI. */
+        ((void (*)(void *,unsigned))(mm_base+0x3c2a00))(work+0x1cbe0,actor[0x30]);
+        return 1;
+    }
     if(m)mode=rv_escape_mode(m,actor);
     else{
         m=rv_follower(actor);
@@ -302,6 +374,19 @@ static void rv_depart(uint8_t *job,void *event){
        (unit[0x6ec]&1)||!((uint8_t (*)(void *))(mm_base+0x342a80))(unit)||
        !((uint8_t (*)(void *))(mm_base+0x3428d0))(unit))return;
     int stone=mode==RV_STONE;
+    unsigned style=stone?rv_exit_style(unit[VS_CHARACTER+0x49]):RH_FOOT;
+    if(style==RH_PLUME||style==RH_SMOKE){
+        /* Scene visuals never submit a spell or hold the action queue.
+         * A failed allocation can still use the ordinary foot fade. */
+        void *visual=rv_escape_visual(battle,unit,m->who.id,style);
+        if(visual){
+            if(k<RV_PETS)*rv_pet_flags(&rv_pending,k)|=RV_PET_SENT;
+            else m->turn_flags|=RV_SENT;
+            rv_enqueue(job,visual);
+            return;
+        }
+        stone=0;
+    }
     size_t size=stone?0x20:0x18;
     uint8_t *wait=((uint8_t *(*)(size_t,unsigned,unsigned,const void *,unsigned))(mm_base+0x198c90))
         (size,16,1,mm_base+0x67fce8,42);
@@ -536,7 +621,45 @@ static void rv_farewells(uint8_t *job){
         if(rv_rules.test)rv_log("defeat dialogue at turn end",e->stage,m->who.id,m->slot);
     }
 }
+/* The turn selector returns the actor before the battle's current-actor
+ * pointer is guaranteed to change. A repeated auto pass must not move the
+ * starting tile. Only a real turn on the primary battlefield can arm this. */
+static void rv_begin_stance(uint8_t *battle,uint8_t *u){
+    if(!rv_live||!rv_pending.arrived||rv_pending.settled||!battle||
+       battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e]||!u||!rv_actual(rv_primary(),u))return;
+    rv_stance.id=0;
+    RvMember *m=rv_member(u+VS_CHARACTER);
+    if(!m||m->slot!=u[VS_UNIT_SLOT]||u[VS_CHARACTER+10]||!u[0x10]||!rv_u16(u+0x148)||
+       !rv_has(&m->who,RV_IMMOVABLE))return;
+    rv_stance.id=m->who.id;rv_stance.pos=rv_u32(u+0x14);rv_stance.turn=u[0x1df];
+    rv_stance.hold=rv_legend_drill()&&!rv_trait_turns[m-rv_pending.members]++;
+    if(rv_trace_encounters)rv_log(rv_stance.hold?"Immovable rehearsal wait":"Immovable turn start",
+                                  rv_pending.stage,m->who.id,rv_stance.turn);
+}
 static void rv_turn_events(uint8_t *job,void *event){
+    rv_called_turn=0;
+    if(rv_live&&rv_pending.arrived&&!rv_pending.settled){
+        uint8_t *battle=rv_ptr(job+0x98);
+        if(battle&&battle==rv_ptr(mm_base+0xd6ad30)&&!battle[0x2e4e]){
+            uint8_t *u=rv_ptr(battle+0x50);
+            RvMember *m=rv_actual(rv_primary(),u)?rv_member(u+VS_CHARACTER):NULL;
+            if(m&&m->slot==u[VS_UNIT_SLOT]&&u[0x10]&&rv_u16(u+0x148)&&u[0x188]==2)
+                rv_refill(u+VS_CHARACTER,&m->who);
+            if(rv_stance.id&&m&&m->who.id==rv_stance.id&&m->slot==u[VS_UNIT_SLOT]){
+                rv_stance.id=0;
+                /* Native Phalanx I (skill 719, effect 849, bank entry 11).
+                 * Grant only at turn end, never when crossing a tile. */
+                /* The native turn counter can advance while resolving a turn.
+                 * The next selection, rewind or battle reset invalidates this observation. */
+                if(u[0x10]&&rv_u16(u+0x148)&&!u[VS_CHARACTER+10]&&
+                   rv_stance.pos==rv_u32(u+0x14)&&rv_has(&m->who,RV_IMMOVABLE)){
+                    ((void (*)(uint8_t *,unsigned,unsigned))(mm_base+0x353fb0))(u+RV_BANK,11,1);
+                    if(rv_trace_encounters)rv_log(memchr(u+RV_BANK,11,4)?"Immovable Phalanx I":"Immovable proc bank full",
+                                                 rv_pending.stage,m->who.id,u[0x1df]);
+                }else if(rv_trace_encounters)rv_log("Immovable moved or unavailable",rv_pending.stage,m->who.id,u[0x1df]);
+            }
+        }
+    }
     rv_farewells(job);
     rv_recruited_comment(job);
     rv_depart(job,event);
@@ -592,7 +715,7 @@ static void rv_finish_stone(void *event){
     unsigned locks=!!(rv_u32(battle+0x1d20)&0x20)+2*!!rv_u32(battle+0x2e50);
     ((void (*)(void *))(mm_base+0x364e00))(battle);
     ((void (*)(void *))(mm_base+0x364dd0))(battle);
-    if(rv_trace_encounters)rv_log("Shift Stone presentation released, prior locks",rv_pending.stage,0,locks);
+    if(rv_trace_encounters)rv_log("retreat presentation released, prior locks",rv_pending.stage,0,locks);
 }
 static void rv_end_event(void *event){
     rv_finish_stone(event);

@@ -115,8 +115,8 @@
     "108": "Siege flask",
     "109": "Ash satchel",
     "110": "Widow's brand",
-    "111": "Cinder debt",
-    "112": "Long winter",
+    "111": "Orb Holder",
+    "112": "Orb Holder",
     "113": "The Red Harvest",
     "114": "The Unbroken Gate",
     "115": "The Second Bell",
@@ -194,7 +194,30 @@
     "192": "The Pilgrim",
     "193": "The Last Step",
     "194": "The Old Wound",
-    "195": "The Empty Saddle"
+    "195": "The Empty Saddle",
+    "196": "The Last Battalion",
+    "197": "The General",
+    "198": "The Packmaster",
+    "199": "The Dragonmaster",
+    "200": "The Golem Master",
+    "201": "The Blacksmith",
+    "202": "The Witch Hunter",
+    "203": "The Reaper",
+    "204": "Stormcaller",
+    "205": "The Duelist",
+    "206": "The Immovable",
+    "207": "Dark Knight Pact",
+    "208": "Legendary Lobber",
+    "209": "Summon Darkness",
+    "210": "Doppelganger",
+    "211": "Orb Holder",
+    "212": "Long Stride II",
+    "213": "Enduring Vigor",
+    "214": "The Ninja",
+    "215": "Battle Master",
+    "216": "Invincible",
+    "217": "Eagle Eye II",
+    "218": "Lightning Stride"
   },
   "classes": {
     "1": "Warrior",
@@ -369,7 +392,7 @@
     ],
     "120": [
       "Legendary",
-      "Dual wield + Back Attack"
+      "Equips two one-handed melee weapons. Grants Double Attack and Back Attack without using skill slots."
     ],
     "121": [
       "Legendary",
@@ -549,7 +572,7 @@
     ],
     "66": [
       "Intermediate",
-      "Double Attack with compatible one-handed weapons"
+      "Equips two one-handed melee weapons. Grants Double Attack without using a skill slot. Works alongside allies. No bonus to damage dealt or taken."
     ],
     "68": [
       "Intermediate",
@@ -1002,6 +1025,98 @@
     "195": [
       "Intermediate",
       "Guards the replacement beast and favors healing and supporting it."
+    ],
+    "196": [
+      "Legendary",
+      "Brings two veterans chosen to complement the rival’s class."
+    ],
+    "197": [
+      "Legendary",
+      "Brings two soldiers of the same race as the General. Velocity Shift and Reflection support nearby allies."
+    ],
+    "198": [
+      "Legendary",
+      "Leads a pair of beasts and strengthens them with Empower Beast IV."
+    ],
+    "199": [
+      "Legendary",
+      "Leads two different dragons and strengthens them with Empower Dragon IV."
+    ],
+    "200": [
+      "Legendary",
+      "Leads two different golems and strengthens them with Empower Golem IV."
+    ],
+    "201": [
+      "Legendary",
+      "Upgrades the equipped weapon and armor, favoring crafted gear. Drops the weapon on defeat."
+    ],
+    "202": [
+      "Legendary",
+      "Prioritizes enemy casters. Threaten IV can silence nearby foes and drain their MP."
+    ],
+    "203": [
+      "Legendary",
+      "Favors attacks likely to finish a foe. Recovers 25% of maximum HP on directly incapacitating a foe."
+    ],
+    "204": [
+      "Legendary",
+      "Calls severe weather on arrival where weather can change. Deals 25% more damage during severe weather."
+    ],
+    "205": [
+      "Legendary",
+      "Wields two one-handed weapons and gains Double Attack without using a skill slot. Deals 25% more damage and takes 25% less unless a living ally is one tile north, south, east or west. Diagonals do not count."
+    ],
+    "206": [
+      "Legendary",
+      "Resists knockback with Steadfast. Gains Phalanx I on ending a turn without moving."
+    ],
+    "207": [
+      "Legendary",
+      "Two Templars of the Dark Knights accompany this rival. One fights on the front line while the other provides ranged or magical support."
+    ],
+    "208": [
+      "Legendary",
+      "Carries Lobber, an HP remedy, an MP remedy and two different elemental Shots. Supplies replenish every turn. An earned orb replaces one Shot."
+    ],
+    "209": [
+      "Legendary",
+      "Calls two companions on the first available turn. Replaces missing companions on later turns as space permits. Stilled undead keep their place until exorcised."
+    ],
+    "210": [
+      "Legendary",
+      "Once per battle, conjures an enemy double of one living member of your deployed party. Guests are excluded."
+    ],
+    "211": [
+      "Intermediate",
+      "Carries one of nine orbs, chosen once for this rival."
+    ],
+    "212": [
+      "Intermediate",
+      "Swiftfoot II increases Move by 2. Replaces Long Stride."
+    ],
+    "213": [
+      "Intermediate",
+      "Permanent Renewal gradually restores HP throughout battle."
+    ],
+    "214": [
+      "Legendary",
+      "Walks on water and ignores elevation with Leaping Monkey. Permanently gains Bridle, Benumb or Envenom on weapon hits."
+    ],
+    "215": [
+      "Legendary",
+      "Melee rivals gain Counterattack IV, Parry IV and Pincer Attack IV. Replaces lower ranks."
+    ],
+    "216": [
+      "Legendary",
+      "Grants the Invincible equipment set bonus, greatly improving defense against weapon and magic attacks."
+    ],
+    "217": [
+      "Legendary",
+      "Grants the Eagle Eye II equipment set bonus, greatly improving ranged weapon power and accuracy."
+    ],
+    "218": [
+      "Legendary",
+      "Swiftfoot II adds 2 Move. Dash II can add 3 more when it triggers. Replaces lower Swiftfoot and Dash traits."
     ]
   }
 }

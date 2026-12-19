@@ -267,6 +267,7 @@ static void mm_install_recruit_cheat(void) {
 #include "modules/expanded_loadout_runtime.c"
 #include "modules/equipment_skills_install.c"
 #include "modules/rivals.c"
+#include "modules/rival_report.h"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -425,6 +426,7 @@ static DWORD WINAPI mm_initialize(void *module){
     if (GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&
         !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config))
         rv_install(config, equipment_expanded);
+    if(rv_live)rw_install();
     if(!GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)){
         mm_log("Fast Forward module disabled by config.\r\n");
         if(rv_live&&!mm_install_reveal_timing())

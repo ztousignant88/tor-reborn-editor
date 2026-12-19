@@ -18,7 +18,7 @@ static unsigned rv_weapon_trait(const RvPerson *p){
 }
 static int rv_weapon_tier(const RvPerson *p){
     unsigned id=rv_weapon_trait(p);
-    return (id>=45&&id<=48)||(id>=93&&id<=96);
+    return id==RV_SMITH||(id>=45&&id<=48)||(id>=93&&id<=96);
 }
 /* A ranged unit may carry a dagger in the other hand. Prefer the weapon
  * matching the role, then its actual proficiency, then the main hand. */
@@ -72,7 +72,7 @@ static int rv_legal_gear(const uint8_t *ch,const uint8_t *r,unsigned id,unsigned
 /* A single generated armor slot. Keep scripted equipment, exclusions,
  * unique gear, set pieces and empty slots intact. Score before writing. */
 static int rv_armor(const uint8_t *ch,const RvPerson *p,unsigned trait,uint8_t *out){
-    if(!ch||!ch[0x4a]||(trait!=41&&trait!=43&&trait!=44&&trait!=89))return 0;
+    if(!ch||!ch[0x4a]||(trait!=41&&trait!=43&&trait!=44&&trait!=89&&trait!=RV_SMITH))return 0;
     EsTable gear=es_table(0xd68308,152);
     if(!gear.rows||gear.stride<152)return 0;
     unsigned chosen=0,slot=0;
@@ -86,7 +86,10 @@ static int rv_armor(const uint8_t *ch,const RvPerson *p,unsigned trait,uint8_t *
             const uint8_t *b=gear.rows+k*gear.stride;
             if(k==old||b[2]!=a[2]||b[96]>ch[0x4a]||b[80]||b[81])continue;
             int def=(int)b[26]-a[26],weight=(int)b[38]-a[38],value;
-            if(trait==41){
+            if(trait==RV_SMITH){
+                if(!b[14]||def<=0||b[96]<a[96])continue;
+                value=def*100-weight;
+            }else if(trait==41){
                 if(a[14]||!b[14]||k!=old+1||a[96]!=b[96]||def<=0)continue;
                 value=def;
             }else if(trait==89){
@@ -138,14 +141,18 @@ static unsigned rv_best_weapon(const uint8_t *ch,EsTable gear,unsigned hand,unsi
     }
     return tier<50?best:steps>1&&second?second:first;
 }
-/* Twin blades can supply a second weapon in a genuinely empty hand.
- * Never delete a shield, duplicate a unique item or split a two-hander. */
+/* All three paired-weapon traits use the same loadout. Only the Duelist
+ * gets isolation bonuses. Preserve compatible scripted weapons in place. */
+enum { RV_TWIN_BLADES=66, RV_TWO_MOONS=120 };
+static int rv_pair_trait(unsigned id){
+    return id==RV_TWIN_BLADES||id==RV_TWO_MOONS||id==RV_DUELIST;
+}
 static int rv_twin_ready(const uint8_t *ch,const RvPerson *p,EsTable gear){
     unsigned id=rv_u16(ch+0x54),off=rv_u16(ch+0x56);
     const uint8_t *main=rv_weapon_row(gear,id),*other=rv_weapon_row(gear,off);
     if(!main||main[13]||main[2]>=17||rv_magic_weapon(main))return 0;
     if(off)return other&&!other[13]&&other[2]<17&&!rv_magic_weapon(other);
-    return rv_u16(p->row+0x4e)!=999&&rv_legal_gear(ch,main,id,1,ch[0x4a]);
+    return !rv_u16(p->row+0x4e)&&rv_legal_gear(ch,main,id,1,ch[0x4a]);
 }
 static int rv_dual_wielding(const uint8_t *ch){
     EsTable gear=es_table(0xd68308,152);
@@ -155,13 +162,46 @@ static int rv_dual_wielding(const uint8_t *ch){
     }
     return 1;
 }
+/* A paired-weapon trait can trade an automatically rolled shield or two-hander,
+ * never a scripted weapon. Keep its proficiency family wherever possible. */
+static unsigned rv_duel_pair(const uint8_t *ch,const RvPerson *p,EsTable gear){
+    if(!ch[0x4a]||rv_u16(p->row+0x4a)||rv_u16(p->row+0x4e))return 0;
+    const uint8_t *old=rv_weapon_row(gear,rv_u16(ch+0x54));
+    unsigned best=0;int score=INT_MIN;
+    for(unsigned i=1;i<gear.count&&i<610;i++){
+        const uint8_t *r=rv_weapon_row(gear,i);
+        if(!r||r[13]||r[2]>=17||rv_magic_weapon(r)||!r[25]||r[96]>ch[0x4a])continue;
+        int rank=(old&&r[2]==old[2]?100000:0)+r[96]*256+r[25];
+        if(rank>score&&rv_legal_gear(ch,r,i,0,ch[0x4a])&&rv_legal_gear(ch,r,i,1,ch[0x4a])){
+            best=i;score=rank;
+        }
+    }
+    return best;
+}
+/* Take the strongest compatible crafted improvement. At high levels a
+ * normal blade can already beat every +1, so never force a downgrade. */
+static unsigned rv_forged_weapon(const uint8_t *ch,EsTable gear,unsigned hand){
+    const uint8_t *old=rv_weapon_row(gear,rv_u16(ch+0x54+2*hand));
+    unsigned cap=ch[0x4a]<35?ch[0x4a]+15:50,best=0;
+    int score=INT_MIN;
+    if(!old||old[80]||old[81])return 0;
+    for(unsigned i=1;i<gear.count&&i<610;i++){
+        const uint8_t *r=rv_weapon_row(gear,i);
+        if(!r||!r[14]||r[96]<old[96]||!rv_stronger(old,r,ch[0x49]))continue;
+        int value=rv_weapon_score(r,ch[0x49]);
+        if(value>score&&rv_legal_gear(ch,r,i,hand,cap)){best=i;score=value;}
+    }
+    return best?best:rv_best_weapon(ch,gear,hand,3);
+}
 static int rv_weapon_offer(const uint8_t *ch,const RvPerson *p,unsigned id){
     if(!ch)return 0;
     EsTable gear=es_table(0xd68308,152);
-    if(id==66||id==120)return rv_twin_ready(ch,p,gear);
+    if(rv_pair_trait(id))return rv_duel_pair(ch,p,gear)!=0||rv_twin_ready(ch,p,gear);
     int hand=rv_weapon_hand(ch,gear);
     if(hand<0)return 0;
     const uint8_t *r=rv_weapon_row(gear,rv_u16(ch+0x54+hand*2));
+    if(id==RV_SMITH)return !rv_u16(p->row+0x4a+4*hand)&&
+        (rv_forged_weapon(ch,gear,hand)||rv_armor(ch,p,RV_SMITH,NULL));
     if(id==42){
         if(p->meetings<2)return 0;
         EsTable skills=ssk_skills();
@@ -180,23 +220,32 @@ static int rv_improve_weapon(uint8_t *ch,const RvPerson *p){
     unsigned trait=rv_weapon_trait(p);
     if(!trait||!ch[0x4a])return 0;
     EsTable gear=es_table(0xd68308,152);
+    if(rv_pair_trait(trait)){
+        uint16_t blade=(uint16_t)rv_duel_pair(ch,p,gear);
+        if(blade){
+            memcpy(ch+0x54,&blade,2);memcpy(ch+0x56,&blade,2);
+        }else{
+            if(!rv_twin_ready(ch,p,gear))return 0;
+            if(!rv_u16(ch+0x56))memcpy(ch+0x56,ch+0x54,2);
+        }
+        return 1;
+    }
     int hand=rv_weapon_hand(ch,gear);
     if(hand<0)return 0;
-    int pair=trait==66||trait==120;
-    if(pair&&!rv_twin_ready(ch,p,gear))return 0;
+    if(trait==RV_SMITH&&rv_u16(p->row+0x4a+4*hand))return 0;
     if(trait==42&&!rv_weapon_offer(ch,p,42))return 0;
-    unsigned steps=trait==42?0:pair?1:rv_cost(trait);
+    unsigned steps=trait==42?0:rv_cost(trait);
     uint8_t *at=ch+0x54+2*hand;
-    uint16_t old=rv_u16(at),better=(uint16_t)rv_best_weapon(ch,gear,(unsigned)hand,steps);
-    if(pair&&!rv_u16(ch+0x56))memcpy(ch+0x56,ch+0x54,2);
+    uint16_t old=rv_u16(at),better=(uint16_t)(trait==RV_SMITH?
+        rv_forged_weapon(ch,gear,(unsigned)hand):rv_best_weapon(ch,gear,(unsigned)hand,steps));
     if(better)memcpy(at,&better,2);
-    if(rv_rules.test){
+    if(rv_rules.test||rv_trace_encounters){
         char line[180];
         snprintf(line,sizeof line,"Rivals: soldier %u weapon trait %u, level %u, hand %d, baseline %u, equipped %u, offhand %u.\r\n",
                  p->id,trait,ch[0x4a],hand,old,rv_u16(at),rv_u16(ch+0x56));
         mm_log(line);
     }
-    return (pair||better)?hand+1:0;
+    return better?hand+1:0;
 }
 /* Enemy Equipment calls here while constructing the combatant. If that
  * mod is off, the deployed copy gets the same pass exactly once. */
@@ -205,12 +254,57 @@ static void rv_autoload(uint8_t *ch){
        !rv_build_match(ch))return;
     rv_armed=rv_improve_weapon(ch,&rv_building->who);
 }
+/* Changing from a two-handed weapon may require a new proficiency.
+ * Resolve the actual weapon family before rebuilding stats and finishers. */
+static EcProfile *rv_partner_profile(const uint8_t *ch);
+static int rv_duel_training(uint8_t *ch,EsTable skills,unsigned rank){
+    if(!rv_u16(ch+0x54)||rv_u16(ch+0x54)!=rv_u16(ch+0x56))return 0;
+    const uint8_t *w=rv_weapon_row(es_table(0xd68308,152),rv_u16(ch+0x54));
+    if(!w||w[13]||w[2]>=17)return 0;
+    unsigned n=es_slot_limit(ch),wrong=n,empty=n;
+    for(unsigned i=0;i<n;i++){
+        const uint8_t *rec=loadout_skill_at(ch,i);
+        if(!rec||!rv_u16(rec)){if(empty==n)empty=i;continue;}
+        const uint8_t *s=ssk_skill_row(skills,rv_u16(rec));
+        if(!s||!s[7]||s[7]>21)continue;
+        if(s[7]==w[2])return 0;
+        if(wrong==n)wrong=i;
+    }
+    unsigned slot=wrong<n?wrong:empty;
+    if(slot>=n)return 0;
+    for(uint16_t id=1;id<=21;id++){
+        const uint8_t *s=ssk_skill_row(skills,id);
+        if(!s||s[7]!=w[2])continue;
+        EcProfile *career=rv_partner_profile(ch);
+        uint8_t rec[LOADOUT_SKILL_SIZE]={0,0,(uint8_t)rank};
+        memcpy(rec,&id,2);
+        if(!loadout_set_skill(ch,slot,rec))return 0;
+        if(career){
+            career->slots[slot]=id;career->origin[slot]=0;career->group[slot]=rv_u16(s+0x58);
+            career->generated&=(uint8_t)~(1u<<slot);
+        }
+        return 1;
+    }
+    return 0;
+}
+enum { RV_DOUBLE_ATTACK=192 };
+/* The native attack check sees the trait through rv_direct_skill. Free
+ * a duplicate from the deployment copy before the class system fills
+ * slots. The original rival record and any saved loadout stay intact. */
+static void rv_hide_double_attack(uint8_t *row,const RvPerson *p){
+    if(!rv_pair_trait(rv_weapon_trait(p)))return;
+    for(unsigned i=0;i<LOADOUT_STOCK;i++){
+        uint8_t *rec=row+0x22+4*i;
+        if(rv_u16(rec)==RV_DOUBLE_ATTACK)memset(rec,0,4);
+    }
+}
 /* A NULL owner denotes an ordinary companion. Only the equipped
  * proficiency records and the native finisher list are shared. */
 static void rv_mastery(uint8_t *ch,const RvPerson *p,int refresh){
     unsigned rank=ch[0x4a]<EP_RANK_CAP?ch[0x4a]:EP_RANK_CAP;
     if(!rank)return;
     EsTable skills=ssk_skills();
+    if(refresh&&p&&rv_pair_trait(rv_weapon_trait(p)))rv_duel_training(ch,skills,rank);
     for(unsigned i=0;i<es_slot_limit(ch);i++){
         const uint8_t *rec=loadout_skill_at(ch,i);
         if(!rec||!rv_u16(rec))continue;
@@ -272,6 +366,10 @@ static void rv_arm_member(uint8_t *ch,RvMember *m,uint8_t *row,unsigned kind){
     int armored=0;
     for(unsigned i=0;i<rv_count(&m->who)&&!armored;i++)
         armored=rv_armor(ch,&m->who,m->who.earned[i],ch);
+    if(rv_has(&m->who,RV_SMITH)){
+        /* Auto-generated armor only. A slot can reach its best grade once. */
+        for(unsigned k=0;armored&&k<3;k++)if(!rv_armor(ch,&m->who,RV_SMITH,ch))break;
+    }
     rv_mastery(ch,&m->who,adjusted!=0||armored);
     if(rv_has(&m->who,RV_WIND))mm_float_walker(ch);
     if(kind==RV_SHADE){

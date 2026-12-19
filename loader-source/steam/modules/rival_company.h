@@ -54,6 +54,24 @@ static void rv_order_bonds(RvPerson *p,RvSecond *other){
     if(rv_has(p,RV_SADDLE))p->saddle^=1;
     *other=oath;
 }
+/* Both seats belong to the company. Keep the surviving soldiers and
+ * replace losses within their own family. Never convert a living follower. */
+static unsigned rv_company_trait(const RvPerson *p){
+    for(unsigned k=0;k<RV_SLOTS;k++){
+        unsigned id=p->earned[k];
+        if(rv_company_id(id))return id;
+    }
+    return 0;
+}
+static int rv_company_accepts(unsigned id,unsigned kind){
+    if(!kind)return 1;
+    if(id==RV_PACT)return rv_templar(kind);
+    if(id==RV_PACKMASTER)return kind==RV_GRYPHON||(kind>=RV_COCKATRICE&&kind<=RV_SPRIGGAN);
+    if(id==RV_DRAGONMASTER)return kind==RV_DRAGON||(kind>=RV_HYDRA&&kind<=RV_DARK_DRAGON);
+    if(id==RV_GOLEMMASTER)return kind>=RV_CLAY&&kind<=RV_BALDUR;
+    if(id==RV_GENERAL)return kind==RV_GUARD_WARRIOR||kind==RV_GUARD_ARCHER;
+    return kind>=RV_GUARD_WARRIOR&&kind<=RV_GUARD_NECROMANCER;
+}
 static unsigned rv_replacement(const RvPerson *p,const RvRules *r,unsigned kind,
                                unsigned outcome,unsigned name,unsigned slot){
     if(rv_same_partner(kind,outcome,name))return kind;
@@ -61,6 +79,7 @@ static unsigned rv_replacement(const RvPerson *p,const RvRules *r,unsigned kind,
     if(kind==RV_SHADE)return RV_SHADE;
     if(kind==RV_LICH)return RV_SKEL;
     if(kind==RV_ANGEL)return RV_FAERIE;
+    if(rv_company_trait(p))return kind;
     if(rv_base_beast(kind))return rv_base_beast(kind);
     /* No second resurrection. A new recruit in the same role can replace
      * a zombie. Necromancers replenish their undead retinue instead. */

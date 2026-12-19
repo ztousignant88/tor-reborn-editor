@@ -2,6 +2,9 @@
  * clock and save writer. No extra game objects are retained across scenes. */
 #include "rival_growth.h"
 #include "rival_gear.h"
+#include "rival_records.h"
+static void rh_legacy(void);
+static void rh_file_sightings(void);
 #include <stdio.h>
 
 static RvCampaign rv_cast;
@@ -25,25 +28,49 @@ static int ra_read(unsigned stage,uint32_t sig,const uint8_t *rows,unsigned n);
 static uint8_t rv_companions[RV_PETS][RV_ROW];
 static uint16_t rv_resume_names[RV_PETS];
 static unsigned rv_recruit_trace,rv_wound_trace;
+static uint8_t rv_duel_trace[RV_PARTY];
 static unsigned rv_trait_turns[RV_PARTY];
+static unsigned rv_opening_storm,rv_opening_calm;
+static struct {unsigned id,pos,turn,hold;} rv_stance;
+static int rv_trial_legend;
+static int rv_legend_drill(void){
+    /* Private rehearsal only. No test flags or extra fields in the save. */
+    if(!rv_trial_legend||rv_pending.count!=3)return 0;
+    unsigned mask=0;
+    for(unsigned i=0;i<rv_pending.count;i++){
+        const RvPerson *p=&rv_pending.members[i].who;
+        if(p->meetings!=5||rv_count(p)!=1)return 0;
+        if(p->earned[0]==RV_DUELIST&&p->row[6]==1)mask|=1;
+        if(p->earned[0]==RV_STORM)mask|=2;
+        if(p->earned[0]==RV_IMMOVABLE)mask|=4;
+    }
+    return mask==7;
+}
 /* A suspended battle can resume in a new process. The timers are already
  * in Reborn's actor snapshots. Rebuild only the set of eligible IDs. */
 static void rv_status_index(const RvEncounter *e){
     ff_end_reveal(ff_reveal_owner);
     rv_clear_arrival();
     rv_cancel_stone_wait();
+    rv_opening_storm=rv_opening_calm=0;
+    rv_stance.id=0;
     memset(rv_trait_turns,0,sizeof rv_trait_turns);
     memset(starting_status_trait_id,0,sizeof starting_status_trait_id);
     if(!e||!e->ready||e->settled)return;
     for(unsigned j=0;j<e->count;j++){
         const RvPerson *p=&e->members[j].who;
         for(unsigned i=0;i<rv_count(p);i++){
-            RvStatuses marks=rv_direct_statuses(p->earned[i]);
+            RvStatuses marks=rv_direct_statuses(p,p->earned[i]);
             for(unsigned k=0;k<marks.count;k++)starting_status_trait_id[marks.id[k]]=1;
         }
     }
 }
 static int rv_donor(unsigned kind,uint8_t *row);
+static void rv_prepare_calls(void);
+static void rv_call_entry(void);
+static int rv_called_unit(const uint8_t *ch);
+static unsigned rv_summoner_index(const uint8_t *ch);
+static unsigned rv_called_turn;
 static int rv_partner_row(unsigned kind,const RvPerson *owner,uint8_t *row);
 /* Chariot copies units into a separate fixed-size native buffer. Keep the
  * cause alongside its actor snapshot, without writing to game history. */
@@ -51,6 +78,7 @@ typedef struct {
     uint32_t actors;uint8_t finishes,valid,turns[RV_PARTY],partner_flags[RV_PETS];
     RvPursuit plans[RV_PARTY];
     RvDiscovery discovery;
+    RhPending report;
 } RvRewind;
 static RvRewind rv_rewinds[RV_HISTORY];
 static RvLines rv_lines;
@@ -60,6 +88,7 @@ static uint32_t rv_seed(void){
     return counter.LowPart^(uint32_t)counter.HighPart^0x6097c1d9u;
 }
 static void rv_reset(void){
+    rh_reset();
     ra_ready=ra_resume=0;
     rv_status_index(NULL);
     rv_recruit_trace=0;
@@ -139,10 +168,32 @@ static int rv_windbound(const uint8_t *ch){
     const RvPerson *p=rv_trainee(ch);
     return p&&rv_has(p,RV_WIND);
 }
+/* Reborn puts Waterstep and Leaping Monkey on the same timer. Use the
+ * equipment Waterwalk query for the former so Nimble stays intact. */
+static uint8_t rv_waterwalk(uint8_t *equipment,unsigned kind){
+    if(kind==9&&equipment){
+        const RvPerson *p=rv_trainee(equipment-0x54);
+        if(p&&rv_has(p,RV_NINJA))return 1;
+    }
+    return ((uint8_t (*)(uint8_t *,unsigned))(mm_base+0x3a1d30))(equipment,kind);
+}
 static int rv_skill_clash(const uint8_t *ch,const uint8_t *skill,EsTable skills,EsTable effects){
-    if(!rv_live||skill[2]!=5)return 0;
+    if(!rv_live)return 0;
+    /* Leave every class slot available for a different skill when the
+     * trait is already supplying Double Attack, including on a Ninja. */
+    if(skill==ssk_skill_row(skills,RV_DOUBLE_ATTACK)){
+        const RvPerson *p=rv_trainee(ch);
+        return p&&rv_pair_trait(rv_weapon_trait(p));
+    }
     const RvPerson *p=rv_trainee(ch);
     if(!p||!rv_count(p))return 0;
+    /* Keep class slots free when the signature already supplies this family. */
+    if(rv_has(p,RV_BATTLE_MASTER)&&(rv_u16(skill+88)==86||rv_u16(skill+88)==423||rv_u16(skill+88)==787))return 1;
+    if(rv_has(p,RV_FLEET)&&rv_u16(skill+88)==671)return 1;
+    if((rv_has(p,RV_FLEET)||rv_has(p,RV_SWIFT_II))&&rv_u16(skill+88)==181)return 1;
+    if(skill[2]!=5)return 0;
+    if(rv_trial_legend&&rv_legend_drill()&&rv_has(p,RV_IMMOVABLE))
+        for(unsigned i=719;i<=722;i++)if(skill==ssk_skill_row(skills,i))return 1;
     RvStatuses next={0};
     rv_self_statuses(&next,skill,effects);
     return rv_trait_clash(p,next,skills,effects);
@@ -220,9 +271,9 @@ static int rv_extra_skills(const uint8_t *ch,uint16_t *out,int n,EsTable skills)
     for(unsigned k=0;k<rv_count(&m->who);k++){
         const RvTrait *t=rv_trait(m->who.earned[k]);
         if(!t)continue;
-        if((t->id==66||t->id==120)&&!rv_dual_wielding(ch))continue;
-        for(unsigned j=0;j<(t->id==RV_PILGRIM?3u:2u);j++){
-            const uint16_t id=j==2?639:t->skills[j];
+        if(rv_pair_trait(t->id)&&!rv_dual_wielding(ch))continue;
+        for(unsigned j=0;j<3;j++){
+            const uint16_t id=t->skills[j];
             if(!id)break;
             const uint8_t *row=ssk_skill_row(skills,id);
             if(!ssk_grantable(row))continue;
@@ -239,13 +290,77 @@ static int rv_extra_skills(const uint8_t *ch,uint16_t *out,int n,EsTable skills)
     }
     return n;
 }
+/* Native rank lookup also asks for skills by exact ID, separately from
+ * family tiers, passive sums and the auto list. Only fill a missing
+ * unranked support/passive. Never add a rank or create an auto trigger. */
+static void rv_direct_skill(const uint8_t *ch,uint16_t id,uint8_t *result){
+    if(!rv_live||!id||result[2]||!ch||ch[8]!=2||ch[0x50]!=2||
+       !rv_pending.arrived||rv_pending.settled)return;
+    /* Set bonuses have no grantable skill row. Both the damage and
+     * accuracy calculations test the same native rank here before
+     * scanning equipment. Never change the unit's actual set or gear. */
+    if(id==195||id==200){
+        const RvMember *m=rv_trait_source(ch);
+        if(m&&rv_has(&m->who,id==195?RV_INVINCIBLE:RV_EAGLE_II)){
+            result[0]=1;result[1]=0;result[2]=1;
+        }
+        return;
+    }
+    EsTable skills=ssk_skills();
+    const uint8_t *row=ssk_skill_row(skills,id);
+    if(!ssk_grantable(row)||row[2]==5)return;
+    uint16_t granted[SSK_ITEM_SKILLS];
+    int n=rv_extra_skills(ch,granted,0,skills);
+    for(int i=0;i<n;i++){
+        if(granted[i]!=id)continue;
+        result[0]=1;result[1]=0;result[2]=1;
+        return;
+    }
+}
+/* Read back what the engine can see on the spawned character. Automatic
+ * skills use their own list and random roll; never roll one for the log. */
+static void rv_check_grants(const uint8_t *ch,const RvPerson *p){
+    if(!rv_trace_encounters)return;
+    typedef int (*Rank)(const uint8_t *,uint16_t);
+    Rank rank=(Rank)(mm_base+0x333730);
+    EsTable skills=ssk_skills();
+    uint16_t list[SSK_ITEM_SKILLS];
+    int n=rv_extra_skills(ch,list,0,skills);
+    if(rv_has(p,RV_INVINCIBLE)||rv_has(p,RV_EAGLE_II)){
+        unsigned bonus=rv_has(p,RV_INVINCIBLE)?195:200;
+        rv_log(rank(ch,(uint16_t)bonus)>0?"equipment bonus active":"missing equipment bonus",
+               rv_pending.stage,p->id,bonus);
+    }
+    if(rv_pair_trait(rv_weapon_trait(p))&&!rv_dual_wielding(ch))
+        rv_log("No compatible weapon pair",rv_pending.stage,p->id,rv_weapon_trait(p));
+    for(int i=0;i<n;i++){
+        uint16_t id=list[i];
+        const uint8_t *row=ssk_skill_row(skills,id);
+        if(!row||row[2]==5)continue;
+        int value=rank(ch,id);
+        if(id==RV_DOUBLE_ATTACK){
+            unsigned visible=0;
+            for(unsigned j=0;j<es_slot_limit(ch);j++){
+                const uint8_t *record=loadout_skill_at(ch,j);
+                if(record&&rv_u16(record)==id)visible++;
+            }
+            rv_log("Double Attack visible slots",rv_pending.stage,p->id,visible);
+        }
+        char line[148];
+        snprintf(line,sizeof line,"Rivals: trait check, soldier %u, skill %u, native rank %d%s.\r\n",
+                 p->id,(unsigned)id,value,value>0?"":" (missing)");
+        mm_log(line);
+    }
+}
 /* Save only logical state. Normal saves never serialize provisional arrivals. */
 size_t rivals_append_save(uint8_t *base,size_t length,size_t capacity,int suspended){
     if(!rv_live)return length;
+    if(!suspended)rh_file_sightings();
     size_t size=rv_append(base,length,capacity,&rv_cast,
         suspended&&rv_pending.ready&&!rv_pending.settled?&rv_pending:NULL,&rv_lines);
     if(!size)mm_log("Rivals: save has no space or unsupported framing. Native payload preserved.\r\n");
     else if(rv_rules.test||rv_trace_encounters)rv_log(suspended?"suspend save":"campaign save",rv_pending.stage,rv_cast.serial,rv_cast.seq);
+    if(size&&rh_enabled)size=rh_append(base,size,capacity,suspended&&rv_pending.ready&&!rv_pending.settled&&rv_pending.arrived,&rv_cast);
     return size?size:length;
 }
 void rivals_load_save(const uint8_t *data,size_t size){
@@ -267,6 +382,11 @@ void rivals_load_save(const uint8_t *data,size_t size){
         rv_cast=archive.campaign;rv_pending=archive.pending;
         rv_resume_pending=rv_pending.ready&&!rv_pending.settled;
         rv_lines=archive.lines;
+        if(rh_enabled){
+            int history=rh_restore(data,size,&rv_cast,rv_resume_pending);
+            if(history<0){rh_reset();mm_log("Rivals: invalid report ignored.\r\n");}
+            rh_legacy(); /* Also repair preview 4 entries with no witnessed visits. */
+        }
         rv_status_index(&rv_pending);
         if(rv_pending.ready){rv_bounds();ra_read(rv_pending.stage,rv_pending.signature,NULL,0);}
         for(unsigned k=0;k<RV_PETS;k++)if(rv_pet_joined(&rv_pending,k)){
@@ -482,6 +602,35 @@ static unsigned rv_shadow_art(const RvPerson *p,uint8_t *palette){
     return sprite;
 }
 static unsigned rv_shadow_sprite(const RvPerson *p){return rv_shadow_art(p,NULL);}
+/* Large bodies share sheets across different species. The fixed class
+ * colour identifies the variant (actor 24: Cockatrice 1, Basilisk 2,
+ * Rukh 5). Read the effective tables so a project's own art still wins.
+ * Never change allegiance to select a colour. */
+static int rv_large_colour(const uint8_t *ch){
+    unsigned job=ch[0x49],tid=rv_u16(ch);
+    if(!((job>=27&&job<=43)||(job>=157&&job<=163)))return -1;
+    if(!((tid>=211&&tid<=238)||(tid>=400&&tid<=427)))return -1;
+    EsTable jobs=es_table(0xd68338,149),people=es_table(0xd68340,84);
+    if(!jobs.rows||job>=jobs.count||!people.rows||tid>=people.count)return -1;
+    const uint8_t *career=jobs.rows+jobs.stride*job,*body=people.rows+people.stride*tid;
+    unsigned colour=career[0x94];
+    if(career[0x59]!=1&&rv_u16(body+0x3a)&&body[0x3d]!=255)colour=body[0x3d];
+    return colour<65?(int)colour:-1;
+}
+/* A summon can reuse the actor slot of an entirely different creature.
+ * Refresh the cached colour before reveal as well as the redraw lookup. */
+static void rv_cache_large_colour(uint8_t *u,unsigned owner){
+    uint8_t *ch=u+VS_CHARACTER;
+    int colour=rv_large_colour(ch);
+    if(colour<0||ch[8]!=2||ch[0x50]!=2)return;
+    unsigned prior=u[0x2fd];
+    u[0x2fd]=(uint8_t)colour;
+    if(rv_trace_encounters){
+        rv_log("large unit class",rv_pending.stage,owner,ch[0x49]);
+        rv_log("large unit palette before",rv_pending.stage,owner,prior);
+        rv_log("large unit palette applied",rv_pending.stage,owner,colour);
+    }
+}
 /* Reborn looks up the portrait and the walking palette independently.
  * During construction the partner is not joined yet. Afterward insist on
  * the matching roster entry, class, template, name and enemy allegiance. */
@@ -495,6 +644,8 @@ static int rv_battle_palette(const uint8_t *ch){
         }
         uint8_t palette;
         if(owner&&rv_shadow_art(&owner->who,&palette))return palette;
+        int fixed=rv_large_colour(ch);
+        if(fixed>=0&&(rv_called_unit(ch)||rv_partner(ch)||rv_member(ch)))return fixed;
     }
     return ((int (*)(const uint8_t *))(mm_base+0x331920))(ch);
 }
@@ -521,6 +672,15 @@ static int rv_partner_row(unsigned kind,const RvPerson *owner,uint8_t *row){
     unsigned gourd=kind==RV_GOURD_AXE||kind==RV_GOURD_SONG;
     if(!rv_donor(gourd?RV_PUMPKIN:kind,row))return 0;
     if(kind>=RV_GUARD_WARRIOR&&kind<=RV_Z_JUGGERNAUT&&!rv_legal_body(rv_u16(row+2),row[6]))return 0;
+    if(rv_has(owner,RV_GENERAL)&&rv_company_accepts(RV_GENERAL,kind)){
+        /* Fixed-sprite races keep the General's body family and the
+         * soldier's career. Human donors already supply both sexes. */
+        unsigned body=rv_u16(owner->row+2);
+        if(body>=167&&body<=210){
+            uint16_t tid=(uint16_t)(159+((body-159)/4)*4+((body-159+1+(kind==RV_GUARD_WARRIOR))%4));
+            memcpy(row+2,&tid,2);
+        }
+    }
     if(gourd&&!rv_pumpkin_job(row,owner,kind==RV_GOURD_AXE?8:62))return 0;
     /* Some native generic rows carry the other Familiar's version of
      * Selfless Kiss. Check the actual race restriction before spawning. */
@@ -536,6 +696,11 @@ static int rv_partner_row(unsigned kind,const RvPerson *owner,uint8_t *row){
         if(!rv_has(owner,RV_BEAST_KIN))return 0;
         rv_bonus_kit(row,owner);
         row[0x9a]=1;
+        return 1;
+    }
+    if(rv_has(owner,RV_BATTALION)&&!starting_cards[2].count){
+        row[0xad]=(rv_role(row[6])&12)?13:3;
+        row[0xae]=15;
         return 1;
     }
     unsigned id=rv_bond_id(kind,row[6]);
@@ -657,10 +822,82 @@ static unsigned rv_tide_roll(const RvPerson *p,uint16_t out[4]){
     }
     return n;
 }
+/* Lobber is an AI command, so put one real rank in the loadout. */
+static unsigned rv_lobber_rank(unsigned level){
+    EsTable skills=ssk_skills();
+    for(unsigned i=779+(level>=17)+(level>=27)+(level>=37);i>=779;i--){
+        const uint8_t *s=ssk_skill_row(skills,i);
+        if(s&&s[2]==4&&!s[7]&&rv_u16(s+4)==i+99)return i;
+    }
+    return 0;
+}
+/* Resolve equipped Lobber ranks in expanded slots. Reborn decides which
+ * items are throwable, including any edits to the commodity table. */
+static uint16_t rv_throw_rank(const uint8_t *u){
+    uint16_t rank=((uint16_t (*)(const void *))(mm_base+0x340ad0))(u);
+    const uint8_t *ch=u+VS_CHARACTER;
+    const RvMember *m=rv_member(ch);
+    if(!m||!rv_has(&m->who,RV_LOBBER)||u[VS_UNIT_SLOT]!=m->slot)return rank;
+    /* The AI also evaluates a scratch copy of this unit. Read only
+     * skills actually equipped, including the expanded slots. */
+    if(!rank)for(unsigned i=0;i<es_slot_limit(ch);i++){
+        const uint8_t *rec=loadout_skill_at(ch,i);
+        unsigned id=rec?rv_u16(rec):0;
+        if(id>=779&&id<=782){rank=(uint16_t)id;break;}
+    }
+    return rank;
+}
+static int rv_supply(unsigned id,unsigned operation){
+    EsTable items=es_table(0xd68318,18),effects=es_table(0xd68348,0x62);
+    if(!items.rows||!effects.rows||id>=items.count)return 0;
+    const uint8_t *item=items.rows+id*items.stride;
+    unsigned effect=rv_u16(item+4);
+    return item[2]==32&&!item[12]&&!item[13]&&effect&&effect<effects.count&&
+           effects.rows[effect*effects.stride+42]==operation;
+}
+static int rv_load_bag(uint16_t *bag,const RvPerson *p,unsigned level,unsigned element){
+    static const uint8_t bands[][3]={{1,1,12},{7,2,13},{12,4,14},{17,5,16},
+        {22,8,17},{27,8,20},{37,9,21},{47,11,23}};
+    for(unsigned i=0;i<2;i++){
+        unsigned id=0;
+        for(unsigned j=0;j<sizeof bands/sizeof *bands&&level>=bands[j][0];j++)
+            if(rv_supply(bands[j][1+i],i?5:2))id=bands[j][1+i];
+        if(!id)return 0;
+        bag[i]=rv_item_id(id);
+    }
+    unsigned seed=rv_sum(p->name,RV_NAME)^p->id;
+    unsigned start=element>=1&&element<=8?element-1:seed%8;
+    for(unsigned k=2;k<4;k++){
+        unsigned id=0;
+        for(unsigned j=0;j<8;j++){
+            unsigned at=76+(start+j)%8;
+            if((k==2||bag[2]!=rv_item_id(at))&&rv_supply(at,1)){id=at;break;}
+        }
+        if(!id)return 0;
+        bag[k]=rv_item_id(id);
+        start=id-76+1+seed%7;
+    }
+    for(unsigned i=0;i<rv_count(p);i++)if(rv_orb(p->earned[i])){
+        unsigned orb=rv_orb_item(p->earned[i],p->id,p->origin,p->name);
+        if(rv_supply(orb,1))bag[3]=rv_item_id(orb);
+    }
+    return 1;
+}
+/* Refill the live rival's own four slots. Never change a global commodity,
+ * the player's inventory, a preview or the story encounter's loot table. */
+static void rv_refill(uint8_t *ch,const RvPerson *p){
+    uint16_t bag[4];
+    if(!rv_has(p,RV_LOBBER)||!rv_load_bag(bag,p,ch[0x4a],ch[0x4d]))return;
+    memcpy(ch+0x104,bag,sizeof bag);
+    memset(ch+0x10c,0,8);
+}
 static void rv_tide_slots(uint8_t *ch,const RvPerson *p){
-    if(!rv_has(p,RV_TIDE)&&!rv_has(p,RV_EMBER))return;
-    uint16_t wanted[5];
-    unsigned count=rv_has(p,RV_TIDE)?rv_tide_roll(p,wanted):0,n=es_slot_limit(ch);
+    unsigned lob=rv_has(p,RV_LOBBER)?rv_lobber_rank(ch[0x4a]):0;
+    if(!lob&&!rv_has(p,RV_TIDE)&&!rv_has(p,RV_EMBER))return;
+    uint16_t wanted[6];
+    unsigned count=0,n=es_slot_limit(ch);
+    if(lob)wanted[count++]=(uint16_t)lob;
+    if(rv_has(p,RV_TIDE))count+=rv_tide_roll(p,wanted+count);
     if(rv_has(p,RV_EMBER))wanted[count++]=386;
     EsTable skills=ssk_skills();
     EcProfile *career=rv_partner_profile(ch);
@@ -673,6 +910,7 @@ static void rv_tide_slots(uint8_t *ch,const RvPerson *p){
         for(unsigned i=0;i<n;i++){
             const uint8_t *rec=loadout_skill_at(ch,i);
             unsigned old=rec?rv_u16(rec):0;
+            if(id==lob&&old>=779&&old<=782){at=old>=id?n:i;break;}
             if(old==id){at=n;break;}
             unsigned k=0;
             while(k<count&&wanted[k]!=old)k++;
@@ -697,7 +935,7 @@ static int rv_prepare_companion(uint8_t x,uint8_t y,unsigned k){
     const RvPerson *owner=&rv_pending.members[k%RV_PARTY].who;
     RvPack *pack=rv_pending.packs+k%RV_PARTY;
     if(!rv_partner_row(rv_pet_kind(&rv_pending,k),owner,row)){
-        if(k>=RV_PARTY||rv_linked(pack->ally)||(owner->ally&&owner->bond==RV_TOGETHER))return 0;
+        if(k>=RV_PARTY||rv_templar(pack->ally)||rv_linked(pack->ally)||(owner->ally&&owner->bond==RV_TOGETHER))return 0;
         /* Older INIs have only the generic golem and gryphon. */
         unsigned fallback=rv_base_beast(pack->ally);
         if(!fallback)fallback=pack->ally==RV_DRAGON?RV_GRYPHON:rv_partner_kind(pack->ally);
@@ -775,6 +1013,7 @@ static int rv_omitted(unsigned stage){
 static void rv_load(uint8_t *scene,const uint8_t *descriptor){
     ((void (*)(uint8_t *,const uint8_t *))(mm_base+0x2ef910))(scene,descriptor);
     if(!rv_live)return;
+    rh_file_sightings();
     const unsigned stage=rv_u32(descriptor),n=rv_u32(scene+0x1da70);
     const uint8_t *sheet;uint8_t *rows,tiles[RV_PLACES*2];
     memcpy(&sheet,scene+0x1da78,sizeof sheet);memcpy(&rows,scene+0x1da68,sizeof rows);
@@ -801,6 +1040,7 @@ static void rv_load(uint8_t *scene,const uint8_t *descriptor){
     int resume=rv_matching_resume(stage,signature,n,tiles,nt);
     if(!ra_ready&&!ra_legacy()&&!resume)nt=0;
     ra_resume=resume;
+    if(!resume)memset(&rh_pending,0,sizeof rh_pending);
     if(ra_ready&&!resume&&nt>=3){
         /* Candidate count is not an actor limit. The joint packing pass
          * chooses final positions after each party's actual size is known. */
@@ -847,10 +1087,12 @@ static void rv_load(uint8_t *scene,const uint8_t *descriptor){
 #endif
         rv_rematch(sheet,n,tiles,nt);
         rv_open_feuds();
+        rv_call_entry();
     }
     memset(rv_ai_seen,0,sizeof rv_ai_seen);
     rv_comparisons=0;
     rv_wound_trace=0;
+    memset(rv_duel_trace,0,sizeof rv_duel_trace);
     rv_bounds();
     rv_scene=scene;rv_rows=n;
     if(rv_rules.test||rv_trace_encounters){
@@ -877,6 +1119,7 @@ static void rv_load(uint8_t *scene,const uint8_t *descriptor){
         }
         ((void (*)(void *,unsigned,unsigned))(mm_base+0x2efac0))(scene+0x1d820,sprite,actor);
     }
+    rv_prepare_calls();
     if(ra_ready&&!(resume&&old_suspend)){
         for(unsigned k=0;k<RV_PETS;k++)if(rv_pet_kind(&rv_pending,k)&&!rv_prepare_companion(0,0,k)){
             while(rv_pending.count>k%RV_PARTY)ra_trim();
@@ -968,7 +1211,7 @@ static int rv_roll_gear(void *manager,const uint8_t *entry,uint8_t *unit,uint32_
 static int rv_recruit_check(const uint8_t *skill,const uint8_t *caster,const uint8_t *target){
     /* Forecast copies and the guaranteed recruitment option use this
      * gate too. An oath cannot be bypassed by a class or status retry. */
-    if(target&&rv_sworn_owner(target+VS_CHARACTER))return 3;
+    if(target&&(rv_sworn_owner(target+VS_CHARACTER)||rv_called_unit(target+VS_CHARACTER)))return 3;
     typedef int (*Check)(const uint8_t *,const uint8_t *,const uint8_t *);
     Check eligible=(Check)(mm_base+0x452240);
     int native=eligible(skill,caster,target);
@@ -1135,7 +1378,24 @@ static int rv_damage(uint8_t *ch,int amount,const void *source){
         const uint8_t *battle=rv_ptr(u+0x728);
         if(!battle||battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e])return lost;
     }
-    if(verified&&!landing&&rv_pending.arrived)rv_after_blow(target,actor,family);
+    if(verified&&!landing&&rv_pending.arrived){
+        rv_after_blow(target,actor,family);
+        if(lethal&&target[0x188]==1&&actor[0x188]==2&&rv_u16(actor+0x148)){
+            RvMember *reaper=rv_member(actor+VS_CHARACTER);
+            if(reaper&&rv_has(&reaper->who,RV_REAPER)){
+                unsigned gain=(rv_u16(actor+VS_CHARACTER+0x12e)+3)/4;
+                int restored=((int (*)(uint8_t *,int))(mm_base+0x334160))(actor+VS_CHARACTER,gain);
+                /* Same HP popup as Reborn's 3420d0 recovery path. Only
+                 * display the capped delta already applied above. */
+                if(restored>0)((void (*)(uint8_t *,unsigned,int,unsigned,unsigned,unsigned))
+                    (mm_base+0x2e9e90))(actor,2,restored,1,0,0);
+                if(rh_enabled&&vs_native_name&&reaper->slot==actor[VS_UNIT_SLOT]&&rv_identity(target))
+                    rh_named_deed((unsigned)(reaper-rv_pending.members),rv_pending.stage,RV_REAPER,
+                                  vs_native_name(ch),restored>0?(unsigned)restored:0);
+                if(rv_trace_encounters)rv_log("Reaper HP recovered",rv_pending.stage,reaper->who.id,restored);
+            }
+        }
+    }
     if(verified&&lethal&&landing)cause=RV_CHASM;
     else if(verified&&lethal&&finisher&&actor[0x188]==1)cause=RV_FINISH_BASE+family;
     else if(cause==RV_HIT&&rv_spell.cause){
@@ -1148,6 +1408,12 @@ static int rv_damage(uint8_t *ch,int amount,const void *source){
     }
     if(rv_watching()&&lethal)rv_origin_hit(ch,cause>=RV_AIR?cause:RV_HIT,source);
     if(rv_pending.arrived){
+        /* Remove credit for an earlier blow if a revived companion later
+         * falls without a direct attacker. Simulation copies never count. */
+        if(rh_enabled&&lethal&&ch[8]==2&&rv_actual(rv_primary(),target)){
+            unsigned k=rv_pet_key(&rv_pending,ch);
+            if(k<RV_PETS)rh_pending.blows[RV_PARTY+k]=(RhBlow){0};
+        }
         rv_record_finish(ch,cause);
         if(source&&(rv_rules.test||!rv_u16(ch+0x10)))rv_witness(ch,source,lost);
     }
@@ -1161,7 +1427,13 @@ static uint8_t *rv_periodic(uint8_t *result,unsigned mode,unsigned id){
         memcpy(&unit,result,sizeof unit);
         if(unit&&!rv_u16(unit+0x148)){
             if(rv_watching())rv_origin_hit(unit+VS_CHARACTER,RV_TICK,NULL);
-            if(rv_pending.arrived)rv_record_finish(unit+VS_CHARACTER,RV_TICK);
+            if(rv_pending.arrived){
+                rv_record_finish(unit+VS_CHARACTER,RV_TICK);
+                if(rh_enabled&&unit[VS_CHARACTER+8]==2&&rv_actual(rv_primary(),unit)){
+                    unsigned k=rv_pet_key(&rv_pending,unit+VS_CHARACTER);
+                    if(k<RV_PETS)rh_pending.blows[RV_PARTY+k]=(RhBlow){0};
+                }
+            }
         }
     }
     return ((uint8_t *(*)(uint8_t *,unsigned))(mm_base+0x33d770))(result,mode);
@@ -1177,6 +1449,7 @@ static void rv_snapshot(void *state,uint8_t *section,uint8_t *battle){
         rv_lines.next=(index+1)%RV_HISTORY;
         RvRewind *r=rv_rewinds+index;
         *r=(RvRewind){.actors=rv_sum(actors,0x3480),.finishes=rv_pending.finishes,.valid=1};
+        r->report=rh_pending;
         for(unsigned k=0;k<RV_PETS;k++)r->partner_flags[k]=*rv_pet_flags(&rv_pending,k);
         RvLineStamp *stamp=rv_lines.turns+index;
         *stamp=(RvLineStamp){.actors=r->actors,.valid=1};
@@ -1184,7 +1457,7 @@ static void rv_snapshot(void *state,uint8_t *section,uint8_t *battle){
         memcpy(r->plans,rv_pending.plans,sizeof r->plans);
         for(unsigned i=0;i<rv_pending.count;i++){
             r->turns[i]=rv_pending.members[i].turn_flags;
-            stamp->said[i]=(r->turns[i]&RV_SAID)|(r->partner_flags[i]&RV_REPLIED);
+            stamp->said[i]=(r->turns[i]&RV_SAID)|(r->partner_flags[i]&RV_REPLIED)|(rv_pending.plans[i].calls<<RV_CALL_SHIFT);
         }
     }
 }
@@ -1193,6 +1466,7 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
     if(!rv_live||(!rv_pending.arrived&&!rv_watching())||rv_pending.settled)return;
     const uint8_t *pool=rv_units(battle),*actors=section-0x3f34;
     if(!pool||pool!=rv_primary())return;
+    rv_stance.id=0;rv_called_turn=0;
     ff_end_reveal(ff_reveal_owner);
     rv_clear_arrival();
     rv_cancel_stone_wait();
@@ -1206,6 +1480,8 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
     }
     unsigned key=rv_sum(actors,0x3480),seen=0,cause=0,any=0,ambiguous=0;
     uint8_t turns[RV_PARTY]={0},partner_flags[RV_PETS]={0};
+    int disputed=0;
+    RhPending observation={0};
     RvPursuit saved_plans[RV_PARTY]={0};
     const RvDiscovery *prior=NULL;
     const RvLineStamp *spoken=NULL;
@@ -1223,6 +1499,8 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         }
         if(seen&&(cause!=rv_rewinds[i].finishes||memcmp(partner_flags,rv_rewinds[i].partner_flags,sizeof partner_flags)||memcmp(turns,rv_rewinds[i].turns,sizeof turns)||
                   memcmp(saved_plans,rv_rewinds[i].plans,sizeof saved_plans)))ambiguous=1;
+        if(seen&&memcmp(&observation,&rv_rewinds[i].report,sizeof observation))disputed=1;
+        observation=rv_rewinds[i].report;
         memcpy(saved_plans,rv_rewinds[i].plans,sizeof saved_plans);
         memcpy(turns,rv_rewinds[i].turns,sizeof turns);
         seen=1;cause=rv_rewinds[i].finishes;memcpy(partner_flags,rv_rewinds[i].partner_flags,sizeof partner_flags);
@@ -1231,11 +1509,23 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         if(prior&&!ambiguous)rv_pending.discovery=*prior;
         else if(any){
             RvDiscovery *d=&rv_pending.discovery;
-            *d=(RvDiscovery){.tag=RV_DISCOVERY,.rows=d->rows,.seed=d->seed,.armed=1};
+            *d=(RvDiscovery){.tag=RV_DISCOVERY,.rows=d->rows,.seed=d->seed,.armed=1,.summons=d->summons};
         }
         if(!rv_pending.arrived)return;
     }
-    if(!any)cause=saved;
+    if(seen&&!ambiguous&&!disputed)rh_pending=observation;
+    else if(any){
+        memset(rh_pending.blows,0,sizeof rh_pending.blows);
+        memset(rh_pending.marks,0,sizeof rh_pending.marks);
+        memset(rh_pending.deeds,0,sizeof rh_pending.deeds);
+    }
+    if(!any){
+        cause=saved;
+        /* A pre-suspend Chariot turn has speech stamps but no full
+         * observation. Never carry a later deed back into that turn. */
+        if(spoken&&spoken!=rv_lines.turns+(rv_lines.next+RV_HISTORY-1)%RV_HISTORY)
+            memset(rh_pending.deeds,0,sizeof rh_pending.deeds);
+    }
     if(ambiguous)cause=0;
     if(any){
         if(seen&&!ambiguous)memcpy(rv_pending.plans,saved_plans,sizeof saved_plans);
@@ -1273,6 +1563,10 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         }
         if(m->slot>=battle_capacity_unit_count())continue;
         const uint8_t *unit=pool+m->slot*VS_UNIT_STRIDE,*ch=unit+VS_CHARACTER;
+        if(rh_enabled&&rv_matches(m,ch)){
+            if(ch[10]==1)rh_pending.revealed[i]=0;
+            else if(unit[0x10])rh_reveal(i,ch[0x4a]);
+        }
         /* Reborn can recycle the row after confirming a live withdrawal.
          * The exact snapshot still identifies it, even with cleared HP. */
         int cleared=(m->turn_flags&RV_LEFT)&&!unit[0x10]&&ch[9]==255&&
@@ -1283,6 +1577,10 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         }
         unsigned result=(cause>>(2*i))&3u;
         RvPursuit *plan=rv_pending.plans+i;
+        if((!seen||ambiguous)&&(rv_has(&m->who,RV_DARK_CALL)||rv_has(&m->who,RV_MIRROR))){
+            if(spoken)plan->calls=spoken->said[i]>>RV_CALL_SHIFT;
+            else if(any)plan->calls=0;
+        }
         int faded=plan->event>=RV_FADED&&!unit[0x10]&&ch[9]==255;
         if(plan->event>=RV_FADED&&!faded&&(!rv_matches(m,ch)||rv_u16(ch+0x10)))plan->event=0;
         if(faded||(rv_matches(m,ch)&&!rv_u16(ch+0x10))||
@@ -1306,9 +1604,11 @@ static void rv_trial_poison(uint8_t *unit,const RvMember *m){
     rv_log("test poison starting HP",e->stage,m->who.id,rv_u16(unit+0x148));
 }
 #include "rival_dialogue.h"
+static int rv_summon_drill(void);
 #include "rival_retreat.h"
 #include "rival_arrival.h"
 #include "rival_waves.h"
+#include "rival_calls.h"
 /* Generic names use a 16-bit UNITNAME row at character +2. Keep a
  * survivor's native name through recruitment. Let the game name a new
  * partner. The pending copy also survives a mid-battle suspend. */
@@ -1360,6 +1660,7 @@ static void rv_bond_result(RvPerson *p,const RvEncounter *e,const uint8_t *pool,
         e->stage,p->id,p->ally);
     rv_order_bonds(p,second);
 }
+#include "rival_observe.h"
 static unsigned rv_bond_award(RvPerson *p,const RvEncounter *e,unsigned member){
     const RvPack *pack=e->packs+member;
     if((rv_rules.test&&rv_rules.catalog<2)||!pack->joined||p->ally!=pack->ally||starting_cards[2].count)return 0;
@@ -1424,6 +1725,7 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
         uint8_t *dest=rows+RV_ROW*(rv_rows+i);
         rv_equip(dest,p);
         for(unsigned t=0;t<rv_count(p);t++)rv_kit(p->earned[t],p,dest);
+        rv_hide_double_attack(dest,p);
         dest[12]=rv_face_army(pool,dest[10],dest[11],dest[12]);
     }
     memcpy(scene+0x1da70,&n,4);
@@ -1440,20 +1742,30 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
             if(!u[0x10]||u[VS_UNIT_SLOT]!=j||rv_member(ch)!=m)continue;
             m->slot=(uint8_t)j;
             rv_arm_member(ch,m,row,0);
+            rv_cache_large_colour(u,m->who.id);
+            if(rh_enabled)rh_pending.colours[i]=(uint8_t)rv_battle_palette(ch);
             if(!m->who.name[0]){
                 const char *name=vs_native_name(ch);
                 if(name&&*name&&memchr(name,0,RV_NAME))memcpy(m->who.name,name,strlen(name)+1);
                 m->who.row[0x98]=ch[0x4d];
             }
             rv_tide_slots(ch,&m->who);
+            rv_refill(ch,&m->who);
             rv_marks(u,&m->who);
             rv_seed_proc(u,&m->who);
             if(rv_rules.test&&rv_has(&m->who,97))
                 rv_log("Poison-bringer active",e->stage,m->who.id,!!starting_status_active(u+VS_CONDITIONS,69));
             rv_trial_poison(u,m);
             rv_reserve(u,m,i);
+            if(!ra_resume&&(m->turn_flags&RV_WAVE)&&rv_has(&m->who,RV_STORM)&&rv_legend_drill())
+                rv_opening_calm=i+1;
             e->arrived++;
-            if(!(m->turn_flags&RV_WAVE))rv_log("deployed",e->stage,m->who.id,j);
+            rv_check_grants(ch,&m->who);
+            if(!(m->turn_flags&RV_WAVE)){
+                if(!ra_resume&&rv_has(&m->who,RV_STORM))rv_opening_storm=i+1;
+                rh_reveal(i,ch[0x4a]);
+                rv_log("deployed",e->stage,m->who.id,j);
+            }
             if(rv_rules.test){
                 char line[160];
                 snprintf(line,sizeof line,"Rivals: unit %u class %u at (%u,%u), name %08x, prior meetings %u, traits %u.\r\n",
@@ -1477,6 +1789,7 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
         unsigned index=rv_rows+rv_pet_offset(e,k);
         const uint8_t *donor=rv_companions[k];
         if(kind==RV_SWORN||kind==RV_SHADE){
+            rv_hide_double_attack(rows+RV_ROW*index,&owner->who);
             rv_building=owner;rv_build_tid=rv_u16(donor+2);rv_armed=0;
             rv_shadow_index=index;
             rv_build_sprite=kind==RV_SHADE?(uint16_t)rv_shadow_sprite(&owner->who):0;
@@ -1487,6 +1800,7 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
         for(unsigned j=0;j<cap;j++){
             uint8_t *u=pool+j*VS_UNIT_STRIDE,*ch=u+VS_CHARACTER;
             if(u[0x10]&&ch[8]==2&&ch[9]==index&&rv_u16(ch)==rv_u16(donor+2)&&ch[0x49]==donor[6]){
+                rv_cache_large_colour(u,owner->who.id);
                 if(!rv_linked(kind)||rv_beast_kin(kind)){
                     rv_partner_training(ch,kind,donor);
                     rv_mastery(ch,NULL,0);
@@ -1498,6 +1812,10 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
                     if(pet)pack->second.name=other.ally_name;
                     else owner->who.ally_name=other.ally_name;
                 }else rv_bond_name(&owner->who,ch,kind);
+                if(rh_enabled){
+                    rh_copy(rh_pending.companions[k],32,vs_native_name(ch));
+                    rh_pending.colours[RV_PARTY+k]=(uint8_t)rv_battle_palette(ch);
+                }
                 if(pet)pack->second.state|=RV_JOINED;
                 else pack->joined=1;
                 if(kind==RV_SHADE){
@@ -1528,6 +1846,7 @@ static void rv_spawn(uint8_t *scene,uint8_t *battle,void *party,unsigned side,un
             }
         }
     }
+    rv_call_reserve(scene,rows,n);
 }
 
 /* Both paths use the same turn flags so a queued line is spoken once. */
@@ -1543,7 +1862,7 @@ static const char *rv_turn_line(void *ctx,uint8_t *battle,uint8_t *unit,int earl
         unsigned turn=++rv_trait_turns[m-rv_pending.members];
         if(turn==1||turn==6){
             for(unsigned i=0;i<rv_count(&m->who);i++){
-                RvStatuses marks=rv_direct_statuses(m->who.earned[i]);
+                RvStatuses marks=rv_direct_statuses(&m->who,m->who.earned[i]);
                 for(unsigned k=0;k<marks.count;k++){
                     unsigned id=marks.id[k];
                     const uint8_t *row=starting_status_row(id);
@@ -1566,11 +1885,12 @@ static const char *rv_turn_line(void *ctx,uint8_t *battle,uint8_t *unit,int earl
         snprintf(text,sizeof text,"Rivals: retreat check, stage %u, soldier %u, HP %u/%u, threshold %u%%, tile (%u,%u), status %03x, order %s.\r\n",
                  rv_pending.stage,m->who.id,rv_u16(unit+0x148),rv_u16(unit+VS_CHARACTER+0x12e),
                  rv_rules.retreatHP,xy&65535,xy>>16,rv_u16(unit+VS_CONDITIONS)&0x1e7,
-                 mode==RV_RUN?"run":mode==RV_STONE?"stone":"none");
+                 mode==RV_RUN?"run":mode==RV_STONE?(rv_exit_style(m->who.row[6])==RH_PLUME?"plume":rv_exit_style(m->who.row[6])==RH_SMOKE?"smoke":"stone"):"none");
         mm_log(text);
     }
     if((rv_rules.test||rv_trace_encounters)&&mode&&!(m->turn_flags&mode))
-        rv_log(mode==RV_RUN?"running for edge":"readying Shift Stone",rv_pending.stage,m->who.id,m->slot);
+        rv_log(mode==RV_RUN?"running for edge":rv_exit_style(m->who.row[6])==RH_PLUME?"readying Black Plume":
+               rv_exit_style(m->who.row[6])==RH_SMOKE?"readying smoke":"readying Shift Stone",rv_pending.stage,m->who.id,m->slot);
     if(mode)m->turn_flags=(m->turn_flags&~(RV_RUN|RV_STONE))|mode;
     if(!rv_rules.lines||(m->turn_flags&(mode?RV_BARK:RV_GREETED)))return NULL;
     const char *text=mode?rv_retreat_call(m,mode,pool):rv_speech(&rv_pending,m);
@@ -1645,7 +1965,10 @@ static int rv_pre_auto(uint8_t *job,uint8_t *battle,uint8_t *unit){
     /* Only the first request of each pass can add a child. Reborn's
      * ring queue differs from the linear queue used for death reactions. */
     if(!rv_u32(job+0x88)){
+        rv_refill(unit+VS_CHARACTER,&m->who);
+        if(!rv_stance.id&&rv_has(&m->who,RV_IMMOVABLE))rv_begin_stance(battle,unit);
         int reveal=rv_queue_arrival(battle,job,unit,0);
+        if(!reveal)reveal=rv_try_call(battle,job,m,unit);
         uint8_t prior=m->turn_flags;
         const char *line=rv_turn_line(unit+0x450,battle,unit,1);
         if(line){
@@ -1696,7 +2019,7 @@ static const char *rv_speaker(const uint8_t *ch){
 }
 typedef struct { EsTable skills,effects;SskLearned own[8];int count;const uint8_t *state,*character; } RvKnown;
 static int rv_status_allowed(const RvPerson *p,unsigned id,const RvKnown *known){
-    RvStatuses next=rv_trait_statuses(id,known->skills,known->effects);
+    RvStatuses next=rv_trait_statuses(p,id,known->skills,known->effects);
     if(!next.count)return 1;
     if(rv_trait_clash(p,next,known->skills,known->effects))return 0;
     for(int j=0;j<known->count;j++){
@@ -1717,11 +2040,43 @@ static int rv_enemy_tribe(unsigned tribe){
     }
     return 0;
 }
+/* Use the weapon category flag checked by Reborn's Eagle Eye II
+ * calculation. A sidearm does not make an archer a melee specialist. */
+static unsigned rv_weapon_role(const uint8_t *actor){
+    if(!actor)return 0;
+    EsTable gear=es_table(0xd68308,152),categories=es_table(0xd68320,2);
+    unsigned melee=0;
+    for(unsigned h=0;h<2;h++){
+        const uint8_t *w=rv_weapon_row(gear,rv_u16(actor+0x54+2*h));
+        if(!w)continue;
+        unsigned family=w[2];
+        if(categories.rows&&family<categories.count?
+           categories.rows[family*categories.stride+1]!=0:family>=17)return 2;
+        if(!rv_magic_weapon(w))melee=1;
+    }
+    return melee;
+}
 static int rv_allows(const RvPerson *p,const RvTrait *t,const void *info){
     const RvKnown *known=info;
     const uint8_t *actor=known->character;
     unsigned id=t->id;
     if(rv_legend_id(id)||rv_group(id)==122)return 0;
+    if(rv_company_id(id)){
+        if(!rv_rules.companion||!rv_rules.secondCompanion||!rv_company_accepts(id,p->ally))return 0;
+        if((id==RV_GOLEMMASTER||id==RV_DRAGONMASTER)&&p->last_level<12)return 0;
+        if(id==RV_GENERAL&&rv_u16(p->row+2)>206)return 0;
+        if(id==RV_PACT){
+            uint8_t row[RV_ROW];
+            unsigned first=rv_pact_seat(p,0);
+            if(!rv_donor(first,row)||!rv_donor(rv_pact_seat(p,first),row))return 0;
+        }
+        for(unsigned j=0;j<RV_CAST;j++)
+            if(rv_cast.cast[j].id==p->id&&!rv_company_accepts(id,rv_cast.seconds[j].kind))return 0;
+        for(unsigned j=0;j<rv_pending.count;j++)if(rv_pending.members[j].who.id==p->id){
+            const RvPack *pack=rv_pending.packs+j;
+            if(!rv_company_accepts(id,pack->ally)||!rv_company_accepts(id,pack->second.kind))return 0;
+        }
+    }
     if(id==RV_BEAST_KIN||id==RV_KIN||id==RV_SHADOW){
         if(id==RV_SHADOW&&!rv_shadow_sprite(p))return 0;
         /* Never displace another established companion, including one
@@ -1742,6 +2097,11 @@ static int rv_allows(const RvPerson *p,const RvTrait *t,const void *info){
     if(((id>=73&&id<=77)||id==63||(id>=49&&id<=56))&&!rv_teachable(p->row[6],p->last_level,id))return 0;
     if((p->row[6]==5||p->row[6]==58)&&id>=78&&id<=80&&!rv_spell_context(actor,id))return 0;
     if(((id>=149&&id<=154)||id==175||id==176)&&!rv_spell_context(actor,id))return 0;
+    if(id==RV_NINJA&&!starting_status_row(rv_ninja_mark(p->id,p->origin)))return 0;
+    if(id==RV_INVINCIBLE&&actor&&actor[0xbf]==2)return 0;
+    if(id==RV_EAGLE_II&&actor&&actor[0xbf]==4)return 0;
+    if(id==RV_BATTLE_MASTER&&rv_weapon_role(actor)!=1)return 0;
+    if(id==RV_EAGLE_II&&rv_weapon_role(actor)!=2)return 0;
     if(id==133||id==134||id==173||id==174||id==175||id==176){
         int match=0;
         if(!actor)return 0;
@@ -1802,23 +2162,31 @@ static int rv_allows(const RvPerson *p,const RvTrait *t,const void *info){
         if(starting_cards[2].count)return 0;
         for(unsigned i=0;i<4;i++)if(p->row[0xad+i]==t->card)return 0;
     }
+    if(t->id==RV_LOBBER){
+        uint16_t bag[4];
+        if(!rv_lobber_rank(p->last_level)||!rv_load_bag(bag,p,p->last_level,p->row[0x98]))return 0;
+    }
     if(t->item){
         const EsTable items=es_table(0xd68318,6);
-        if(!items.rows||t->item>=items.count)return 0;
-        for(unsigned i=0;i<4;i++)if(rv_u16(p->row+0x66+i*4)==rv_item_id(t->item))return 0;
+        unsigned item=rv_item_for(p,t);
+        if(!items.rows||item>=items.count||(rv_orb(t->id)&&!rv_supply(item,1)))return 0;
+        if(!rv_packed_orb(p,t->id))
+            for(unsigned i=0;i<4;i++)if(rv_u16(p->row+0x66+i*4)==rv_item_id(item))return 0;
     }
-    for(unsigned i=0;i<2&&t->skills[i];i++){
+    for(unsigned i=0;i<3&&t->skills[i];i++){
         unsigned id=t->skills[i];const uint8_t *row=ssk_skill_row(known->skills,id);
         if(!ssk_grantable(row))return 0;
         for(int j=0;j<known->count;j++){
             unsigned own=known->own[j].id;
             const uint8_t *other=ssk_skill_row(known->skills,own);
-            if(id==own||(other&&ssk_same_group(row,other)&&id<=own))return 0;
+            /* A class that already knows Steadfast or Double Attack still
+             * benefits from the signature effect of the legendary trait. */
+            if((t->id<RV_BATTALION||t->id==RV_SWIFT_II)&&(id==own||(other&&ssk_same_group(row,other)&&id<=own)))return 0;
         }
         for(unsigned j=0;j<rv_count(p);j++){
             const RvTrait *old=rv_trait(p->earned[j]);
-            if(!old||rv_group(old->id)==rv_group(t->id))continue;
-            for(unsigned s=0;s<2&&old->skills[s];s++){
+            if(!old||rv_supersedes(t->id,old->id)||rv_group(old->id)==rv_group(t->id))continue;
+            for(unsigned s=0;s<3&&old->skills[s];s++){
                 const uint8_t *other=ssk_skill_row(known->skills,old->skills[s]);
                 if(old->skills[s]==id||(other&&ssk_same_group(row,other)))return 0;
             }
@@ -1970,7 +2338,7 @@ static void rv_capture_departure(RvMember *m,const uint8_t *u){
     const uint8_t *ch=u+VS_CHARACTER;
     RvPerson p=m->who;
     p.last_level=ch[0x4a];
-    p.last_fate=(m->turn_flags&RV_STONE)?RV_SHIFTED:RV_FLED;
+    p.last_fate=rv_exit_fate(m);
     if(p.meetings<65535)p.meetings++;
     uint32_t seed=rv_cast.seed^rv_pending.signature^(p.id*0x9e3779b9u);
     plan->bane=0;
@@ -1991,7 +2359,7 @@ static void rv_reconcile(RvPerson *p){
         /* A legend identifies the saved body, even if a project changes
          * the associated auto skill between battles. */
         if(rv_legend_id(old))continue;
-        RvStatuses current=rv_trait_statuses(old,known.skills,known.effects);
+        RvStatuses current=rv_trait_statuses(p,old,known.skills,known.effects);
         RvPerson kept=*p;
         kept.earned[i]=0;
         if(!rv_trait_clash(&kept,current,known.skills,known.effects))continue;
@@ -2049,8 +2417,9 @@ static void rv_conclude(uint8_t *pool,const char *source){
              * cannot earn a contract or a retreat. */
             if((m->turn_flags&RV_LEFT)&&plan->exit.tag==RV_EXIT_TAG&&
                dst->id==p.id&&p.meetings&&!unit[0x10]&&ch[9]==255){
+                rh_observe(pool,i,rv_exit_record(m),plan->exit.level);
                 p.last=rv_cast.seq;
-                p.last_fate=(m->turn_flags&RV_STONE)?RV_SHIFTED:RV_FLED;
+                p.last_fate=rv_exit_fate(m);
                 if(plan->exit.level)p.last_level=plan->exit.level;
                 if(e->packs[i].joined)rv_bond_result(&p,e,pool,i);
                 if(p.meetings<65535)p.meetings++;
@@ -2065,6 +2434,7 @@ static void rv_conclude(uint8_t *pool,const char *source){
              * A changed or reused actor alone is never evidence of death. */
             if(rv_form(&p)&&dst->id==p.id&&((e->finishes>>(2*i))&3u)==RV_EXORCISED&&
                ((ch[9]==255&&!unit[0x10])||(rv_matches(m,ch)&&ch[0x50]==2&&!rv_u16(ch+0x10)))){
+                rh_observe(pool,i,RH_BANISH,p.last_level);
                 memset(dst,0,sizeof *dst);
                 rv_cast.memory[m->seat]=(RvMemory){0};
                 rv_cast.seconds[m->seat]=(RvSecond){0};
@@ -2107,6 +2477,11 @@ static void rv_conclude(uint8_t *pool,const char *source){
                 if(rv_rules.test)rv_log("unconfirmed undead removal",e->stage,p.id,m->slot);
                 continue;
             }
+            if(dst->id==p.id&&p.meetings){
+                unsigned kind=escaped?(rv_exit_record(m)):!fallen?RH_OUT:
+                    form?RH_STILL:((e->finishes>>(2*i))&3u)==RV_TICK?RH_POISON:RH_DOWN;
+                rh_observe(pool,i,kind,faded?p.last_level:ch[0x4a]);
+            }
             if(form)p.former=(uint8_t)rv_original_job(&p);
             else if(!rv_survives(&p,&rv_rules,&rv_cast.seed,fallen)){
                 rv_cast.memory[m->seat]=(RvMemory){0};
@@ -2117,7 +2492,7 @@ static void rv_conclude(uint8_t *pool,const char *source){
             unsigned cause=hp?RV_UNKNOWN:(e->finishes>>(2*i))&3u;
             p.last=rv_cast.seq;
             if(form&&fallen)p.last_fate=RV_STILLED;
-            else if(escaped)p.last_fate=(m->turn_flags&RV_STONE)?RV_SHIFTED:RV_FLED;
+            else if(escaped)p.last_fate=rv_exit_fate(m);
             else p.last_fate=!fallen?RV_WITHDREW:cause==RV_TICK?RV_POISONED:cause==RV_HIT?RV_STRUCK:RV_FELL;
             if(!faded)p.last_level=ch[0x4a];
             if(e->packs[i].joined)rv_bond_result(&p,e,pool,i);
@@ -2181,7 +2556,10 @@ static void rv_spoils(uint8_t *screen){
     if(rv_live&&rv_pending.ready&&!rv_pending.settled&&screen){
         unsigned defeated=rv_u32(screen+0x2b0);
         if(!defeated)rv_conclude(rv_primary(),"victory rewards");
-        else if(rv_rules.test||rv_trace_encounters)rv_log("skipped non-win",rv_pending.stage,0,defeated);
+        else{
+            rh_file_sightings();
+            if(rv_rules.test||rv_trace_encounters)rv_log("skipped non-win",rv_pending.stage,0,defeated);
+        }
     }
     ((void (*)(uint8_t *))(mm_base+0x3720d0))(screen);
 }
@@ -2206,7 +2584,7 @@ static void rv_badge(void *widget,uint8_t enabled,const uint8_t *ch,int battle){
     if(rv_rules.test||rv_trace_encounters){
         static unsigned last_stage[2],last_key[2];
         if(last_stage[battle]!=rv_pending.stage||last_key[battle]!=key){
-            if(!battle&&key>=RV_HELP_BASE+RV_PET)
+            if(!battle&&key>=RV_HELP_BASE+RV_PET&&key<RV_HELP_BASE+RV_SUMMON_HELP)
                 rv_trace_partner("Unit Details",ch,rv_pet_kind(&rv_pending,key-RV_HELP_BASE-RV_PET));
             last_stage[battle]=rv_pending.stage;last_key[battle]=key;
             rv_log(battle?"Battle view badge":"Unit Details badge",rv_pending.stage,key-RV_HELP_BASE,ch[9]);
@@ -2222,7 +2600,7 @@ static void rv_battle_badge(void *widget,uint8_t enabled,const uint8_t *ch){
 /* Help link 193 is shared by union_word_icon, img_union_word and
  * img_union_word_r. Resolve a stock row before supplying the trait text. */
 static const void *rv_help_row(unsigned group,unsigned param){
-    if(group==RV_HELP_GROUP&&(unsigned)(param-RV_HELP_BASE)<RV_PET+RV_PETS)param=0;
+    if(group==RV_HELP_GROUP&&(unsigned)(param-RV_HELP_BASE)<RV_HELP_COUNT)param=0;
     return ((const void *(*)(unsigned,unsigned))(mm_base+0x2bbf20))(group,param);
 }
 static const char *rv_help_body(void *bank,const char *id,uint8_t flags,const uint8_t *descriptor){
@@ -2269,13 +2647,19 @@ static void rv_install(const wchar_t *config,int expanded){
     RV_READ(iceChance,10,0,100);RV_READ(lightChance,10,0,100);RV_READ(stepChance,10,0,100);
     RV_READ(woundChance,10,0,100);RV_READ(saddleChance,10,0,100);
     rv_rules.catalog=GetPrivateProfileIntW(L"RivalCompanions",L"Catalog",1,config);
+#ifdef RV_NEW_LEGENDS
+    rv_trial_legend=GetPrivateProfileIntW(L"RivalPlaytest",L"LegendDrill",0,config)==1;
     rv_trace_encounters=GetPrivateProfileIntW(L"RivalPlaytest",L"Trace",0,config)==1;
+#endif
 #undef RV_READ
     const struct { unsigned site,target;void *handler; } hooks[]={
         {0x2f5e5a,0x2f72e0,(void *)rv_ai_plan},
+        {0x2f6c20,0x340ad0,(void *)rv_throw_rank},
         {0x3c7297,0x3c5020,(void *)rv_score_target},
+        {0x3c5ea9,0x3c6450,(void *)rv_score_blow},
         {0x2f6ad8,0x3ceb50,(void *)rv_position},
         {0x44d0d0,0x452240,(void *)rv_recruit_check},{0x44fa22,0x452240,(void *)rv_recruit_check},
+        {0x332dc8,0x3a1d30,(void *)rv_waterwalk},
         {0x3b2ff7,0x3ab5d0,(void *)rv_turn_events},{0x3b2db9,0x2cfab0,(void *)rv_end_event},
         {0x335f28,0x330910,(void *)rv_construct_sprite},
         /* Battle palette cache, redraws and action sprites. */
@@ -2323,6 +2707,7 @@ static void rv_install(const wchar_t *config,int expanded){
        rv_ptr(death_tick-16)!=mm_base+0x4cf300){
         mm_log("Rivals: incompatible PERFORM_DEAD methods. Disabled.\r\n");return;
     }
+    _Static_assert(sizeof hooks/sizeof *hooks<=4096/32,"Rival call relays exceed one page");
     uint8_t before[sizeof hooks/sizeof *hooks][5],*page=mm_near_page();
     if(!page)return;
     for(unsigned j=first;j<count;j++){

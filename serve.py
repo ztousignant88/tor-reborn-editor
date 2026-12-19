@@ -27,7 +27,7 @@ from tools.menu_mods.compiler import loadout_controls
 from tools.menu_mods.compiler import class_level_layout
 from tools.menu_mods.compiler import second_skill_layout
 from backend import class_change
-from backend import item_text, class_xp_charms, rival_marker
+from backend import item_text, class_xp_charms, rival_marker, rival_report
 from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
@@ -1443,6 +1443,8 @@ class Handler(SimpleHTTPRequestHandler):
 
         if value.get("rivals") and not editor_view:
             generated.update(rival_marker.project(effective))
+            if not versus.enabled_in(meta):
+                generated.update(rival_report.project(effective))
 
         # The item page crashes on equipment's second granted skill without this fix,
         # so it turns on whenever the project uses that slot.
@@ -1684,6 +1686,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if value.get("rivals") and not versus.enabled_in(meta):
                     placement, atlas = menu_runtime.rivals.placement_files(exported)
                     package.writestr(menu_runtime.rivals.rival_maps.SIDECAR, atlas)
+                    report, art = rival_report.artwork(exported)
+                    placement += report
+                    package.writestr(rival_report.SIDECAR, art)
                 package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section+placement)
                 package.writestr("class-change-export.json", json.dumps({
                     "version": 1, "project": name, "settings": value,
@@ -1937,7 +1942,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if ai_files:
                     next_state["applied"]["aiChoiceFiles"] = sorted(ai_files)
                 if value.get("rivals"):
-                    next_state["applied"]["rivalMarkerFiles"] = sorted(set(rival_marker.PATHS) & set(files))
+                    next_state["applied"]["rivalMarkerFiles"] = sorted(set(rival_marker.PATHS + rival_report.PATHS) & set(files))
                 if ai_choices_data.removal_assignments(value):
                     assigned = {rel.casefold() for rel in ai_files if ai_validation.UNIT_FILE.fullmatch(rel)
                                 or rel.casefold().startswith("event/scene/")}

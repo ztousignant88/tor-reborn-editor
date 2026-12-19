@@ -35,14 +35,15 @@ def decode(main):
         if not cid:continue
         name=bytes(p[212:268]).partition(b'\0')[0].decode('utf8','replace')
         traits=[v for v in p[268:274] if v]
-        if p[277]>=len(PARTNERS) or not name or not meetings or last>seq or any(v>195 for v in traits):return None
+        if p[277]>=len(PARTNERS) or not name or not meetings or last>seq or any(v>218 for v in traits):return None
         fate={1:'Withdrew',2:'Survived defeat',3:'Survived poison',4:'Survived a direct hit',
               5:'Escaped by Shift Stone',6:'Fled on foot',7:'Rose from the dead',8:'Left Stilled',
               9:'Changed by Dark magic',10:'Used a Ring of the Dead',11:'Raised by an Ensanguined Rood',
               12:'Windbound after Air magic',13:'Sodden after Water magic',
               14:'Emberlung after Fire magic',15:'The Cairn after Earth magic',16:'The Lodestar after Lightning magic',
               17:'Thin Ice after Ice magic',18:'The Pilgrim after Light magic',19:'The Last Step after a fall',
-              20:'The Old Wound after a finisher',21:'The Empty Saddle after losing a beast'}.get(p[275],'')
+              20:'The Old Wound after a finisher',21:'The Empty Saddle after losing a beast',
+              22:'Escaped by Black Plume',23:'Vanished in smoke'}.get(p[275],'')
         tid=unpack_from('<H',p,18)[0]
         form='Skeleton' if 183<=tid<=190 else 'Ghost' if 191<=tid<=198 else ''
         if 121 in traits and 207<=tid<=210:form='Pumpkinhead'
@@ -68,6 +69,23 @@ def decode(main):
             _,partner,state=unpack_from('<HBB',raw,seconds+i*4)
             if partner>=len(PARTNERS) or state>4 or (partner and not p[277]):return None
             memory.update(secondAlly=partner,secondLabel=PARTNERS[partner].label,secondBond=('','survived','fallen','recruited','missing')[state])
+        if 214 in traits:
+            # Match the battle and report without rerolling after a reload.
+            roll=((cid*0x85ebca6b)^(stage*0x9e3779b9)^0x3bc18a4d)&0xffffffff or 0x3952b2bf
+            roll^=(roll<<13)&0xffffffff
+            roll^=roll>>17
+            roll^=(roll<<5)&0xffffffff
+            memory['ninjutsu']=('Bridle (Silence)','Benumb (Stun)','Envenom (Poison)')[roll%3]
+        if 211 in traits:
+            # Same stable roll as rv_orb_item, using the original UTF-8 name.
+            salt=2166136261
+            for byte in bytes(p[212:268]).partition(b'\0')[0]:
+                salt=((salt^byte)*16777619)&0xffffffff
+            roll=((cid*0x85ebca6b)^(stage*0x9e3779b9)^salt^0xaf107b89)&0xffffffff or 0x3952b2bf
+            roll^=(roll<<13)&0xffffffff
+            roll^=roll>>17
+            roll^=(roll<<5)&0xffffffff
+            memory['orb']=('Void','Gale','Dust','Storm','Cataract','Inferno','Black Ice','Radiant','Gloom')[roll%9]+' Orb'
         people.append(dict(id=cid,seat=i+1,name=name,job=p[22],origin=stage,meetings=meetings,lastFate=fate,
                            form=form,legend=legend,former=(p[279]&127) if form or legend else 0,bond=bond,
                            falls=scars,traits=traits,woundFamily=((p[274]>>2)&31) if 194 in traits else 0,last=last,level=p[276],ally=p[277],allyLabel=PARTNERS[p[277]].label,**memory))

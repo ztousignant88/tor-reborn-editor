@@ -1,24 +1,30 @@
-/* Dialogue reads the encounter as it stands on this timeline. The four
- * Madness voices keep one fixation for the soldier's whole career. */
+/* Dialogue reads the encounter as it stands on this timeline. Each
+ * Madness voice keeps one fixation for the soldier's whole career. */
 #ifndef TOR_RIVAL_VOICE_H
 #define TOR_RIVAL_VOICE_H
 typedef struct {
     unsigned mode,voice,flip,body,fear;
     int broken;
 } RvVoice;
-static RvVoice rv_voice(const RvEncounter *e,const RvMember *m){
-    const RvPerson *p=&m->who;
-    const RvMemory *a=&e->plans[m-e->members].goal;
-    unsigned form=rv_form(p);
-    return (RvVoice){a->mode,p->personality&3,(p->meetings+p->personality)&1,
-        form?form:rv_legend_body(p),a->fear,
-        !rv_rules.expressiveUndead&&(form==RV_SKEL||p->row[30]==1)};
-}
 static int rv_first_here(const RvPack *pack){
     return pack->joined&&!(pack->flags&(RV_REACTED|RV_PET_LOST|RV_PET_LEFT));
 }
 static int rv_second_here(const RvPack *pack){
     return (pack->second.state&(RV_JOINED|RV_REACTED|RV_PET_LOST|RV_PET_LEFT))==RV_JOINED;
+}
+#include "rival_personas.h"
+static RvVoice rv_voice(const RvEncounter *e,const RvMember *m){
+    const RvPerson *p=&m->who;
+    const RvMemory *a=&e->plans[m-e->members].goal;
+    unsigned form=rv_form(p);
+    unsigned voice=rv_persona(p)&3;
+    return (RvVoice){a->mode,voice,(p->meetings+voice)&1,
+        form?form:rv_legend_body(p),a->fear,
+        !rv_rules.expressiveUndead&&(form==RV_SKEL||p->row[30]==1)};
+}
+/* Interleave the founding four's original lines with their new ones. */
+static int rv_full_mad(const RvPerson *p,RvVoice v){
+    return v.mode==RV_MAD&&!v.broken&&(rv_persona(p)>=4||(p->id&&p->meetings%4<2));
 }
 /* Keep the same recollection at the opening, in a loss, and at the
  * last breath. No outcome is promised until the battle has ended. */
@@ -107,6 +113,10 @@ static const char *rv_motive_open(const RvEncounter *e,const RvMember *m,RvVoice
         else if(a->foe==a->mark)fmt="%s! Look upon me." RV_NL "Remember where you struck me?";
         else fmt="%s!" RV_NL "Will you let them die in your stead?";
     }
+    if(!v.broken&&fmt&&(v.mode==RV_HUNT||a->foe==a->mark)){
+        const char *native=rv_mark_words(&m->who,v.mode);
+        if(native)fmt=native;
+    }
     if(!fmt)return NULL;
     snprintf(words[i],sizeof words[i],fmt,name);
     return words[i];
@@ -190,9 +200,16 @@ static const char *rv_scar_open(const RvEncounter *e,const RvMember *m,RvVoice v
 }
 static const char *rv_voice_open(const RvEncounter *e,const RvMember *m){
     RvVoice v=rv_voice(e,m);
+    const RvPerson *p=&m->who;
+    unsigned family=rv_people(p),fate=p->last_fate;
+    if(family&&!v.broken&&(v.mode!=RV_MAD||fate==RV_WINDSWEPT||fate==RV_DRENCHED||fate==RV_SAVED)&&
+       fate>=RV_WINDSWEPT&&fate<=RV_TRAINED&&
+       (fate<RV_SCORCHED||rv_has(p,RV_EMBER+fate-RV_SCORCHED)))
+        return rv_scar_lines[family-1][fate-RV_WINDSWEPT];
     const char *scar=rv_scar_open(e,m,v);
     if(scar)return scar;
     if(m->who.last_fate==RV_DRENCHED){
+        if(v.broken)return "Wet... still..." RV_NL "So... cold...";
         if(v.mode==RV_MAD)return "Dry, dry, dry! I wring my sleeves" RV_NL "and out pours the sea!";
         static const char *const tide[]={
             "Since you loosed that flood on me," RV_NL "I've not had a dry stitch to wear!",
@@ -203,6 +220,7 @@ static const char *rv_voice_open(const RvEncounter *e,const RvMember *m){
         return tide[v.voice];
     }
     if(m->who.last_fate==RV_WINDSWEPT){
+        if(v.broken)return "Down... down..." RV_NL "Let... me...";
         if(v.mode==RV_MAD)return "Down, I said! Down!" RV_NL "Even my feet forsake me!";
         static const char *const wind[]={
             "Since your cursed gale, my feet" RV_NL "have not once touched the earth!",
@@ -218,12 +236,41 @@ static const char *rv_voice_open(const RvEncounter *e,const RvMember *m){
     int raised=(first==RV_SLAIN&&m->who.ally&&rv_living(pack->ally)==m->who.ally)||
         (second==RV_SLAIN&&rv_cast.seconds[m->seat].kind&&
          rv_living(pack->second.kind)==rv_cast.seconds[m->seat].kind);
-    if(v.mode==RV_MAD)return rv_mad_open(v,m,lost,raised);
+    if(!lost&&fate==RV_VANISHED){
+        if(v.broken)return "Smoke... gone..." RV_NL "Still... here...";
+        if(v.mode==RV_MAD)return "I held my breath till you were gone." RV_NL "Have I let it out yet?";
+        static const char *const back[]={
+            "You pursued me half a league." RV_NL "I was behind you all the while.",
+            "I heard you coughing long after" RV_NL "I lost sight of you.",
+            "So many blades, and naught" RV_NL "but smoke to whet them on.",
+            "This time, mind the wind." RV_NL "It served me well the last."
+        };
+        return back[(p->meetings+p->personality)%4];
+    }
+    if(!lost&&fate==RV_PLUMED){
+        if(v.broken)return "Wings... gone..." RV_NL "You... still here...";
+        if(v.mode==RV_MAD)return "I counted six shadows as I flew." RV_NL "Whose were the other five?";
+        static const char *const back[]={
+            "You looked so small from aloft." RV_NL "I've come for a closer look.",
+            "You'd scarce turned your backs" RV_NL "when I lit upon the battlements.",
+            "Did you think me gone for good?" RV_NL "I followed you for leagues.",
+            "I've kept an eye upon you since." RV_NL "You never once looked up."
+        };
+        return back[(p->meetings+p->personality)%4];
+    }
+    if(v.mode==RV_MAD){
+        /* The original four also have special replies to transformations
+         * and replacement companions. Don't swap another soldier's fears
+         * into the new voices. */
+        if(v.broken||(rv_persona(p)<4&&(!p->id||lost||v.body||p->meetings%4>=2)))
+            return rv_mad_open(v,m,lost,raised);
+        return rv_personal(p,p->meetings&1?RV_MAD_FIRST:RV_MAD_AGAIN);
+    }
     if(!lost&&(m->who.last_fate<RV_RISEN||m->who.last_fate==RV_STILLED)){
         const RvPursuit *plan=&e->plans[m-e->members];
         const char *name=e==&rv_pending&&plan->goal.mark?rv_mark_name(plan):NULL;
         const char *words=rv_motive_open(e,m,v,name);
-        if(words)return words;
+        if(words&&(v.broken||v.mode==RV_HUNT||p->meetings%3!=0))return words;
     }
     return v.broken?rv_broken_open(v,m,lost,raised):NULL;
 }
@@ -320,6 +367,7 @@ static const char *rv_voice_end(const RvEncounter *e,const RvMember *m){
     RvVoice v=rv_voice(e,m);
     const RvPursuit *plan=&e->plans[m-e->members];
     if(v.mode==RV_MAD){
+        if(rv_full_mad(&m->who,v))return rv_personal(&m->who,RV_MAD_END);
         static const char *const last[][2]={
             {"One... two... No." RV_NL "I've counted myself twice.",
              "Leave a place in the ranks." RV_NL "I can't find... my place..."},
@@ -356,6 +404,10 @@ static const char *rv_voice_end(const RvEncounter *e,const RvMember *m){
     }
     if(v.fear)return v.fear==2?"I hear the claws again..." RV_NL "Keep them off me...":
         "Don't let them near me..." RV_NL "Even now, I can hear them.";
+    const RvPerson *p=&m->who;
+    if(p->id&&((e->finishes>>(2*(m-e->members)))&3u)!=RV_TICK&&
+       (!v.body||p->meetings%3==0)&&(!v.flip||rv_people(p)||p->meetings%3==0))
+        return rv_personal(p,RV_DEFEAT);
     if(v.body==RV_SKEL)return v.flip?"Lay me down the right way round." RV_NL "My feet toward home...":
         "My mother would have known me." RV_NL "Even so...";
     if(v.body==RV_GHOST)return v.flip?"I can hear the chapel bell." RV_NL "It's stopped tolling for me...":

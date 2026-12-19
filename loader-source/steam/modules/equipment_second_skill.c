@@ -199,9 +199,9 @@ static int ssk_install_widen(void) {
 
 /* ---- Equipment skills ---------------------------------------------------------------- */
 
-/* Local scratch only. Allow two grants on eight items plus two per
+/* Local scratch only. Allow two grants on eight items plus three per
  * earned trait. The engine's 14-entry automatic action list stays fixed. */
-enum { SSK_ITEM_SKILLS = 16+2*6, SSK_UNIT_PREFIX = 0x118, SSK_AUTO_LIMIT = 14 };
+enum { SSK_ITEM_SKILLS = 16+3*6, SSK_UNIT_PREFIX = 0x118, SSK_AUTO_LIMIT = 14 };
 
 typedef uint16_t (*SskSlotSkill)(const uint8_t *, unsigned);     /* 0x333690 */
 typedef int (*SskSlotMultiplier)(const uint8_t *, unsigned);     /* 0x333850 */

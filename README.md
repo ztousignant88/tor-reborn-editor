@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 18, 2026 · Rivals of Valeria**
+**December 19, 2026 · Rivals in the Warren Report**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -87,6 +87,8 @@ The **Character or pool** picker accepts generic and special character sheets. A
 On Steam 1.0.8.0, open **Integrated Mods → Rivals of Valeria → Encounter chances** to enable recurring enemies. A soldier you defeat may survive, remember your party and return with new abilities or companions. The first clue is a familiar name and a **RIVAL** badge. Select the badge with Help to learn more.
 
 Tracking starts after the three opening tutorials, when you receive your first troops. Tynemouth Hill is the first eligible story battle. On an existing campaign past the tutorial, tracking starts with your next eligible battle.
+
+Open **Warren Report → Rivals** using the crossed blades below People to read about your encounters. Entries are in English. Existing Rivals players should finish suspended battles and reapply their projects after updating. The first Apply builds about 100 MB of report art from the local game and can take a few minutes.
 
 Back up your saves and keep a separate manual slot. Rival history travels with your save. Saving with Rivals disabled or an older loader can erase that history. See the [Rivals guide](RIVALS.md) for setup, compatible mods and a separate section with spoilers.
 

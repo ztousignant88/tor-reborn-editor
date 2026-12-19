@@ -1,7 +1,7 @@
 """Project settings and owned, reversible deployment of the bundled menu runtime."""
 from pathlib import Path
 import hashlib,json,os,subprocess,datetime,uuid
-from . import ai_choices_data, rivals
+from . import ai_choices_data, rivals, rival_report
 from . import art_registry
 from . import class_change, class_xp_charms
 from . import dorgalua_xl
@@ -43,7 +43,7 @@ LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','
 FIELDS+=(random_encounters.KEY,)
 LATER_FIELDS+=(random_encounters.KEY,)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -539,6 +539,10 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
      sections+=f"ClearFlag{i}={fight['completionFlag']}\r\n".encode('ascii')
   if pilot:
    sections+=versus.pilot_ini(meta,executable_hash==battle_encounters.STEAM_HASH,v[battle_encounters.KEY],queue_key)
+ if atlas is not None:
+  owned_art=current[rival_report.SIDECAR] if rival_report.SIDECAR in recorded else None
+  report,desired[rival_report.SIDECAR]=rival_report.artwork(read,owned_art,current['menu-mods.ini'])
+  sections+=report
  if active and not class_payload:
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+sections})
  if class_payload:

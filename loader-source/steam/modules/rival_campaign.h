@@ -9,13 +9,28 @@ enum { RV_OLD_CAST=5, RV_CAST=10, RV_PARTY=3, RV_PETS=2*RV_PARTY, RV_PLACES=RV_P
 /* RVL1 values 1 and 2 predate the ability to identify the finishing blow. */
 enum { RV_WITHDREW=1, RV_FELL, RV_POISONED, RV_STRUCK, RV_SHIFTED, RV_FLED, RV_RISEN, RV_STILLED,
        RV_HOLLOWED, RV_UNBURIED, RV_REDEEMED, RV_WINDSWEPT, RV_DRENCHED,
-       RV_SCORCHED, RV_BURIED, RV_CHARGED, RV_FROZEN, RV_SPARED, RV_SAVED, RV_TRAINED, RV_BEREAVED };
-enum { RV_HOLLOW=121, RV_RING=177, RV_ROOD=178, RV_KIN=183, RV_WIND=184, RV_SHADOW=185, RV_BEAST_KIN=186, RV_TIDE=187, RV_EMBER=188, RV_CAIRN, RV_LODESTAR, RV_ICE, RV_PILGRIM, RV_STEP, RV_WOUND, RV_SADDLE, RV_MAX_TRAIT=RV_SADDLE };
+       RV_SCORCHED, RV_BURIED, RV_CHARGED, RV_FROZEN, RV_SPARED, RV_SAVED, RV_TRAINED, RV_BEREAVED, RV_PLUMED, RV_VANISHED };
+enum { RV_HOLLOW=121, RV_RING=177, RV_ROOD=178, RV_KIN=183, RV_WIND=184, RV_SHADOW=185, RV_BEAST_KIN=186, RV_TIDE=187, RV_EMBER=188, RV_CAIRN, RV_LODESTAR, RV_ICE, RV_PILGRIM, RV_STEP, RV_WOUND, RV_SADDLE, 
+       RV_BATTALION=196,
+       RV_GENERAL=197,
+       RV_PACKMASTER=198,
+       RV_DRAGONMASTER=199,
+       RV_GOLEMMASTER=200,
+       RV_SMITH=201,
+       RV_WITCH_HUNTER=202,
+       RV_REAPER=203,
+       RV_STORM=204,
+       RV_DUELIST=205,
+       RV_IMMOVABLE=206,
+       RV_PACT=207, RV_LOBBER=208, RV_DARK_CALL=209, RV_MIRROR=210, RV_ORB=211,
+       RV_SWIFT_II=212, RV_RENEWAL=213, RV_NINJA=214, RV_BATTLE_MASTER=215,
+       RV_INVINCIBLE=216, RV_EAGLE_II=217, RV_FLEET=218, RV_MAX_TRAIT=RV_FLEET };
+static int rv_company_id(unsigned id){return (id>=RV_BATTALION&&id<=RV_GOLEMMASTER)||id==RV_PACT;}
 /* Existing codes remain valid in both committed and suspended records. */
 #define RV_KIND(n,key,ini,tid,span,job,a,b,base) RV_##key=n,
 enum {
 #include "rival_partners.inc"
-    RV_LAST_ALLY=RV_KIN_Z_DARK_DRAGON
+    RV_LAST_ALLY=RV_TEMPLAR_NECROMANCER
 };
 #undef RV_KIND
 typedef struct {
@@ -29,7 +44,8 @@ static const RvCompanion rv_kinds[RV_LAST_ALLY+1]={
 };
 #undef RV_KIND
 _Static_assert(RV_LAST_ALLY<255,"Companion codes must fit in a saved byte");
-static int rv_beast_kin(unsigned kind){return kind>=RV_KIN_CYCLOPS&&kind<=RV_LAST_ALLY;}
+static int rv_beast_kin(unsigned kind){return kind>=RV_KIN_CYCLOPS&&kind<=RV_KIN_Z_DARK_DRAGON;}
+static int rv_templar(unsigned kind){return kind>=RV_TEMPLAR_WARRIOR&&kind<=RV_TEMPLAR_NECROMANCER;}
 static int rv_mortal_kin(unsigned kind){return kind==RV_SWORN||rv_beast_kin(kind);}
 static int rv_linked(unsigned kind){return rv_mortal_kin(kind)||kind==RV_SHADE;}
 static unsigned rv_link_trait(unsigned kind){return kind==RV_SHADE?RV_SHADOW:rv_beast_kin(kind)?RV_BEAST_KIN:RV_KIN;}
@@ -74,7 +90,7 @@ typedef struct {
     uint8_t row[RV_ROW];
     char name[RV_NAME];
     uint8_t earned[RV_SLOTS];
-    /* The four existing voices need only two bits. The other bits describe
+    /* Two persistent personality bits seed dialogue and gear. The other bits describe
      * Wound and Saddle only when the corresponding trait is present. */
     uint8_t personality:2,wound:5,saddle:1;
     uint8_t last_fate, last_level, ally;
@@ -98,7 +114,7 @@ typedef struct {
         struct { uint8_t level, award, reserved, tag; } exit;
     };
     uint8_t tribe;
-    uint8_t fulfilled:1,bereaved:2,entrance:3,reserved:2;
+    uint8_t fulfilled:1,bereaved:2,entrance:3,calls:2;
     /* The old assigned byte held 0 or 1. Keep that bit and carry the
      * spell qualifiers beside it through suspend and Chariot snapshots. */
     uint8_t assigned:1,air:1,water:1,scar:5;
@@ -141,10 +157,16 @@ typedef struct {
     uint32_t bane;
     uint8_t tribe,slot,cause,confirmed;
 } RvLoss;
+/* The roster must have fewer than 50 original rows to admit a rival.
+ * The final unused loss slot holds a battle roll and the last army seat
+ * copied by each rival. A zeroed older suspend has no exclusions. */
+typedef struct { uint32_t roll;uint8_t avoid[RV_PARTY],reserved; } RvCallDraw;
+_Static_assert(sizeof(RvCallDraw)==sizeof(RvLoss),"Summon draw changed suspend size");
 typedef struct {
     uint32_t tag,seed;
     uint8_t rows,total,pick,armed;
-    RvLoss loss[RV_ORIGINAL_ROWS];
+    RvLoss loss[RV_ORIGINAL_ROWS-1];
+    RvCallDraw summons;
     RvPerson survivor;
 } RvDiscovery;
 _Static_assert(sizeof(RvDiscovery)<=RV_PARTY*sizeof(RvMember),"Discovery exceeds RVL1 pending space");
@@ -190,7 +212,7 @@ static int rv_discovering(const RvEncounter *e){
 }
 /* Retain just the dialogue flags for pre-suspend Chariot turns. Never
  * infer a death, contract kill or withdrawal from a speech record. */
-enum {RV_HISTORY=64, RV_SAID=RV_GREETED|RV_BARK};
+enum {RV_HISTORY=64, RV_SAID=RV_GREETED|RV_BARK, RV_CALL_SHIFT=6, RV_CALL_MASK=3<<RV_CALL_SHIFT};
 typedef struct { uint32_t actors;uint8_t said[RV_PARTY],valid; } RvLineStamp;
 typedef struct { uint32_t next;RvLineStamp turns[RV_HISTORY]; } RvLines;
 typedef struct {
@@ -227,6 +249,7 @@ static uint32_t rv_sum(const void *src,size_t len){
 }
 static unsigned rv_cost(unsigned n){
     if(!n)return 0;
+    if((n>=RV_BATTALION&&n<=RV_MIRROR)||(n>=RV_NINJA&&n<=RV_FLEET))return 3;
     if(n==RV_BEAST_KIN||n==RV_SHADOW||n==RV_KIN||n==117||(n>=119&&n<=121)||n==131||n==132||n==RV_RING||n==RV_ROOD)return 3;
     if((n>=168&&n<=170)||n==RV_WIND||n==RV_TIDE)return 1;
     if(n==113||n==114||n==115||n==116||n==118||n==146||n==159||n==160||n==161)return 3;
@@ -341,7 +364,7 @@ static int rv_decode(const uint8_t *buf,size_t len,RvArchive *out){
                 for(unsigned i=0;i<RV_HISTORY;i++){
                     const RvLineStamp *stamp=out->lines.turns+i;
                     if(stamp->valid>1)return -1;
-                    for(unsigned j=0;j<RV_PARTY;j++)if(stamp->said[j]&~(RV_SAID|RV_REPLIED))return -1;
+                    for(unsigned j=0;j<RV_PARTY;j++)if(stamp->said[j]&~(RV_SAID|RV_REPLIED|RV_CALL_MASK))return -1;
                 }
             }
             RvEncounter *e=&out->pending;
@@ -404,7 +427,10 @@ static int rv_decode(const uint8_t *buf,size_t len,RvArchive *out){
                 const RvMember *m=&e->members[i];
                 const RvPursuit *plan=e->plans+i;
                 if((plan->goal.owner&&plan->goal.owner!=m->who.id)||plan->goal.mode>RV_MAD||
-                   plan->goal.fear>9||plan->tribe>9||plan->reserved||(plan->entrance&&plan->entrance<4)||(plan->water&&plan->air)||plan->scar>RV_LAST_CAUSE-RV_WATER||
+                   plan->goal.fear>9||plan->tribe>9||
+                   (plan->calls&&!rv_has(&m->who,RV_DARK_CALL)&&
+                    !(plan->calls==1&&rv_has(&m->who,RV_MIRROR)))||
+                   (plan->entrance&&plan->entrance<4)||(plan->water&&plan->air)||plan->scar>RV_LAST_CAUSE-RV_WATER||
                    (plan->scar&&(plan->air||plan->water))||
                    plan->event>RV_FADED+RV_MAX_TRAIT)return -1;
                 for(unsigned j=0;j<i;j++)if(m->seat==e->members[j].seat||m->index==e->members[j].index)return -1;
@@ -469,7 +495,9 @@ static unsigned rv_group(unsigned id){
     if((id>=122&&id<=132)||(id>=179&&id<=182))return 122;
     switch(id){
     case 41:case 43:case 44:case 89:case RV_STEP:return 90;
-    case 42:return 45;
+    case RV_IMMOVABLE:return 69;
+    case RV_WITCH_HUNTER:return 142;
+    case RV_SMITH:case RV_DUELIST:case 42:return 45;
     case 63:return 73;
     case 162:return 69;
     case 67:return 3;
@@ -484,10 +512,10 @@ static unsigned rv_group(unsigned id){
     case 45:case 46:case 47:case 48:case 66:case 93:case 94:case 95:case 96:return 45;
     case 90:case 91:case 92:return 90;
     /* Bringers and elemental touches compete with both blade autos. */
-    case 97:case 98:case 99:case 100:case 101:case 139:case 140:return 97;
+    case RV_NINJA:case 97:case 98:case 99:case 100:case 101:case 139:case 140:return 97;
     case 103:case 104:return 103;
     case 113:return 65;
-    case 36:case 37:case 38:case 39:case 40:case 108:case 109:case 110:case 111:case 112:return 36;
+    case 36:case 37:case 38:case 39:case 40:case 108:case 109:case 110:case 111:case 112:case RV_ORB:return 36;
     case 114:return 3;
     case 25:case 26:case 27:case 28:case 105:case 106:return 25;
     case 69:case 135:case 137:case 138:case 157:case 158:case 159:case 160:case 161:return 69;
@@ -497,14 +525,27 @@ static unsigned rv_group(unsigned id){
     default:return id;
     }
 }
+static int rv_orb(unsigned id){return id==RV_ORB||id==111||id==112;}
+static int rv_packed_orb(const RvPerson *p,unsigned id){return rv_orb(id)&&rv_has(p,RV_LOBBER);}
+/* An upgrade occupies one earned slot even if two or three lower ranks
+ * were earned separately. Never roll those lower ranks back in. */
+static int rv_supersedes(unsigned id,unsigned old){
+    switch(id){
+    case RV_SWIFT_II:return old==9;
+    case RV_FLEET:return old==9||old==RV_SWIFT_II||old==14;
+    case RV_BATTLE_MASTER:return old==5||old==6||old==8;
+    default:return 0;
+    }
+}
 /* Price the replacement, never both ranks. One committed deed buys one change. */
 static int rv_offer(RvPerson *p,const RvRules *r,unsigned id){
     if(!id||id>RV_MAX_TRAIT||rv_has(p,id))return 0;
-    if(id>=RV_EMBER&&p->last_fate!=RV_SCORCHED+(id-RV_EMBER))return 0;
+    if(id>=RV_EMBER&&id<=RV_SADDLE&&p->last_fate!=RV_SCORCHED+(id-RV_EMBER))return 0;
+    if(rv_company_id(id)&&(!r->companion||!r->secondCompanion))return 0;
     if(id==RV_TIDE&&p->last_fate!=RV_DRENCHED)return 0;
     if(id==RV_WIND&&p->last_fate!=RV_WINDSWEPT)return 0;
     if((id==RV_BEAST_KIN||id==RV_KIN||id==RV_SHADOW)&&(!r->companion||(p->ally&&!r->secondCompanion)))return 0;
-    unsigned pos=rv_count(p),cost=rv_cost(id);
+    unsigned pos=rv_count(p),cost=rv_cost(id),upgrades=0;
     if(id==97){
         if(p->last_fate!=RV_POISONED)return 0;
     }else if(!pos&&cost!=1&&!rv_legend_id(id)&&id<RV_EMBER)return 0;
@@ -513,18 +554,28 @@ static int rv_offer(RvPerson *p,const RvRules *r,unsigned id){
         unsigned old=p->earned[k];
         if(!old)continue;
         if(cost==3&&rv_cost(old)==3)return 0;
+        if(rv_supersedes(old,id))return 0;
+        if(rv_supersedes(id,old)){upgrades|=1u<<k;continue;}
+        if((id==RV_NINJA&&old==16)||(old==RV_NINJA&&id==16))return 0;
+        /* The two Shot slots can accommodate one earned orb. Do not
+         * displace a different earned item and leave its trait inert. */
+        if((id==RV_LOBBER&&rv_group(old)==36&&!rv_orb(old))||
+           (old==RV_LOBBER&&rv_group(id)==36&&!rv_orb(id)))return 0;
         if(rv_group(old)==122&&rv_group(id)==122){
             if((old==131&&id==122)||(old==132&&id==129))return 0;
             continue;
         }
         if(rv_group(old)==rv_group(id)){
             if((old==1&&id==68)||(old==3&&(id==114||id==67))||(old==65&&id==113)||
-               (old==78&&id==117)||(old==90&&id==119)||(old==66&&id==120)||
+               (old==78&&id==117)||(old==90&&id==119)||(old==66&&(id==120||id==RV_DUELIST))||
+               (id==RV_SMITH&&((old>=45&&old<=48)||(old>=93&&old<=96)))||
                (old==15&&id==RV_HOLLOW)||(old==56&&id==RV_RING)||(old==83&&id==RV_ROOD)||
                (old==63&&id>=73&&id<=77)||(old==41&&id==89)||
                ((old==42||(old>=45&&old<=48))&&id>=93&&id<=96))pos=k;
             else return 0;
         }
+        if((id==RV_SMITH&&rv_group(old)==90)||(old==RV_SMITH&&rv_group(id)==90))return 0;
+        if((id==RV_IMMOVABLE&&(old==4||old==RV_CAIRN))||(old==RV_IMMOVABLE&&(id==4||id==RV_CAIRN)))return 0;
         if((id==RV_CAIRN&&(old==29||old==30))||(old==RV_CAIRN&&(id==29||id==30)))return 0;
         if((id==RV_ICE&&(old==57||old==159))||(old==RV_ICE&&(id==57||id==159)))return 0;
         if((id==RV_STEP&&old==RV_WIND)||(old==RV_STEP&&id==RV_WIND))return 0;
@@ -540,6 +591,21 @@ static int rv_offer(RvPerson *p,const RvRules *r,unsigned id){
         /* Magic Time! already grants Spellcraft and Spellstrike. */
         if((id==152&&(rv_group(old)==103||old==80))||
            (old==152&&(rv_group(id)==103||id==80)))return 0;
+    }
+    if(upgrades){
+        uint8_t kept[RV_SLOTS]={0};
+        unsigned used=0,points=0;
+        for(unsigned k=0;k<rv_count(p);k++){
+            unsigned v=p->earned[k];
+            if(upgrades&(1u<<k)){
+                if(!cost)continue;
+                v=id;cost=0;
+            }
+            kept[used++]=(uint8_t)v;points+=rv_cost(v);
+        }
+        if(used>r->slots||points>r->points)return 0;
+        memcpy(p->earned,kept,sizeof kept);
+        return 1;
     }
     if(pos>=r->slots||pos>=RV_SLOTS||rv_spent(p)+cost-rv_cost(p->earned[pos])>r->points)return 0;
     p->earned[pos]=(uint8_t)id;
@@ -610,8 +676,49 @@ static unsigned rv_beast_roll(const RvPerson *p){
         return family<5?RV_KIN_Z_GRYPHON+family:RV_KIN_Z_CLOUD_DRAGON+rv_next(&seed)%8;
     }}
 }
+/* Use the same two jobs when checking availability and when deploying.
+ * Neither a later level change nor a new map should recast a Templar. */
+static unsigned rv_pact_seat(const RvPerson *p,unsigned first){
+    static const uint8_t line[]={RV_TEMPLAR_WARRIOR,RV_TEMPLAR_RUNE_FENCER,RV_TEMPLAR_KNIGHT,
+        RV_TEMPLAR_TERROR_KNIGHT,RV_TEMPLAR_BERSERKER,RV_TEMPLAR_SWORDMASTER,RV_TEMPLAR_DRAGOON,
+        RV_TEMPLAR_NINJA,RV_TEMPLAR_ROGUE,RV_TEMPLAR_BEAST_TAMER};
+    static const uint8_t rear[]={RV_TEMPLAR_ARCHER,RV_TEMPLAR_WIZARD,RV_TEMPLAR_CLERIC,
+        RV_TEMPLAR_FUSILIER,RV_TEMPLAR_WARLOCK,RV_TEMPLAR_NECROMANCER};
+    uint32_t seed=rv_sum(p->name,RV_NAME)^p->id*0x85ebca6bu^p->origin;
+    unsigned a=line[rv_next(&seed)%sizeof line];
+    unsigned b=rear[rv_next(&seed)%sizeof rear];
+    return !first||first==b?a:b;
+}
+/* Pick complementary pairs from existing donors, independent of map rerolls.
+ * A saved first partner or a map with only one free seat must work too. */
+static unsigned rv_company_seat(const RvPerson *p,unsigned first){
+    unsigned id=rv_company_trait(p),job=p->row[6];
+    uint32_t seed=rv_sum(p->name,RV_NAME)^p->id*0x85ebca6bu^p->origin;
+    unsigned a,b;
+    if(id==RV_PACT)return rv_pact_seat(p,first);
+    if(id==RV_PACKMASTER){
+        a=rv_roll(&seed,50)?RV_GRYPHON:RV_COCKATRICE;
+        b=rv_roll(&seed,50)?RV_CYCLOPS:RV_OCTOPUS;
+    }else if(id==RV_DRAGONMASTER){
+        a=rv_dragon_pick(&seed,p->last_level);
+        b=RV_CLOUD_DRAGON+((a==RV_HYDRA?rv_next(&seed):a-RV_CLOUD_DRAGON+4)%8);
+    }else if(id==RV_GOLEMMASTER){
+        unsigned n=rv_golem_count(p->last_level);
+        a=RV_CLAY+rv_next(&seed)%n;b=RV_CLAY+(a-RV_CLAY+1)%n;
+        if(a==b)return first?0:a;
+    }else if(id==RV_GENERAL){
+        a=RV_GUARD_WARRIOR;b=RV_GUARD_ARCHER;
+    }else{
+        int back=job==2||job==3||job==4||job==13||job==15||job==16||job==21||job==22;
+        a=back?RV_GUARD_KNIGHT:RV_GUARD_ARCHER;
+        b=job==4?RV_GUARD_BERSERKER:job==6?RV_GUARD_WIZARD:RV_GUARD_CLERIC;
+    }
+    if(!first)return a;
+    return first==b?a:b;
+}
 static unsigned rv_ally(const RvPerson *p,const RvRules *r,uint32_t *seed){
     if(!p->meetings||!r->companion)return 0;
+    if(rv_company_trait(p))return p->ally?p->ally:rv_company_seat(p,0);
     if(p->ally==RV_SHADE||(!p->ally&&rv_has(p,RV_SHADOW)))return RV_SHADE;
     if(p->ally){
         if(!rv_has(p,RV_SHADOW)&&!rv_roll(seed,r->bondChance))return 0;
@@ -666,6 +773,7 @@ static RvSecond rv_other_partner(const RvCampaign *c,const RvRules *r,const RvMe
         return old;
     }
     const RvPerson *p=&m->who;
+    if(rv_company_trait(p))return (RvSecond){.kind=(uint8_t)rv_company_seat(p,first)};
     /* A veteran keeps the original companion. Reserve the free second
      * place for the oath instead of rolling a competing random ally. */
     if(first!=RV_SHADE&&rv_has(p,RV_SHADOW))return (RvSecond){.kind=RV_SHADE};

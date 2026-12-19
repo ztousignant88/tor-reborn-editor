@@ -120,6 +120,16 @@ static void rv_witness(uint8_t *ch,const uint8_t *source,int lost){
     if(rv_u16(ch+0x10))return;
     RvMember *victim=rv_member(ch);
     uint32_t key=rv_identity(source);
+    if(rh_enabled&&ch[8]==2){
+        unsigned k=rv_pet_key(&rv_pending,ch);
+        unsigned index=victim&&victim->slot==target[VS_UNIT_SLOT]?
+            (unsigned)(victim-rv_pending.members):RV_PARTY+k;
+        if(index<RV_PLACES){
+            RhBlow *blow=rh_pending.blows+index;
+            *blow=(RhBlow){.key=key};
+            if(key)rh_copy(blow->name,sizeof blow->name,vs_native_name(source+VS_CHARACTER));
+        }
+    }
     if(victim&&victim->slot==target[VS_UNIT_SLOT]&&key){
         RvPursuit *p=rv_pending.plans+(victim-rv_pending.members);
         p->bane=key;p->tribe=(uint8_t)rv_tribe(source);
@@ -130,6 +140,11 @@ static void rv_witness(uint8_t *ch,const uint8_t *source,int lost){
     if(p->goal.mark!=key||p->fulfilled||p->goal.mode!=RV_HUNT)return;
     if(rv_u16(source+VS_CONDITIONS)&(psp_owns_planner?0x1e0:0x20))return;
     p->fulfilled=1;
+    if(rh_enabled){
+        RhBlow *mark=rh_pending.marks+(m-rv_pending.members);
+        mark->key=key;
+        rh_copy(mark->name,sizeof mark->name,vs_native_name(ch));
+    }
     rv_log("contract fulfilled",rv_pending.stage,m->who.id,key&65535u);
 }
 /* At victory, evolve only the survivors. A separate, reproducible draw

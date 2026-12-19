@@ -37,6 +37,8 @@ static int rv_kit(unsigned id,const RvPerson *p,uint8_t *out){
 }
 static unsigned rv_mark(unsigned id){
     switch(id){
+    case RV_RENEWAL:return 33;
+    case RV_NINJA:return 26; /* Leaping Monkey. Waterwalk uses the equipment check. */
     case RV_CAIRN:return 45;
     case RV_PILGRIM:return 76; /* Light Attuned */
     case RV_TIDE:return 38; /* Aquaveil, the status applied by skill 543. */
@@ -77,17 +79,18 @@ static void rv_self_statuses(RvStatuses *out,const uint8_t *skill,EsTable effect
         if(e[at]==18&&e[at+2]&&e[at+2]<89&&out->count<sizeof out->id)
             out->id[out->count++]=e[at+2];
 }
-static RvStatuses rv_direct_statuses(unsigned id){
+static RvStatuses rv_direct_statuses(const RvPerson *p,unsigned id){
     RvStatuses out={0};
     unsigned first=rv_mark(id);
     if(first)out.id[out.count++]=(uint8_t)first;
+    if(id==RV_NINJA)out.id[out.count++]=(uint8_t)rv_ninja_mark(p->id,p->origin);
     if(id==100||id==101)out.id[out.count++]=id==100?83:80;
     return out;
 }
-static RvStatuses rv_trait_statuses(unsigned id,EsTable skills,EsTable effects){
-    RvStatuses out=rv_direct_statuses(id);
+static RvStatuses rv_trait_statuses(const RvPerson *p,unsigned id,EsTable skills,EsTable effects){
+    RvStatuses out=rv_direct_statuses(p,id);
     const RvTrait *t=rv_trait(id);
-    if(t&&skills.rows)for(unsigned i=0;i<2&&t->skills[i];i++)
+    if(t&&skills.rows)for(unsigned i=0;i<3&&t->skills[i];i++)
         rv_self_statuses(&out,ssk_skill_row(skills,t->skills[i]),effects);
     return out;
 }
@@ -102,7 +105,7 @@ static int rv_status_clash(RvStatuses a,RvStatuses b){
 static int rv_trait_clash(const RvPerson *p,RvStatuses next,EsTable skills,EsTable effects){
     if(!next.count)return 0;
     for(unsigned i=0;i<rv_count(p);i++)
-        if(rv_status_clash(next,rv_trait_statuses(p->earned[i],skills,effects)))return 1;
+        if(rv_status_clash(next,rv_trait_statuses(p,p->earned[i],skills,effects)))return 1;
     return 0;
 }
 static int rv_apply_mark(uint8_t *unit,unsigned id){
@@ -122,7 +125,7 @@ static void rv_marks(uint8_t *unit,const RvPerson *p){
      * casts, auto skills and test poison never pass through this list. */
     unsigned granted[2*RV_SLOTS],count=0;
     for(unsigned i=0;i<rv_count(p);i++){
-        RvStatuses marks=rv_direct_statuses(p->earned[i]);
+        RvStatuses marks=rv_direct_statuses(p,p->earned[i]);
         for(unsigned k=0;k<marks.count;k++)
             if(rv_apply_mark(unit,marks.id[k]))granted[count++]=marks.id[k];
     }

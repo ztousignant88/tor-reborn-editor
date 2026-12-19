@@ -74,6 +74,9 @@ static int rv_memorize(uint8_t *ch,const uint8_t *row,unsigned effect,unsigned *
 static void rv_partner_magic(uint8_t *ch,const uint8_t *row,unsigned kind){
     unsigned first=0,second=0,keep=0,job=ch[0x49],level=ch[0x4a];
     if(rv_living(kind))kind=rv_living(kind);
+    /* Select a spell theme by counterpart. rv_book still checks the
+     * Templar's own spell set, level and class restrictions. */
+    if(rv_templar(kind))kind=RV_GUARD_WARRIOR+(kind-RV_TEMPLAR_WARRIOR);
     if(kind==RV_SPIRIT_WIZARD||kind==RV_SPIRIT_WARLOCK)kind=RV_GHOST;
     switch(kind){
     case RV_GUARD_CLERIC:first=140;second=126;break;

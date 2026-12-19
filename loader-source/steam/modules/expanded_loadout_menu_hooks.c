@@ -81,7 +81,7 @@ static const LoadoutJump loadout_menu_jumps[] = {
     LOADOUT_CALL(0x340ae5, 0x4488e0, loadout_has_skill_family),
     LOADOUT_CALL(0x36c2cb, 0x448890, loadout_has_active_skill),
     LOADOUT_CALL(0x332413, 0x448200, loadout_skill_details),
-    LOADOUT_CALL(0x333785, 0x448200, loadout_skill_details),
+    LOADOUT_CALL(0x333785, 0x448200, loadout_battle_skill_details),
     LOADOUT_CALL(0x333ce9, 0x448200, loadout_skill_details),
     LOADOUT_CALL(0x333ea3, 0x448200, loadout_skill_details),
     LOADOUT_CALL(0x334636, 0x448200, loadout_skill_details),

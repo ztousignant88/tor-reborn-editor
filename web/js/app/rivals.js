@@ -348,7 +348,8 @@ async function loadHistory(panel,button,profile=''){
         for(const id of p.traits){
           const [tier,detail]=catalog.details[id]||['',''];
           const family=id===194&&['','Fists','Daggers','Swords (1H)','Swords (2H)','Axes','Blades','Spears','Hammers','Clubs','Katana (1H)','Katana (2H)','Cudgels','Staves','Whips','Spellbooks','Instruments','Blowguns','Bows','Crossbows','Fusils','Thrown'][p.woundFamily];
-          const native=family?family+' · 25% less damage from regular attacks and finishers':detail;
+          const native=id===214&&p.ninjutsu?'Waterwalk, Leaping Monkey and '+p.ninjutsu:
+            id===211&&p.orb?p.orb:family?family+' · 25% less damage from regular attacks and finishers':detail;
           const badge=text('span',catalog.names[id]||'Trait '+id,card);
           badge.title=tier+'  ·  '+native;
           if(tier==='Legendary')badge.style.color='#ffda83';

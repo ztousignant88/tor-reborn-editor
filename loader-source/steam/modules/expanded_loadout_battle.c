@@ -168,6 +168,19 @@ static uint8_t *loadout_skill_details(const uint8_t *status, uint8_t *result, ui
     return get(extra, result, id, identity, roster_slot, learned);
 }
 
+/* The rank check at 333730 reads status from a full character. Other
+ * callers of 448200 can have temporary four-record banks and must not
+ * see battle-only traits. Preserve equipment and extended-slot results. */
+static void rv_direct_skill(const uint8_t *unit, uint16_t id, uint8_t *result);
+static uint8_t *loadout_battle_skill_details(const uint8_t *status, uint8_t *result, uint16_t id,
+                                            const void *identity, int roster_slot, const void *learned) {
+    typedef uint8_t *(*Get)(const uint8_t *, uint8_t *, uint16_t, const void *, int, const void *);
+    Get get = ssk_loadout_active ? loadout_skill_details : (Get)(mm_base + 0x448200);
+    uint8_t *out = get(status, result, id, identity, roster_slot, learned);
+    if (out && !out[2]) rv_direct_skill(status - LOADOUT_SKILL_HEADER, id, out);
+    return out;
+}
+
 static int8_t loadout_find_skill_slot(const uint8_t *status, uint16_t id,
                                      const void *identity, int roster_slot, const void *learned) {
     typedef int8_t (*Find)(const uint8_t *, uint16_t, const void *, int, const void *);

@@ -35,6 +35,9 @@ static const char *rv_reunion(unsigned kind,unsigned oldKind,unsigned prior,unsi
                  "I sold the farm to have you back." RV_NL "Say you know me, if you can.";
 }
 static const char *rv_company_greeting(unsigned kind,unsigned voice){
+    if(rv_templar(kind))return voice?
+        "Your masters shall have their due." RV_NL "First, see me through this fight.":
+        "So they sent you, Templar." RV_NL "I was beginning to doubt them.";
     if(rv_beast_kin(kind))return rv_living(kind)?
         "Death took the warmth from you." RV_NL "It could not take your heart.":
         "Nay, I carry neither whip nor chain." RV_NL "We hunt together of our own accord.";
@@ -88,6 +91,8 @@ static const char *rv_company_greeting(unsigned kind,unsigned voice){
 /* The broad family also contains grounded and aquatic beasts. Only
  * a bird gets a reference to talons, and only a true Golem gets a rune. */
 static const char *rv_pair_greeting(unsigned first,unsigned second){
+    if(rv_templar(first)&&rv_templar(second))
+        return "The Dark Knights kept their word." RV_NL "Now I must keep mine.";
     if(rv_beast_kin(first)||rv_beast_kin(second))return rv_company_greeting(rv_beast_kin(first)?first:second,0);
     if(first==RV_SHADE||second==RV_SHADE)return rv_company_greeting(RV_SHADE,second==RV_SHADE);
     if(first==RV_SWORN||second==RV_SWORN)
@@ -119,6 +124,9 @@ static const char *rv_pair_greeting(unsigned first,unsigned second){
     return NULL;
 }
 static const char *rv_company_lament(unsigned kind,unsigned voice){
+    if(rv_templar(kind))return voice?
+        "What shall I tell your captain?" RV_NL "I swore to bring you back.":
+        "You owed me naught, Templar." RV_NL "The debt was mine.";
     if(rv_beast_kin(kind)){
         if(rv_living(kind))return voice?
             "Twice now have I lost you." RV_NL "I'll let you rest this time.":

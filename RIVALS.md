@@ -1,6 +1,6 @@
 # Rivals of Valeria
 
-**TO:R Editor 2026.12.18.2 · Steam 1.0.8.0**
+**TO:R Editor 2026.12.19 · Steam 1.0.8.0**
 
 A soldier you defeat may survive and cross your path again. You’ll recognize them by their name and the **RIVAL** badge. Victory keeps their fate a secret.
 
@@ -19,6 +19,12 @@ Training and tournament battles are excluded. Story, scaled and restored PSP enc
 ### Recognizing a rival
 
 In battle, open Unit Details and use Help on the **RIVAL** badge beneath a unit’s sprite to see their history and earned effects. Companions also carry the badge. Their Help identifies the rival and explains recruitment. The compact badge is available in all eight menu languages. New text is in English.
+
+## Warren Report
+
+Open **Warren Report → Rivals** with the crossed blades below **People**. Choose a name to see a portrait, the party last seen with that rival, and an account of your encounters. New and updated entries have markers. The report describes what your army has seen and leaves future outcomes a surprise. You can record a sighting even if you retreat. A reserve unit that never appeared stays out of the account.
+
+The new accounts are in English. Older Rivals saves can have gaps in their histories. Meet the rival again to fill in current details. Keep a separate backup before updating. Apply Project builds the report art from your own game files. Allow extra time on the first Apply and about 100 MB for the local artwork.
 
 ## Rivals Everywhere
 
@@ -53,6 +59,8 @@ The sections below reveal battle names, possible outcomes and the abilities riva
 Rivals avoid traits and random auto skills that compete for the same status. For example, Poison-bringer rules out Paralysis Blade. When a rival returns with conflicting traits from an older preview, the earlier trait stays. The game looks for a compatible replacement at the same cost. If none fits your limits, the slot opens up for future growth. The change enters the rival’s history at victory.
 
 With **Show rivals’ battle dialogue** enabled, a returning rival can greet you on their first turn, speak when they decide to flee or say a few last words when struck down. An immediate escape uses only the parting line. The game handles the camera, speaker portrait, name and dialogue advance. A new recruitable soldier stays quiet. Victory gives no announcement about who survived or what they learned.
+
+Rivals have 48 written voices. Humans draw from 20 personalities. Lizardmen, Lamias, Orcs, Hawkmen, Faeries, Gremlins and Pumpkinheads each have four of their own. A rival remembers who they were even if their body changes. Their dialogue can reflect a long feud, a companion’s fate or the way they escaped. Existing saves use the expanded dialogue automatically.
 
 ## Weapons and finishing moves
 

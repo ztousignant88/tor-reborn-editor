@@ -137,6 +137,32 @@ static unsigned rv_support_priority(const RvMember *m,const uint8_t *target,cons
     if(heal&&rv_has(&m->who,RV_PILGRIM))return hp*2<max?6:3;
     return 0;
 }
+/* 3c5e50 adds the third output of each scored effect before its lethal
+ * check at 3c5efa. Observe that same damage, never the utility score.
+ * Scope it to the original target's contiguous effect list. A counter or
+ * secondary simulation can reuse the context and restart the list. */
+typedef struct {
+    const uint8_t *ctx;
+    const void *record;
+    uintptr_t next;
+    int64_t damage;
+    int done;
+} RvForecast;
+static _Thread_local RvForecast *rv_forecast;
+static int *rv_score_blow(uint8_t *ctx,int *out,void *record,const uint8_t *effect){
+    typedef int *(*ScoreBlow)(uint8_t *,int *,void *,const uint8_t *);
+    int *ret=((ScoreBlow)(mm_base+0x3c6450))(ctx,out,record,effect);
+    RvForecast *f=rv_forecast;
+    if(f&&!f->done&&f->ctx==ctx&&f->record==record){
+        if(out[1]<0){f->damage=0;f->done=1;}
+        else if(f->next&&f->next!=(uintptr_t)effect)f->done=1;
+        else{
+            f->damage+=out[2];
+            f->next=(uintptr_t)effect+0x88;
+        }
+    }
+    return ret;
+}
 static int *rv_score_target(uint8_t *ctx,int *out,void *record){
     typedef int *(*Score)(uint8_t *,int *,void *);
     Score native=(Score)(mm_base+0x3c5020);
@@ -149,6 +175,17 @@ static int *rv_score_target(uint8_t *ctx,int *out,void *record){
     const RvMember *m=rv_member(actor+VS_CHARACTER);
     if(!m||m->slot!=actor[VS_UNIT_SLOT]||m->slot>=battle_capacity_unit_count())return native(ctx,out,record);
     unsigned i=(unsigned)(m-rv_pending.members);
+    /* 3c2190 makes one paired weapon action (byte 1 set at 3c21f4)
+     * when the engine accepts Double Attack. Sample the actual AI list,
+     * without substituting a new action or altering its score. */
+    if(rv_trace_encounters&&cmd&&cmd[0]==WEAPON_ACTION&&rv_pair_trait(rv_weapon_trait(&m->who))){
+        unsigned paired=cmd[1]==1,flag=paired?0x20:0x10;
+        if(!(rv_duel_trace[i]&flag)){
+            rv_duel_trace[i]|=(uint8_t)flag;
+            rv_log(paired?"Rival AI evaluating Double Attack":"Rival AI evaluating single strike",
+                   rv_pending.stage,m->who.id,rv_u16(cmd+2));
+        }
+    }
     const RvPursuit *p=rv_pending.plans+i;
     const RvMemory *a=&p->goal;
     if(!p->fulfilled&&rv_u32(ctx+0x40)==0){
@@ -159,7 +196,12 @@ static int *rv_score_target(uint8_t *ctx,int *out,void *record){
             return ret;
         }
     }
-    if((!a->mode&&!a->fear)||p->fulfilled||a->owner!=m->who.id)return native(ctx,out,record);
+    int witch=rv_has(&m->who,RV_WITCH_HUNTER)&&target[0x188]==1&&
+        (rv_role(target[VS_CHARACTER+0x49])&12);
+    /* Hunting a mark and madness keep their own target priorities. A fear
+     * is still respected below. Type 5 is an item, never a direct strike. */
+    int reap=cmd&&cmd[0]>=WEAPON_ACTION&&cmd[0]<=4&&a->mode==RV_CALM&&rv_has(&m->who,RV_REAPER);
+    if((!a->mode&&!a->fear&&!witch&&!reap)||p->fulfilled||a->owner!=m->who.id)return native(ctx,out,record);
     unsigned relation=rv_u32(ctx+0x40);
     uint32_t seed=rv_pending.signature^a->owner*0x9e3779b9u^actor[0x1df]*0x85ebca6bu^
                   target[VS_UNIT_SLOT]*0x27d4eb2du;
@@ -171,7 +213,11 @@ static int *rv_score_target(uint8_t *ctx,int *out,void *record){
     /* Treat the chosen friendly as hostile only for this simulated strike.
      * The local relation belongs to this target and this scorer call. */
     if(mad)ctx[0x40]=1;
+    RvForecast prediction={.ctx=ctx,.record=record};
+    RvForecast *previous=rv_forecast;
+    if(reap)rv_forecast=&prediction;
     int *ret=native(ctx,out,record);
+    if(reap)rv_forecast=previous;
     if(mad)ctx[0x40]=0;
     if(mad&&rv_rules.test&&!(rv_ai_seen[i]&32)){
         rv_ai_seen[i]|=32;
@@ -187,15 +233,32 @@ static int *rv_score_target(uint8_t *ctx,int *out,void *record){
     else if(a->fear&&rv_tribe(target)==a->fear){percent=7;flag=2;}
     else if(a->mode==RV_MAD){percent=55+rv_next(&seed)%171;flag=4;}
     else if(a->mark&&rv_identity(target)==a->mark){percent=a->mode==RV_HUNT?950:480;flag=8;}
+    else if(reap&&prediction.damage>=rv_u16(target+0x148)){
+        /* Stronger preference when the entire 25% recovery fits. Keep
+         * native losses, including friendly fire and counterattacks. */
+        unsigned hp=rv_u16(actor+0x148),max=rv_u16(actor+VS_CHARACTER+0x12e);
+        percent=max&&hp*4<=max*3?600:400;flag=128;
+    }
+    else if(witch&&relation==1){percent=400;flag=64;}
     int base=out[0];
     if(flag)out[0]=(int)(((int64_t)base*percent+50)/100);
     if(trace)rv_compare_spell(m->who.id,actor,target,cmd,base,out[0],out[1]);
     if(!flag)return ret;
+    if(flag==128){
+        if(rv_trace_encounters&&!(rv_ai_seen[i]&flag)){
+            rv_ai_seen[i]|=flag;
+            char line[192];
+            snprintf(line,sizeof line,"Rivals: Reaper %u, lethal candidate vs slot %u, action %u, forecast %d vs %u HP, gain %d -> %d, loss %d.\r\n",
+                m->who.id,target[VS_UNIT_SLOT],cmd[0],(int)prediction.damage,rv_u16(target+0x148),base,out[0],out[1]);
+            mm_log(line);
+        }
+        return ret;
+    }
     if(rv_rules.test&&!(rv_ai_seen[i]&flag)){
         rv_ai_seen[i]|=flag;
         char line[192];
         snprintf(line,sizeof line,"Rivals: AI candidate soldier %u, %s, slot %u, template %u, gain %d -> %d, loss %d.\r\n",
-            m->who.id,mad?"friendly strike":flag==2?"fear":flag==4?"madness":"mark",
+            m->who.id,mad?"friendly strike":flag==2?"fear":flag==4?"madness":flag==64?"caster":"mark",
             target[VS_UNIT_SLOT],rv_u16(target+VS_CHARACTER),base,out[0],out[1]);
         mm_log(line);
     }
@@ -225,6 +288,21 @@ static int *rv_position(uint8_t *ctx,int *out,const uint32_t *position){
         unsigned d=rv_range(*position,rv_u32(pet+0x14));
         if(d<=2)out[0]+=d==1?8500:6000;
         else if(d<64)out[1]+=(int)(d-2)*1200;
+    }
+    /* Reward holding a contested tile, never camping far from the fight.
+     * Compare to the live actor, since the planner moves a simulated copy. */
+    if(rv_has(&m->who,RV_IMMOVABLE)&&!a->fear&&a->mode==RV_CALM&&
+       !(m->turn_flags&(RV_RUN|RV_STONE|RV_LEFT|RV_SENT))){
+        const uint8_t *field=rv_primary();
+        const uint8_t *real=field?rv_field_unit(field,m->slot):NULL;
+        if(real&&rv_u32(real+0x14)==*position){
+            for(unsigned j=0;j<battle_capacity_unit_count();j++){
+                const uint8_t *enemy=rv_field_unit(field,j);
+                if(enemy&&enemy[0x188]==1&&rv_range(*position,rv_u32(enemy+0x14))==1){
+                    out[0]+=6000;break;
+                }
+            }
+        }
     }
     int opening=rv_mad_opening(p,u);
     if((!a->mark&&!a->fear&&!opening)||p->fulfilled||m->who.id!=a->owner)return ret;

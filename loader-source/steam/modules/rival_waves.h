@@ -27,6 +27,18 @@ static int rv_wave_candidate(unsigned i){
     const RvEncounter *e=&rv_pending;
     return i<e->count&&e->members[i].who.meetings;
 }
+static int rv_summon_drill(void){
+    unsigned mask=0;
+    if(!rv_trial_legend||rv_pending.count!=3)return 0;
+    for(unsigned i=0;i<3;i++){
+        const RvPerson *p=&rv_pending.members[i].who;
+        if(p->meetings!=5)return 0;
+        if(rv_has(p,RV_LOBBER)&&rv_has(p,RV_ORB))mask|=1;
+        if(rv_has(p,RV_DARK_CALL))mask|=2;
+        if(rv_has(p,RV_MIRROR))mask|=4;
+    }
+    return mask==7;
+}
 static unsigned rv_wave_delay(unsigned index){
     const RvEncounter *e=&rv_pending;
     if(!rv_width||!rv_height||!rv_wave_candidate(index))return 0;
@@ -50,6 +62,10 @@ static unsigned rv_wave_delay(unsigned index){
     if(ra_resume){
         if(!(e->members[index].turn_flags&RV_WAVE))return 0;
         while(first<index&&!(e->members[first].turn_flags&RV_WAVE))first++;
+    }else if(rv_summon_drill()){
+        return rv_has(&e->members[index].who,RV_DARK_CALL)?1:0;
+    }else if(rv_legend_drill()){
+        return rv_has(&e->members[index].who,RV_STORM)?2:0;
     }else if(e->count==1){
         if(!rv_roll(&seed,rv_rules.waveChance))return 0;
     }else if(!rv_roll(&seed,rv_rules.hiddenChance)){
@@ -71,6 +87,7 @@ enum { RV_PREF_INSIDE=1, RV_PREF_SMOKE=2, RV_PREF_ROLLED=4 };
 static unsigned rv_entry_preference(const RvMember *m,unsigned index){
     uint32_t seed=rv_arrival_roll^rv_cast.seed^rv_pending.signature^
         (rv_cast.seq*0xa511e9b3u)^0x94d049bbu^(m->who.id*0x85ebca6bu)^((index+1)*0x9e3779b9u);
+    if(rv_summon_drill()&&rv_has(&m->who,RV_DARK_CALL))return RV_PREF_ROLLED|RV_PREF_INSIDE;
     unsigned choice=RV_PREF_ROLLED;
     if(rv_roll(&seed,rv_rules.interiorChance))choice|=RV_PREF_INSIDE;
     if(rv_roll(&seed,rv_rules.smokeChance))choice|=RV_PREF_SMOKE;
@@ -213,7 +230,10 @@ static unsigned rv_wave_tiles(uint8_t *battle,const uint8_t *pool,const RvMember
     /* Ninja and Kunoichi share job 11. Keep the travelling party together,
      * including a Ninja companion. Only the visual changes at a map edge. */
     int ninja=0;
-    for(unsigned i=0;i<needed;i++)if(actors[i][VS_CHARACTER+0x49]==11)ninja=1;
+    for(unsigned i=0;i<needed;i++){
+        unsigned job=actors[i][VS_CHARACTER+0x49];
+        if(job==11||job==91)ninja=1;
+    }
     unsigned index=(unsigned)(m-rv_pending.members);
     if(index>=rv_pending.count)return 0;
     unsigned pref=rv_pending.plans[index].entrance;
@@ -249,6 +269,18 @@ static uint8_t rv_ready_actor(uint8_t *unit,uint8_t *result,uint8_t *battle){
     uint8_t ready=((uint8_t (*)(void *))(mm_base+0x33dd70))(unit);
     if(!ready||!rv_live||!rv_pending.arrived||rv_pending.settled)return ready;
     uint8_t *ch=unit+VS_CHARACTER;
+    /* Wait for the native battlefield to be initialized, including its
+     * outdoor effects. Never advance weather on the deployment preview. */
+    if(rv_opening_calm&&rv_opening_calm<=rv_pending.count&&battle==rv_ptr(mm_base+0xd6ad30)&&
+       !battle[0x2e4e]&&rv_actual(rv_primary(),unit)){
+        unsigned i=rv_opening_calm-1;rv_opening_calm=0;
+        rv_weather(battle,rv_pending.members+i,1);
+    }
+    if(rv_opening_storm&&rv_opening_storm<=rv_pending.count&&battle==rv_ptr(mm_base+0xd6ad30)&&
+       !battle[0x2e4e]&&rv_actual(rv_primary(),unit)){
+        unsigned i=rv_opening_storm-1;rv_opening_storm=0;
+        rv_call_storm(battle,rv_pending.members+i);
+    }
     if(ch[10]!=1)return ready;
     RvMember *m=rv_member(ch);
     if(!m){
@@ -305,6 +337,11 @@ static uint8_t rv_ready_actor(uint8_t *unit,uint8_t *result,uint8_t *battle){
     /* WT advancement may use a different context. The live actor pool
      * determines whether the placement happened on the field. Only the
      * primary battle can consume it. Forecasts have a separate pool. */
+    if(pool==rv_primary()&&ch[10]!=1&&rv_has(&m->who,RV_STORM)){
+        rv_opening_calm=0;
+        rv_call_storm(rv_ptr(mm_base+0xd6ad30),m);
+    }
+    if(pool==rv_primary()&&ch[10]!=1)rh_reveal((unsigned)(m-rv_pending.members),ch[0x4a]);
     if(style!=RV_EDGE_IN&&pool==rv_primary()){
         if(rv_trace_encounters&&battle!=rv_ptr(mm_base+0xd6ad30))
             rv_log("live placement outside turn context",rv_pending.stage,m->who.id,n);
