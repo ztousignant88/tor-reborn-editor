@@ -52,7 +52,7 @@ const DETAILS = {
     skill_set: 'Chooses the shared skill list and unlock levels for this class. Edit it in Skill sets. Classes using the same set share its changes; this does not add equipped-skill slots.',
     move_distance_1: 'Sets movement distance plus one. Enter 5 for a normal movement allowance of 4 tiles. Terrain and movement permissions can limit the route.',
     move_rt_per_step: 'Changes the Recovery Time added for each step moved. Higher values make moving a given distance delay the unit’s next turn more.',
-    armament_equipment_set: 'Chooses which equipment-permission group this class uses. Equipment entries must include that group to be available to the class; this does not give the items to the unit.',
+    armament_equipment_set: 'Chooses which equipment-permission group this class uses. Equipment entries must include that group to be available to the class; this does not give the items to the unit. With Mod Preparation on, you can also pick an expanded group (#64 and up, made in Others → Equipment permissions). It replaces this group in game; the built-in group stays stored as the fallback.',
     include_in_class_set: 'Sets which character/race class-access groups may change into this class. The Races tab provides named checkboxes for these memberships. Class marks and story requirements still apply.',
     class_set_reference: 'Lists the bit meanings used by Include in Class Set. This community reference field overlaps the start of the record; it is not the character’s class-access assignment. Use the Races tab to edit access.',
     sprite_male: 'Selects the class’s male battle sprite. A character template with its own sprite override can keep that character’s appearance instead.',

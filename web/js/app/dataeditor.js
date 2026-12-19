@@ -570,6 +570,14 @@ export class DataEditor {
     return 0;
   }
 
+  /** Classes page, Armament (Equipment) Set: put class `i` in expanded group `id`
+   * (#64 and up, kept in Mod Preparation settings), or take it out of any expanded
+   * group and store built-in group `id` in the class row. */
+  assignEquipmentGroup(permissions, row, f, i, id) {
+    if (id >= 64) return permissions.assign(i, id);
+    return permissions.assign(i, 0) && this.write(row, f, id);
+  }
+
   write(row, f, value) {
     if (this.ctx.readOnly()) { this.ctx.toast('Read-only mode: start the server without --readonly to edit.', true); return false; }
     const v = view(row);
@@ -1531,10 +1539,13 @@ export class DataEditor {
           : 'This operation does not use a mapped formula profile for its current process and value type.' };
     }
     const set = f.ref === 'skillSet' ? this.panels.skillset : f.ref === 'spellSet' ? this.panels.spellset : null;
+    // Expanded equipment groups (#64 and up) are Mod Preparation settings, not the
+    // class byte. The byte keeps the built-in group, which the game falls back to.
+    const permissions = kind === 'class' && f.key === 'armament_equipment_set' ? this.panels.others?.permissions : null;
     const wrap = document.createElement('label');
     wrap.className = 'field';
     wrap.title = labelHelp(f.label, dataFieldHelp(kind, f));
-    const read = () => set ? set.groupFor(i) : this.read(row, f);
+    const read = () => set ? set.groupFor(i) : permissions?.customFor(i)?.id ?? this.read(row, f);
     const value = read();
     const changed = this.fieldChanged(i, f, kind) ? '<span class="changed">●</span>' : '';
     const dropChance = kind === 'armament' && f.key === 'equip_drop_chance' ? document.createElement('small') : null;
@@ -1543,8 +1554,9 @@ export class DataEditor {
     const commit = (val) => {
       const resolve = () => this.tables[kind].row(i).subarray(f.offset, f.offset + f.size);
       const before = set ? null : resolve().slice();
-      if (set ? set.assign(i, Number(val)) : this.write(row, f, val)) {
-        if (before) this.rememberDataBytes([{resolve,before,after:resolve().slice()}]);
+      const grouped = permissions && (Number(val) >= 64 || !!permissions.customFor(i));
+      if (set ? set.assign(i, Number(val)) : grouped ? this.assignEquipmentGroup(permissions, row, f, i, Number(val)) : this.write(row, f, val)) {
+        if (before && (!grouped || resolve().some((b, n) => b !== before[n]))) this.rememberDataBytes([{resolve,before,after:resolve().slice()}]);
         if (dropChance) dropChance.textContent = formatDropChance(this.read(row, f));
         this.ctx.onChange();
         if (kind === 'skill' && f.ref === 'effect') {
@@ -1555,7 +1567,7 @@ export class DataEditor {
         if (this.fieldChanged(i, f, kind) && !label.querySelector('.changed')) label.insertAdjacentHTML('beforeend', '<span class="changed">●</span>');
         this.refreshListItem(i);
         if(['effect','commodity','armament'].includes(kind))this.refreshEffectPreview(i,row);
-        if (set || (kind === 'effect' && EFFECT_OPERATIONS.some(offset => f.offset === offset || f.offset === offset + 8))
+        if (set || grouped || (kind === 'effect' && EFFECT_OPERATIONS.some(offset => f.offset === offset || f.offset === offset + 8))
             || f.ref === 'skillState' || f.ref?.startsWith('name') || /icon|sprite|palette/.test(f.key)) this.renderDetail();
       } else {
         if (control.setValue) control.setValue(read());
@@ -1613,8 +1625,11 @@ export class DataEditor {
     } else if (f.type === 'enum') {
       control = document.createElement('select');
       const options = projectArtOptions(kind, f, this.ctx.tables()?.customCharacters);
-      const known = options.some(([v]) => v === value);
+      const expanded = permissions?.expandedEnabled && i > 0 ? permissions.groups : [];
+      const known = options.some(([v]) => v === value) || expanded.some(g => g.id === value);
       control.innerHTML = options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')
+        + (expanded.length ? `<optgroup label="Expanded groups (Others → Equipment permissions)">${expanded.map(g =>
+          `<option value="${g.id}" ${g.id === value ? 'selected' : ''}>${esc(g.name)} (#${g.id})</option>`).join('')}</optgroup>` : '')
         + (known ? '' : `<option value="${value}" selected>Unknown (${value})</option>`);
       control.onchange = () => commit(control.value);
     } else {
