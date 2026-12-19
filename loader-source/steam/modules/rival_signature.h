@@ -1,4 +1,4 @@
-/* Local People texture bank. Copy whole 4x4 BC7 blocks so the page keeps
+/* Nameplate layout and game resource IDs. Copy whole 4x4 BC7 blocks so the page keeps
  * the native blend, scale and color. No user strings enter a file path. */
 typedef struct {uint16_t actor,index,phase,w,h;uint32_t offset;} RhTile;
 #include "rival_folio.inc"
@@ -34,8 +34,16 @@ static int rh_shown(const RhPet *pet){
 }
 static void rh_paste(uint8_t *out,const uint8_t *art,const RhTile *tile,unsigned x,unsigned y){
     if(!tile||x>2048||y>256||tile->w>2048-x||tile->h>256-y||((x|y|tile->w|tile->h)&3))return;
+    const uint8_t *pixels;
+    if(tile->actor){
+        pixels=rh_sprite(tile->actor,tile->index,tile->phase,tile->w);
+        if(!pixels||tile->h!=144)return;
+    }else{
+        if(tile->offset+(size_t)tile->w*tile->h>sizeof rw_art)return;
+        pixels=art+tile->offset;
+    }
     for(unsigned line=0;line<tile->h;line+=4)
-        memcpy(out+80+(line+y)*2048+x*4,art+tile->offset+line*tile->w,4*tile->w);
+        memcpy(out+80+(line+y)*2048+x*4,pixels+line*tile->w,4*tile->w);
 }
 static unsigned rh_letter(const unsigned char **s){
     unsigned c=*(*s)++;

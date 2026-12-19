@@ -1686,9 +1686,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if value.get("rivals") and not versus.enabled_in(meta):
                     placement, atlas = menu_runtime.rivals.placement_files(exported)
                     package.writestr(menu_runtime.rivals.rival_maps.SIDECAR, atlas)
-                    report, art = rival_report.artwork(exported)
-                    placement += report
-                    package.writestr(rival_report.SIDECAR, art)
                 package.writestr("menu-mods.ini", menu_runtime.ini(value)+b"\r\n"+section+modprep_sets.ini(sets,value["equipmentSetFreeSkills"])+modprep_equipperms.ini(permissions)+menu_runtime.custom_icon_ini(custom_action_icons)+hiring+loadout_ini+item_text_section+placement)
                 package.writestr("class-change-export.json", json.dumps({
                     "version": 1, "project": name, "settings": value,

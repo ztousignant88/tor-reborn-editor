@@ -24,7 +24,7 @@ In battle, open Unit Details and use Help on the **RIVAL** badge beneath a unitâ
 
 Open **Warren Report â†’ Rivals** with the crossed blades below **People**. Choose a name to see a portrait, the party last seen with that rival, and an account of your encounters. New and updated entries have markers. The report describes what your army has seen and leaves future outcomes a surprise. You can record a sighting even if you retreat. A reserve unit that never appeared stays out of the account.
 
-The new accounts are in English. Older Rivals saves can have gaps in their histories. Meet the rival again to fill in current details. Keep a separate backup before updating. Apply Project builds the report art from your own game files. Allow extra time on the first Apply and about 100 MB for the local artwork.
+The new accounts are in English. Older Rivals saves can have gaps in their histories. Meet the rival again to fill in current details. Keep a separate backup before updating. Reborn loads portraits and walking sprites from your installation as you open entries. On upgrade, Apply Project removes the old `rival-report.bin` if the file still matches its installation record.
 
 ## Rivals Everywhere
 

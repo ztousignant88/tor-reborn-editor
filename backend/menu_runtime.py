@@ -282,7 +282,8 @@ def unrecorded(config):
  if (config.state().get('menuRuntime')or{}).get('files'):return []
  dll=runtime_path(config,'dinput8.dll')
  if not dll.is_file() or sha(dll.read_bytes()) not in editor_loader_hashes():return []
- return [n for n in FILES if runtime_path(config,n).is_file()]
+ # Only a matching receipt can authorize cleanup of the obsolete artwork bank.
+ return [n for n in FILES if n!=rival_report.SIDECAR and runtime_path(config,n).is_file()]
 def enemy_class_ini(v):
  if not v['enemyClassLevels']:return ''
  minimums=''.join(format(n,'X') for n in v['enemyClassMinimums'])
@@ -502,7 +503,9 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  active=action_skills_pilot or pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
  active=active or bool(item_text_section or v.get(icon_import.STOCK_SKILL_ICONS))
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
- current={n:runtime_path(config,n).read_bytes()if runtime_path(config,n).exists()else None for n in FILES}
+ current={n:runtime_path(config,n).read_bytes()
+          if (n!=rival_report.SIDECAR or n in recorded) and runtime_path(config,n).exists()
+          else None for n in FILES}
  # an earlier bundled build the editor installed itself may be replaced by this one
  if recorded and recorded.get('dinput8.dll') not in editor_loader_hashes():raise ValueError('The installed menu loader belongs to another version/mod; it has been preserved')
  # The editor's own loader with no receipt here (lost state): take it over so Apply
@@ -539,10 +542,6 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
      sections+=f"ClearFlag{i}={fight['completionFlag']}\r\n".encode('ascii')
   if pilot:
    sections+=versus.pilot_ini(meta,executable_hash==battle_encounters.STEAM_HASH,v[battle_encounters.KEY],queue_key)
- if atlas is not None:
-  owned_art=current[rival_report.SIDECAR] if rival_report.SIDECAR in recorded else None
-  report,desired[rival_report.SIDECAR]=rival_report.artwork(read,owned_art,current['menu-mods.ini'])
-  sections+=report
  if active and not class_payload:
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+sections})
  if class_payload:

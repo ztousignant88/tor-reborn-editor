@@ -88,7 +88,7 @@ On Steam 1.0.8.0, open **Integrated Mods → Rivals of Valeria → Encounter cha
 
 Tracking starts after the three opening tutorials, when you receive your first troops. Tynemouth Hill is the first eligible story battle. On an existing campaign past the tutorial, tracking starts with your next eligible battle.
 
-Open **Warren Report → Rivals** using the crossed blades below People to read about your encounters. Entries are in English. Existing Rivals players should finish suspended battles and reapply their projects after updating. The first Apply builds about 100 MB of report art from the local game and can take a few minutes.
+Open **Warren Report → Rivals** using the crossed blades below People to read about your encounters. Entries are in English. Existing Rivals players should finish suspended battles and reapply their projects after updating. The report loads portraits and walking sprites directly from your game as you open entries.
 
 Back up your saves and keep a separate manual slot. Rival history travels with your save. Saving with Rivals disabled or an older loader can erase that history. See the [Rivals guide](RIVALS.md) for setup, compatible mods and a separate section with spoilers.
 

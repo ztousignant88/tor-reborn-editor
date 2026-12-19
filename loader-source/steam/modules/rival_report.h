@@ -4,6 +4,7 @@
 #define RW_BR "\xef\xa3\xbf\x80"
 #define RW_P RW_BR RW_BR
 #include "rival_writer.h"
+#include "rival_native_art.h"
 #include "rival_signature.h"
 enum { RW_FIRST=2, RW_KEY=0x6000,
        RW_ICON=9086, RW_ROW=0x70, RW_INDEX_SIZE=0x808 };
@@ -207,8 +208,7 @@ static void rw_filter_pad(void *list){
  * In that case the engine passes NULL + 0xbc to E0700 (Steam crash E071F).
  * The preview pack is immutable, verified and lives as long as the loader. */
 enum { RW_BLADE_BYTES=4176, RW_TITLE_BYTES=10992, RW_PLATE_BYTES=524368,
-       RW_POSES=3, RW_ART_BYTES=RH_ART_SIZE };
-static const uint8_t *rw_art;
+       RW_POSES=3 };
 typedef void (*RwTextureLoad)(void*,const void*,const void*,int,const void*,unsigned);
 static int rw_texture_id(const uint8_t *ref){
     if(!ref||!mm_readable(ref,0x68))return -1;
@@ -296,13 +296,14 @@ static uintptr_t rw_face(void *wr,unsigned key,uint16_t *plate,uint16_t *portrai
  * Each spare is a native 0x68-byte texture ref, constructed only on demand. */
 typedef struct {
     uint8_t *signature;
-    unsigned ready;
+    unsigned ready,portrait_ok;
     uint64_t refs[RW_POSES-1][0x68/sizeof(uint64_t)];
 } RwWalk;
 static RwWalk rw_walk[RH_CAP];
 static uint8_t rh_canvas[2][RW_POSES][RW_PLATE_BYTES];
 static unsigned rh_buffer;
 static void rw_release_poses(void){
+    rh_release_art();
     for(unsigned i=0;i<RH_CAP;i++){
         RwWalk *w=&rw_walk[i];
         for(unsigned j=0;j<w->ready;j++)
@@ -347,7 +348,8 @@ static const uint8_t *rw_fit_portrait(const RhTile *bust){
     /* Keep both the outgoing and incoming resources available during fades. */
     static _Alignas(16) uint8_t pages[2][RW_FACE_BYTES];
     static unsigned next;
-    const uint8_t *src=rw_art+bust->offset;
+    const uint8_t *src=rh_portrait(bust->index);
+    if(!src)return NULL;
     unsigned header=rw_get(src+24);
     if((header!=64&&header!=80)||rw_get(src)!=0x787462||
        rv_u16(src+8)!=512||rv_u16(src+10)!=512||src[16]!=13)return src;
@@ -373,7 +375,9 @@ static void rw_portrait(uint8_t *ref,const void *source,const void *other,int in
         unsigned i=rv_u16(ref-0x70)-RW_KEY;
         if(i<rw_total){
             const RhTile *bust=rh_face_for(i);
-            if(bust)source=rw_fit_portrait(bust);
+            const uint8_t *page=bust?rw_fit_portrait(bust):NULL;
+            rw_walk[i].portrait_ok=page!=NULL;
+            if(page)source=page;
         }
     }
     ((RwTextureLoad)(mm_base+0x26f4b0))(ref,source,other,index,name,flags);
@@ -387,7 +391,7 @@ static uintptr_t rw_image(uint8_t *node,uint8_t *ref){
     for(unsigned i=0;i<rw_total;i++){
         RwWalk *w=&rw_walk[i];
         if(w->signature&&w->signature+0x68==ref&&rv_u16(w->signature-8)==RW_KEY+i){
-            if(!rh_face_for(i))return 0;
+            if(!w->portrait_ok)return 0;
             break;
         }
         if(w->signature!=ref||rv_u16(ref-8)!=RW_KEY+i)continue;
@@ -403,38 +407,6 @@ static uintptr_t rw_image(uint8_t *node,uint8_t *ref){
         return result;
     }
     return draw(node,ref);
-}
-static uint32_t rw_art_sum=RH_ART_SUM;
-static int rw_art_valid(const uint8_t *art){
-    uint32_t hash=2166136261u;
-    for(unsigned i=0;i<RW_ART_BYTES;i++)hash=(hash^art[i])*16777619u;
-    return hash==rw_art_sum;
-}
-static int rw_open_art(void){
-    wchar_t path[32768];
-    const wchar_t tail[]=L"rival-report.bin";
-    const wchar_t *slash=wcsrchr(rv_config,L'\\');
-    if(!slash)return 0;
-    size_t prefix=(size_t)(slash-rv_config+1);
-    if(prefix+sizeof tail/sizeof *tail>sizeof path/sizeof *path)return 0;
-    memcpy(path,rv_config,prefix*sizeof *path);
-    memcpy(path+prefix,tail,sizeof tail);
-    HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
-    if(f==INVALID_HANDLE_VALUE)return 0;
-    LARGE_INTEGER size;
-    uint8_t *art=NULL;
-    if(GetFileSizeEx(f,&size)&&size.QuadPart==RW_ART_BYTES)
-        art=VirtualAlloc(NULL,RW_ART_BYTES,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
-    DWORD n=0;
-    rw_art_sum=GetPrivateProfileIntW(L"RivalReport",L"Checksum",RH_ART_SUM,rv_config);
-    int ok=art&&ReadFile(f,art,RW_ART_BYTES,&n,NULL)&&n==RW_ART_BYTES&&rw_art_valid(art);
-    CloseHandle(f);
-    if(!ok){
-        if(art)VirtualFree(art,0,MEM_RELEASE);
-        return 0;
-    }
-    rw_art=art;
-    return 1;
 }
 static void rw_install(void){
     static const struct {unsigned site,target;void *handler;} hooks[]={
@@ -474,8 +446,8 @@ static void rw_install(void){
         }
         memcpy(before[i],mm_base+hooks[i].site,5);
     }
-    if(!rw_open_art()){
-        mm_log("Warren Report: missing or changed report art. Keeping stock menu.\r\n");return;
+    if(!rh_resources_supported()){
+        mm_log("Warren Report: unsupported game resource functions. Keeping stock menu.\r\n");return;
     }
     uint8_t *page=mm_near_page();
     if(!page)return;
