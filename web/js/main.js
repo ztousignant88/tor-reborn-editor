@@ -1,5 +1,6 @@
 import {BattleConditionsPanel} from './app/battleconditions.js';
 import { source } from './game/source.js';
+import { createBattleName, findBattleName } from './app/unitnames.js';
 import { loadTexts, LANGUAGES } from './game/texts.js';
 import { LocalizeFile } from './game/localize.js';
 import { bindInterfaceMarkup, interfaceLanguage, setInterfaceLanguage, uiText } from './ui/interface-language.js';
@@ -178,6 +179,21 @@ function classRating(slot) {
 
 const inspector = new Inspector($('#inspector'), {
   classRating,
+  async assignCustomName(raw) {
+    if (!canEdit()) return;
+    const {doc,slot,tables}=state;
+    const unit=doc.units[slot];
+    try {
+      await openDataEditor();
+      if (saveInProgress || state.doc!==doc || state.slot!==slot || doc.units[slot]!==unit || state.tables!==tables)
+        throw Error('Selection or project changed. Please try again.');
+      // A project character's own name is reused rather than copied into a second slot.
+      const own=tables.customCharacter(readField(unit.row,FIELD.template));
+      const id=(own&&own.name===raw.trim()&&findBattleName(dataEditor,raw))||createBattleName(dataEditor,raw);
+      applyField(slot,FIELD.name,id);
+      toast('Added name #'+id+' to Others → Unit names. Save to keep the name and assignment.');
+    } catch (error) { toast(error.message,true); }
+  },
   get tables() { return state.tables; },
   expandedLoadout: () => {
     const mods = dataEditor?.menuMods;
@@ -1026,6 +1042,13 @@ function ensureCutscenes() {
 const sync = new BattleSync({
   catalog, history, battles: () => state.battles ?? [], cutscenes: async () => ensureCutscenes(), tables: () => state.tables,
   freeTile: (doc, x, y) => freeTileIn(doc, x, y), toast, setStatus, onChange: updateToolbar,
+  // A project character's own unit name (Others → Unit names), reused when it already exists. 0 if it can't be made.
+  characterUnitName: async name => {
+    if (!canEdit()) return 0;
+    await openDataEditor();
+    try { return findBattleName(dataEditor, name) ?? createBattleName(dataEditor, name); }
+    catch (error) { toast(`${name} keeps the copied unit name: ${error.message}`, true); return 0; }
+  },
 });
 
 const modeButtons = document.querySelectorAll('#modes button[data-mode], #integrated-mods-btn');
@@ -1089,6 +1112,7 @@ function openDataEditor() {
       onChange: () => { state.tables?.updateProjectOptions(editor.menuMods); updateToolbar(); }, readOnly: () => !!state.info?.readOnly,
       createModProject: () => projects.saveAs(),
       pending: () => pendingChanges().total, saveChanges: () => save(),
+      battles: () => state.battles,
       battleEditsPending: () => state.battles.some(doc => doc.dirty),
       rivalBattles: () => {
         // Match the placement compiler. One stage may have several scenes,

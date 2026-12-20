@@ -223,6 +223,12 @@ export class BattleSync {
    */
   async addToBattle(doc, character, { pos = null, pair = null, side = 'guest' } = {}) {
     const unit = this.makeUnit(doc, character, pos, side);
+    // A project character copied from its base character's unit would carry that character's name.
+    const own = this.projectCharacter(character);
+    if (own && this.ctx.tables()?.unitName(readField(unit.row, FIELD.name)) !== own.name) {
+      const id = await this.ctx.characterUnitName?.(own.name).catch(() => 0);
+      if (id) unit.row.set(encodeField(FIELD.name, id), FIELD.name.offset);
+    }
     const counts = this.countChange(doc, unit.row, 1);
     const start = this.startOf(doc);
     const p = pair ?? (start ? { doc, unit, file: start.file, part: start.part, actor: null, sceneAdded: false } : null);

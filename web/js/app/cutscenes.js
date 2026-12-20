@@ -40,6 +40,7 @@ import { MapView } from '../ui/mapview.js';
 import { MapView3D } from '../ui/mapview3d.js';
 import { SceneView } from '../ui/scene3d.js';
 import { saveDataFiles } from './savefiles.js';
+import { unitSpeaker, speakerUnitName } from './unitnames.js';
 import { attachHelp } from './fieldhelp.js';
 import {AfterEventsPanel} from './afterevents.js';
 import {parseXlce} from '../lib/pakd.js';
@@ -257,7 +258,7 @@ export class CutsceneEditor {
   lineSpeaker(line) {
     const id = this.scene.messages.speakers?.get(line.msg);
     // 0 = no named speaker; 255 = runtime leader/selected unit. Resolve those from the command.
-    return (id > 0 && id !== 255 && this.characterName(id)) || (typeof line.actor==='number'?this.speaker(line.actor):'Message');
+    return (id > 0 && id !== 255 && this.speakerName(id)) || (typeof line.actor==='number'?this.speaker(line.actor):'Message');
   }
 
   partLabel(part, steps = part ? buildTimeline(part) : []) {
@@ -286,6 +287,12 @@ export class CutsceneEditor {
     const slot = actorSlot(this.scene, actor);
     const name = this.characterName(slot >= 0 ? this.scene.cast[slot].character : actor < 512 ? actor : 0);
     return name ?? `Actor ${actor}`;
+  }
+
+  /** The name a message row's speaker number shows: editor-made unit names have their own rows from 262. */
+  speakerName(id) {
+    const unit = speakerUnitName(id);
+    return unit ? this.ctx.tables()?.unitName(unit) || null : this.characterName(id);
   }
 
   characterName(character) {
@@ -1583,10 +1590,10 @@ export class CutsceneEditor {
     const slot = actorSlot(this.scene, actor);
     // The name shown with the line comes from the message row, not from the command's actor. In a
     // battle-map scene (no cast table) the game's own rows hold the unit's character number.
-    // Apply adds name rows for project characters (their sheet number).
+    // Apply adds name rows for project characters (their sheet number) and editor-made unit names.
     const look = !this.scene.cast.length ? this.ctx.sync?.actorLook(this.scene.fileName, actor, this.battlePreview) : null;
     const own = look ? this.ctx.tables()?.customCharacter(look.character) : null, nameId = look?.nameId ?? 0;
-    const battleName = own && own.template >= 330 ? own.template : nameId > 0 && nameId < 255 ? nameId : 0;
+    const battleName = own && own.template >= 330 ? own.template : unitSpeaker(nameId) ?? (nameId > 0 && nameId < 255 ? nameId : 0);
     const named = slot >= 0 && this.scene.cast[slot].portrait ? this.scene.cast[slot].character : battleName || 255;
     const speaker = fixedSpeaker ?? (named === 1 ? 255 : named); // the leader's lines are 255 in the game's rows, so the player's chosen name shows
     const msg = chapter.addMessage(speaker, keys);

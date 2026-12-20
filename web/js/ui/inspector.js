@@ -25,6 +25,26 @@ const h = (tag, attrs = {}, ...children) => {
 const RANGES = { u8: [0, 255], i8: [-128, 127], u16: [0, 65535] };
 
 export class Inspector {
+  customNameControl(template) {
+    const input=h('input',{type:'text','aria-label':'New battle name',placeholder:'Enter a new name',style:'min-width:0;flex:1'});
+    const add=h('button',{type:'button',disabled:true},'Add & assign');
+    const own=this.ctx.tables.customCharacter?.(template);
+    if(own){input.value=own.name;add.disabled=false;}
+    input.oninput=()=>{add.disabled=!input.value.trim();};
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();add.click();}};
+    add.onclick=async()=>{
+      add.disabled=true;
+      try { await this.ctx.assignCustomName(input.value); }
+      finally { input.oninput(); }
+    };
+    const sheet=this.ctx.tables.tables.unitTemplate;
+    const rename=template<sheet.count && sheet.row(template)[0x15]===1;
+    return h('details',{},h('summary',{style:'cursor:pointer'},'Custom name'),
+      h('div',{class:'data-actions'},input,add),
+      h('p',{class:'hint'},(own?`Filled in with the project character’s name. Assigning it lets ${own.name} use it in battle. `:'')+'Creates a reusable name in Others → Unit names. Select 0 for random naming.'+
+        (rename?' This sheet allows renaming on recruitment.':'')));
+  }
+
   constructor(root, ctx) {
     this.root = root;
     this.ctx = ctx; // { tables, apply(fd, value), applyRaw(offset, byte) }
@@ -70,7 +90,7 @@ export class Inspector {
 
     this.root.append(
       group('identity', 'Identity',
-        this.field('name'), this.templateField(tpl), this.field('class'), this.spriteField(),
+        this.field('name'), this.customNameControl(val('template')), this.templateField(tpl), this.field('class'), this.spriteField(),
         h('div', { class: 'pair' }, this.field('levelBase'), this.field('levelMod')),
         this.ctx.classRating?.(slot),
         h('div', { class: 'pair' }, this.field('randomName'), this.field('event'))),

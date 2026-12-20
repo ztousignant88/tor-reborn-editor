@@ -1,3 +1,4 @@
+import { NAME_CATEGORY, nameList, nameDetail } from './unitnames.js';
 import { referenceCategories,referenceList,referenceDetail } from './reference-tables.js';
 import { uiText } from '../ui/interface-language.js';
 import { mappedCategories, mappedList, mappedDetail } from './rule-tables.js';
@@ -31,6 +32,7 @@ export class OthersEditor{
     const categories = [
       ['Bonus award presets', 1, data.tables[70].count - 1],
       ['Loot Sets', LOOT_SET_CATEGORY],
+      ['Unit names', NAME_CATEGORY],
       ['Equipment sets', 1001, this.equipmentSets.count],
       ['Shops', () => this.ed.openPanel('shop')],
       ['Shop hiring', 2000, 10],
@@ -67,6 +69,7 @@ export class OthersEditor{
     return;
   }
   const back=document.createElement('button');back.className='others-back ghost';back.textContent=uiText('← Back to categories');back.onclick=()=>navigate(0);list.append(back);
+  if(selected>=NAME_CATEGORY && selected<NAME_CATEGORY+7)return nameList(this.ed,list,selected-NAME_CATEGORY,onSelect);
   if(referenceList(list,selected,filter,onSelect))return;
   if(mappedList(this.ed,list,selected,filter,onSelect))return;
   if(selected>=LOOT_SET_CATEGORY && selected<LOOT_SET_CATEGORY+256){this.lootSets.renderList(list,selected-LOOT_SET_CATEGORY,filter,id=>onSelect(LOOT_SET_CATEGORY+id));return;}
@@ -78,6 +81,7 @@ export class OthersEditor{
   for(let id=1;id<data.tables[70].count;id++){const name=data.rewardText(id,this.ed.ctx.tables());if(q&&!name.toLowerCase().includes(q)&&q!==`#${id}`&&q!==String(id))continue;const b=document.createElement('button');b.className=`data-item others-entry${id===selected?' active':''}`;b.innerHTML=`<span class="thumb"></span><span class="data-name">${esc(name)}</span><span class="picker-id">#${id}</span>`;b.dataset.index=String(id);b.onclick=()=>onSelect(id);list.append(b);const r=data.tables[70].row(id);if(r[1]===1){const item=view(r).getUint16(2,true);this.ed.picture(item>=1000?'commodity':'armament',item>=1000?item-1000:item,false).then(c=>{if(c&&b.isConnected)b.querySelector('.thumb').append(c);}).catch(()=>{});}}
  }
  renderDetail(detail,id,onChange){
+  if(id>=NAME_CATEGORY && id<NAME_CATEGORY+7)return nameDetail(this.ed,detail,id-NAME_CATEGORY,onChange);
   if(referenceDetail(detail,id))return;
   if(mappedDetail(this.ed,detail,id))return;
   if(id>=LOOT_SET_CATEGORY && id<LOOT_SET_CATEGORY+256){this.lootSets.renderDetail(detail,id-LOOT_SET_CATEGORY);return;}
