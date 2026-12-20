@@ -11,6 +11,7 @@ import { rgbaCanvas, textureCanvas } from '/js/ui/texcanvas.js';
 import { loadIconArchive } from '/js/game/icons.js';
 import { source, useInstalledGameData } from '/js/game/source.js';
 import { relicProfiles } from '/js/game/artnewentry.js';
+import { saveFolderControl } from '/js/app/savefolder.js';
 import {
   SaveData, UNIT, STATS, EDITABLE_PARTS, SLOT_NAMES, SLOT_TYPES, INVENTORY,
   NAMED_BASE, CUSTOM_BASE, MAX_STOCK, SNAPSHOT, WARREN, CHAOS_FRAME, UNLOCKS,
@@ -335,6 +336,7 @@ function updateSaveControls() {
   $('save').disabled = blocked || !state.dirty;
   $('save-copy').disabled = blocked;
   $('reload').disabled = state.writing;
+  $('save-folder').disabled = state.writing;
   $('profile-select').disabled = state.writing;
   $('save-select').disabled = state.writing || !state.saves.length;
 }
@@ -726,6 +728,7 @@ async function boot() {
     state.lists.portraits = [{ id: 0, name: '— none —' }, ...portraits.sort((x, y) => x.id - y.id)
       .map((e) => ({ id: e.id, name: `${e.id} · ${e.path.split('/').pop().replace(/\.dat$/i, '')}` }))];
     await loadSaveList();
+    if (!state.saves.length) openSaveFolder();
   } catch (e) {
     console.error(e);
     status(`Could not start: ${e.message}`, true);
@@ -760,7 +763,7 @@ async function loadSaveList(keep = state.name, profile = state.profile) {
   updateSaveControls();
   const restriction = writeRestriction();
   status(restriction || (list.saves.length ? `${list.saves.length} save files found.`
-    : 'No local saves found. To use another folder, start the editor with --saves.'), !!restriction);
+    : 'No local saves found. Use "Save folder…" to choose the folder that holds your saves.'), !!restriction);
 }
 
 async function openSave(name) {
@@ -1648,6 +1651,30 @@ $('profile-select').addEventListener('change', async (e) => {
     status(error.message, true);
   }
 });
+/** Choose where saves are read from (also in the TO:R Editor's ⚙ Settings). */
+function openSaveFolder() {
+  if (state.writing || (state.dirty && !confirm('Discard unsaved changes to the open save and choose another save folder?'))) return;
+  const dlg = h('dialog', { class: 'folder-dialog' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const control = saveFolderControl({
+    onChange: async () => {
+      try {
+        state.profile = null; // the folder behind a profile name can change: reopen from the new list
+        status('Reading the save list…');
+        await loadSaveList(null, null);
+      } catch (e) { status(e.message, true); }
+    },
+  });
+  dlg.append(h('h2', {}, 'Save folder'),
+    h('p', { class: 'note' }, 'The editor finds saves in Documents\\My Games\\Tactics Ogre Reborn by itself. ',
+      'If your saves are somewhere else, choose the folder that holds the GAME-########.SAV files.'),
+    control,
+    h('menu', {}, h('button', { class: 'primary', onclick: close }, 'Close')));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+$('save-folder').addEventListener('click', openSaveFolder);
 $('reload').addEventListener('click', async () => {
   try {
     await loadSaveList();

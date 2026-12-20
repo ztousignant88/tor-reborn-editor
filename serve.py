@@ -417,6 +417,9 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if route.startswith(versus.API):
                 return versus.post(self, route, _atomic_replace)
+            if route == save_editor.API + "folder":
+                # Only where to read saves from: allowed in read-only mode too.
+                return save_editor.choose_folder(self, _atomic_replace)
             if self.config.read_only:
                 return self._error(HTTPStatus.FORBIDDEN, "server started with --readonly")
             if route == "/api/world-map":
@@ -509,7 +512,7 @@ class Handler(SimpleHTTPRequestHandler):
         except FileNotFoundError as e:
             return self._error(HTTPStatus.NOT_FOUND, str(e))
         except (OSError, ValueError) as e:
-            if (route in (save_editor.API + "slot", "/api/world-map", "/api/map-backdrops") or route.startswith(versus.API)) and isinstance(e, ValueError):
+            if (route in (save_editor.API + "slot", save_editor.API + "folder", "/api/world-map", "/api/map-backdrops") or route.startswith(versus.API)) and isinstance(e, ValueError):
                 return self._error(HTTPStatus.UNPROCESSABLE_ENTITY, str(e))
             return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
 
@@ -2458,6 +2461,7 @@ def main():
 
     Handler.config = EditorConfig(data_root, backup_root, project_root, args.readonly,
                                   args.saves.resolve() if args.saves is not None else None)
+    save_editor.attach(Handler.config)
     # If the port is taken (another editor, maybe a read-only one), use the next free one
     # rather than leaving the browser to open whatever is already listening there.
     server = None

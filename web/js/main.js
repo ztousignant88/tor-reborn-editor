@@ -1379,11 +1379,22 @@ function showMenu(name, open) {
   $(m.panel).hidden = !open;
   $(m.button).setAttribute('aria-expanded', String(open));
 }
+let saveFolder = null;
+async function refreshSaveFolder() {
+  try {
+    if (!saveFolder) {
+      const { saveFolderControl } = await import('./app/savefolder.js');
+      saveFolder = saveFolderControl();
+      $('#save-folder-setting').append(saveFolder);
+    } else await saveFolder.refresh();
+  } catch (error) { toast(error.message, true); }
+}
 for (const [name, m] of Object.entries(MENUS)) {
   $(m.button).onclick = () => {
     const open = $(m.panel).hidden;
     for (const other of Object.keys(MENUS)) showMenu(other, other === name && open);
     if (open) $(m.panel).querySelector('button, select, input')?.focus();
+    if (open && name === 'settings') refreshSaveFolder();
   };
 }
 document.addEventListener('pointerdown', (e) => {

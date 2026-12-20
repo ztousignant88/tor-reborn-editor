@@ -227,6 +227,17 @@ html:not([lang="en-us"]) .actions { flex-wrap: wrap; }
 .settings-menu .setting { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .settings-menu .setting.check { justify-content: flex-start; }
 .settings-menu .hint { margin: -4px 0 0; color: var(--muted); font-size: 11px; }
+.settings-menu { width: 320px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.setting-block { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.setting-block .hint { margin: 0; }
+.save-folder { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.save-folder p { margin: 0; overflow-wrap: anywhere; }
+.save-folder code { font-size: 11px; }
+.save-folder .muted { color: var(--muted); }
+.save-folder .error { color: var(--danger, #e66); }
+.save-folder-actions, .save-folder-paste { display: flex; gap: 6px; }
+.save-folder-paste input { flex: 1; min-width: 0; }
+.save-folder-message { color: var(--muted); min-height: 1em; }
 
 button { cursor: pointer; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel-2); padding: 5px 10px; }
 button:hover:not(:disabled) { border-color: #556078; }
