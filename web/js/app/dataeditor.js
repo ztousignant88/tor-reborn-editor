@@ -105,6 +105,11 @@ const PANELS = [
 const SHOP = KINDS.find(kind => kind.key === 'shop');
 const AI = { key: 'ai', title: 'AI editor', panel: 'ai' };
 const TABS = [...KINDS.filter(kind => kind.key !== 'skill').map(kind => kind === SHOP ? AI : kind), ...PANELS];
+// Class-list icon slots (class row +0x98..+0xA7). Humans use the first two by sex,
+// races 2-12 their own column. The editor adds icons from 197; 255 means none.
+const CLASS_ICON_AT = 0x98, CLASS_ICON_END = 0xa8, CLASS_ICON_NONE = 255, EDITOR_CLASS_ICON = 197;
+const CLASS_ICON_COLUMNS = ['Human Male', 'Human Female', 'Winged', 'Lizardman', 'Lamia', 'Orc', 'Skeleton',
+  'Ghost', 'Faerie', 'Gremlin', 'Pumpkinhead', 'Dragon', 'Golem'];
 
 export class DataEditor {
   constructor(root, ctx) {
@@ -1109,28 +1114,74 @@ export class DataEditor {
         + '<p class="hint">Open the project containing the imported character sprite to create its icon here.</p></details>';
       return;
     }
-    const selected = characters.find(character => character.classId === classId)?.template ?? 0;
+    const icons = () => this.tables.class.row(classId).subarray(CLASS_ICON_AT, CLASS_ICON_AT + CLASS_ICON_COLUMNS.length);
+    const slotOf = character => this.classIconTarget(classId, character.template);
+    // Preselect a character of this class whose slot has no picture of its own yet:
+    // empty, game artwork, used by another class, or shared with another character's
+    // slot here. A shared icon was most likely drawn from an older character, so newer
+    // characters come first. Race slots that no character fills may keep sharing.
+    const mine = characters.filter(character => character.classId === classId);
+    const needsIcon = character => {
+      const column = slotOf(character)?.column;
+      if (column == null) return false;
+      const row = icons(), icon = row[column];
+      if (icon === CLASS_ICON_NONE || icon < EDITOR_CLASS_ICON) return true;
+      const here = this.tables.class.row(classId).subarray(CLASS_ICON_AT, CLASS_ICON_END).filter(value => value === icon).length;
+      return this.classIconUses(icon) > here || mine.some(other => {
+        const at = slotOf(other)?.column;
+        return at != null && at !== column && row[at] === icon;
+      });
+    };
+    const special = !!this.tables.class.row(classId)[0x58];
+    const selected = ((special ? null : [...mine].sort((a, b) => b.template - a.template).find(needsIcon)) ?? mine[0])?.template ?? 0;
     host.innerHTML = `<details class="class-list-art">
       <summary>Class-list artwork</summary>
       <div class="data-actions"><span data-character-picker></span>
         <button type="button" data-create-class-art>Use selected sprite</button>
       </div>
-      <p class="hint">Creates the class-list icon for this character’s race or sex.</p>
+      <p class="hint">Draws a class-list icon from a project character’s standing sprite, for that character’s race and sex.</p>
+      <p class="hint" data-class-art-target></p>
     </details>`;
     const create = host.querySelector('[data-create-class-art]');
+    const targetLine = host.querySelector('[data-class-art-target]');
+    const describe = template => {
+      const character = characters.find(c => c.template === template);
+      const target = character && this.classIconTarget(classId, template);
+      if (!target) return { text: 'Choose a project character.' };
+      if (target.column == null) return { text: `${character.name}’s race and sex have no class-list icon slot.` };
+      const slot = CLASS_ICON_COLUMNS[target.column], row = icons(), icon = row[target.column];
+      const sharing = CLASS_ICON_COLUMNS.filter((_, c) => c !== target.column && row[c] === icon);
+      let text;
+      if (icon === CLASS_ICON_NONE) text = `${slot} has no icon yet. A new icon is added.`;
+      else if (icon >= EDITOR_CLASS_ICON && this.classIconUses(icon) === 1) text = `${slot} has its own icon #${icon}. It is redrawn from ${character.name}.`;
+      else text = `${slot} shows #${icon}${sharing.length ? `, shared with ${sharing.join(', ')}` : icon < EDITOR_CLASS_ICON ? ' (game artwork)' : ', also used by another class'}. A new icon is added for ${slot} only.`;
+      if (target.special) text += ` This is a special class (General → Special class (one face for everyone): Yes), and the game shows the Human Male icon to every unit${target.own === 0 ? '' : `, so ${character.name}’s picture goes into Human Male`}.`;
+      return { text, slot };
+    };
+    const update = template => {
+      const info = describe(template);
+      targetLine.textContent = info.text;
+      create.textContent = info.slot ? `Make ${info.slot} icon` : 'Use selected sprite';
+      create.disabled = !!this.ctx.readOnly?.() || !info.slot;
+    };
     const picker = createPicker({
-      options: characters.map(character => ({
-        id: character.template, name: character.name, look: () => tables.templateLook(character.template),
-      })),
+      options: characters.map(character => {
+        const own = slotOf(character)?.own;
+        return {
+          id: character.template, name: `${character.name} · ${CLASS_ICON_COLUMNS[own] ?? 'no icon slot'}`,
+          look: () => tables.templateLook(character.template),
+        };
+      }),
       value: selected, emptyLabel: 'Choose a project character', allowRaw: false,
-      onChange: value => { create.disabled = !Number(value); },
+      onChange: value => update(Number(value)),
     });
     picker.setAttribute('aria-label', 'Character for class-list artwork');
     picker.disabled = !!this.ctx.readOnly?.();
-    create.disabled = picker.disabled || !selected;
+    update(selected);
+    host.querySelector('details').addEventListener('toggle', () => update(Number(picker.value)));
     host.querySelector('[data-character-picker]').append(picker);
     create.onclick = async () => {
-      const template = Number(picker.value);
+      const template = Number(picker.value), slot = describe(template).slot;
       create.disabled = true;
       try {
         if (this.ctx.pending() && !await this.ctx.saveChanges()) return;
@@ -1154,13 +1205,13 @@ export class DataEditor {
         this.ctx.onChange();
         this.renderList();
         this.renderDetail();
-        this.ctx.setStatus(`Class-list icon #${result.classIcon} saved to ${project}`);
+        this.ctx.setStatus(`Class-list icon #${result.classIcon}${slot ? ` (${slot})` : ''} saved to ${project}`);
         this.ctx.toast('Class-list artwork saved to the project. Apply the project to see it in game.');
       } catch (error) {
         this.ctx.setStatus(error.message, true);
         this.ctx.toast(error.message, true);
       } finally {
-        if (create.isConnected) create.disabled = false;
+        if (create.isConnected) update(Number(picker.value));
       }
     };
   }
@@ -1561,12 +1612,59 @@ export class DataEditor {
       ? this.picture('armament', o.id, false) : this.picture('commodity', o.id - ITEM_BASE, false) } : o);
   }
 
-  async classMenuArtOptions(field) {
+  /** The slot a project character's class-list icon goes into for a class (see class_list_art.py). */
+  classIconTarget(classId, template) {
+    const sheets = this.tables.template;
+    if (!(template > 0 && template < sheets.count)) return null;
+    const sheet = sheets.row(template), race = sheet[0x39], sex = sheet[3];
+    const special = !!this.tables.class.row(classId)[0x58];
+    if (race < 1 || race > 12 || (race === 1 && sex > 1)) return { own: null, column: null, special };
+    const own = race === 1 ? sex : race;
+    // A special class shows its first (Human Male) icon to every unit.
+    return { own, column: special ? 0 : own, special };
+  }
+
+  /** How many class-list icon slots, across every class, use this icon. */
+  classIconUses(icon) {
+    const classes = this.tables.class;
+    let uses = 0;
+    for (let i = 0; i < classes.count; i++) {
+      const row = classes.row(i);
+      for (let at = CLASS_ICON_AT; at < CLASS_ICON_END; at++) if (row[at] === icon) uses++;
+    }
+    return uses;
+  }
+
+  /** Names for class-list icons from the first class slot using them: the female name in Human Female. */
+  classIconNames() {
+    const classes = this.tables.class, names = new Map();
+    for (let i = 1; i < classes.count; i++) {
+      const row = classes.row(i);
+      let male = null;
+      for (let column = 0; column < CLASS_ICON_COLUMNS.length; column++) {
+        const icon = row[CLASS_ICON_AT + column];
+        if (icon === CLASS_ICON_NONE || names.has(icon)) continue;
+        male ??= this.name('class', i);
+        if (!male) break;
+        names.set(icon, column === 0 ? male : column === 1 ? this.editText(this.textKeys('class', i).female) || male
+          : `${male} (${CLASS_ICON_COLUMNS[column]})`);
+      }
+    }
+    return names;
+  }
+
+  classMenuArtLabels(field) {
     const labels = new Map(field.options);
     for (const [klass, icon] of Object.entries(this.menuMods?.saved?.specialClassMenuIcons ?? {})) {
       const name = this.name('class', Number(klass));
       if (name && !labels.has(icon)) labels.set(icon, name);
     }
+    for (const [icon, name] of this.classIconNames()) if (!labels.has(icon)) labels.set(icon, name);
+    return labels;
+  }
+
+  async classMenuArtOptions(field) {
+    const labels = this.classMenuArtLabels(field);
     const icons = await loadIconArchive('com_class');
     const options = [{ id: 255, name: 'None' }];
     for (const [name, texture] of icons) {
@@ -1659,7 +1757,7 @@ export class DataEditor {
       if (value < 255) {
         let selected = options.find(option => option.id === value);
         if (!selected) {
-          selected = { id: value, name: `Class menu art ${value}` };
+          selected = { id: value, name: this.classMenuArtLabels(f).get(value) || `Class menu art ${value}` };
           options.push(selected);
         }
         selected.art = async () => {
