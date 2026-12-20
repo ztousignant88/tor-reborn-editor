@@ -83,6 +83,7 @@ typedef struct {
           beastUpgrade,raiseCompanion,retainerChance,catalog,warlockPumpkin,expressiveUndead,windChance,interiorChance,smokeChance,waterChance,
           fireChance,earthChance,lightningChance,iceChance,lightChance,stepChance,woundChance,saddleChance,
           hiddenChance,pairStart,trioStart,poisonChance;
+    unsigned startStone,startSilent,finalStone,apparent;
 } RvRules;
 typedef struct {
     uint32_t id, last;
@@ -113,7 +114,9 @@ typedef struct {
         uint32_t bane;
         struct { uint8_t level, award, reserved, tag; } exit;
     };
-    uint8_t tribe;
+    /* Only nine tribes exist. Keep the private final roll alongside
+     * the attacker through suspend and Chariot, without spending a slot. */
+    uint8_t tribe:6,outcome:2;
     uint8_t fulfilled:1,bereaved:2,entrance:3,calls:2;
     /* The old assigned byte held 0 or 1. Keep that bit and carry the
      * spell qualifiers beside it through suspend and Chariot snapshots. */
@@ -126,6 +129,10 @@ _Static_assert(sizeof(RvPursuit)==24&&offsetof(RvPursuit,event)==23,"RVL1 pursui
  * Record that event plus a provisional trait (zero means none). The killer
  * in bane and any completed contract remain independent of this result. */
 enum { RV_LASHED=1, RV_FADED=2 };
+enum { RV_STONE_FADE=1, RV_APPARENT, RV_LAST_FALL };
+/* No roster marker. This byte was padding in the pending draw. An old
+ * suspended reservoir winner (debut 0) can still finish silently. */
+enum { RV_PASS=1, RV_QUIET, RV_HINT, RV_REVEAL, RV_SPOKE=128 };
 _Static_assert(RV_FADED+RV_MAX_TRAIT<=UINT8_MAX,"Rival outcome no longer fits");
 enum { RV_EXIT_TAG=0xd1 }; /* Outside the 1..100 army index in a foe key. */
 /* Committed state holds the bond result. Pending state holds the joined
@@ -160,7 +167,7 @@ typedef struct {
 /* The roster must have fewer than 50 original rows to admit a rival.
  * The final unused loss slot holds a battle roll and the last army seat
  * copied by each rival. A zeroed older suspend has no exclusions. */
-typedef struct { uint32_t roll;uint8_t avoid[RV_PARTY],reserved; } RvCallDraw;
+typedef struct { uint32_t roll;uint8_t avoid[RV_PARTY],debut; } RvCallDraw;
 _Static_assert(sizeof(RvCallDraw)==sizeof(RvLoss),"Summon draw changed suspend size");
 typedef struct {
     uint32_t tag,seed;
@@ -403,11 +410,14 @@ static int rv_decode(const uint8_t *buf,size_t len,RvArchive *out){
                 unsigned confirmed=0;
                 for(unsigned j=0;j<d->rows;j++){
                     const RvLoss *loss=d->loss+j;
-                    if(loss->tribe>9||loss->slot>=62||loss->cause>RV_LAST_CAUSE||loss->confirmed>1)return -1;
-                    confirmed+=loss->confirmed;
+                    if(loss->tribe>9||loss->slot>=62||loss->cause>RV_LAST_CAUSE||loss->confirmed>2)return -1;
+                    confirmed+=loss->confirmed==1;
                 }
                 const RvPerson *p=&d->survivor;
-                if(confirmed!=d->total||(confirmed&&(!d->armed||!d->loss[d->pick].confirmed||
+                unsigned first=d->summons.debut&~RV_SPOKE;
+                if(first>RV_REVEAL||(first>=RV_QUIET&&confirmed!=1)||(first==RV_PASS&&confirmed)||
+                   ((d->summons.debut&RV_SPOKE)&&first<RV_HINT))return -1;
+                if(confirmed!=d->total||(confirmed&&(!d->armed||d->loss[d->pick].confirmed!=1||
                    p->id!=out->campaign.serial+1||p->origin!=e->stage||p->meetings!=1||
                    !p->name[0]||!rv_person_ok(p)||p->earned[1]||p->ally)))return -1;
             }
@@ -432,7 +442,7 @@ static int rv_decode(const uint8_t *buf,size_t len,RvArchive *out){
                     !(plan->calls==1&&rv_has(&m->who,RV_MIRROR)))||
                    (plan->entrance&&plan->entrance<4)||(plan->water&&plan->air)||plan->scar>RV_LAST_CAUSE-RV_WATER||
                    (plan->scar&&(plan->air||plan->water))||
-                   plan->event>RV_FADED+RV_MAX_TRAIT)return -1;
+                   (plan->outcome&&plan->event<RV_FADED)||plan->event>RV_FADED+RV_MAX_TRAIT)return -1;
                 for(unsigned j=0;j<i;j++)if(m->seat==e->members[j].seat||m->index==e->members[j].index)return -1;
                 if((m->turn_flags&(RV_RUN|RV_STONE))==(RV_RUN|RV_STONE)||
                    !m->who.id||!rv_person_ok(&m->who)||m->seat>=seats||m->index>=50||

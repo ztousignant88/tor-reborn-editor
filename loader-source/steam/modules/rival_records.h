@@ -123,9 +123,11 @@ static int rh_pet_ok(const RhPet *p){
 }
 static int rh_valid(const RhEntry *r,const RvCampaign *cast){
     if(!r->id||r->id>cast->serial||r->last>cast->seq||!r->name[0]||!rh_safe(r->name,RV_NAME)||
-       r->length>RH_LOG||r->voice>=48||r->meetings<2||r->origin>=540||r->look.job>=164||
+       r->length>RH_LOG||r->voice>=48||!r->meetings||r->origin>=540||r->look.job>=164||
        !rh_safe(r->slayer,32)||!rh_safe(r->victim,32)||!rh_pet_ok(&r->lost)||
        !rh_pet_ok(r->pets)||!rh_pet_ok(r->pets+1)||r->seen>2||r->return_kind>RV_BEREAVED)return 0;
+    if(r->meetings==1&&(r->length!=1||r->visits[0].number!=1||r->visits[0].stage!=r->origin||
+       (r->visits[0].fate!=RH_STONE&&r->visits[0].fate!=RH_DOWN)))return 0;
     for(unsigned i=0;i<r->length;i++){
         const RhVisit *v=r->visits+i;
         if(v->stage>=540||!v->fate||v->fate>RH_SMOKE||v->number>r->meetings)return 0;

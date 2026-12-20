@@ -8,6 +8,7 @@ from . import dorgalua_xl
 from . import weapon_mods
 from . import modprep_groups
 from . import modprep_sets
+from . import custom_people
 from . import starting_status_settings as statuses
 from . import modprep_spellsets
 from . import modprep_equipperms
@@ -43,7 +44,7 @@ LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','
 FIELDS+=(random_encounters.KEY,)
 LATER_FIELDS+=(random_encounters.KEY,)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -489,6 +490,8 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  queue_key=sha(json.dumps(meta,sort_keys=True,separators=(',',':')).encode('utf-8'))[:16] if pilot else None
  if pilot and v['formationLimit'] not in (0,1):raise ValueError('Versus needs one spectator slot. Set Formation Limit to one or disable it.')
  sections=modprep_sets.ini(sets,v['equipmentSetFreeSkills'])+modprep_equipperms.ini(permissions)
+ people=custom_people.runtime(meta) if project else b''
+ sections+=custom_people.ini(people)
  sections+=custom_icon_ini(custom_icons)
  sections+=custom_classes_ini(v)
  sections+=item_text_section
@@ -501,7 +504,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if v[loadout_controls.KEY] and read is not None:sections+=loadout_controls.ini(read)
  encounters=battle_encounters.selected(v,world_map.custom(v,meta.get('editor',{}))) if project else {}
  active=action_skills_pilot or pilot or custom_icons or advanced or bool(custom_classes(v)) or any(v[k]for k in FIELDS if k not in ('modPreparation','equipmentSetBonuses','advancedBeastFamilies',world_map.EXPANSION,'genericClassBodies')) or cards_active(v) or statuses.active(v) or v['formationLimit']>0 or bool(v['enemyItemPool'] or v['enemyEquipmentOverrides']);recorded=owned.get('files',{})
- active=active or bool(item_text_section or v.get(icon_import.STOCK_SKILL_ICONS))
+ active=active or bool(item_text_section or v.get(icon_import.STOCK_SKILL_ICONS)) or bool(people)
  if not isinstance(recorded,dict)or any(k not in FILES for k in recorded):raise ValueError('Invalid installed menu runtime receipt')
  current={n:runtime_path(config,n).read_bytes()
           if (n!=rival_report.SIDECAR or n in recorded) and runtime_path(config,n).exists()
@@ -528,6 +531,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
    raise ValueError('One-time world map battles require Steam 1.0.8.0.')
   if expanded_routes and executable_hash!=battle_encounters.STEAM_HASH:
    raise ValueError('The expanded world-map road network requires the supported Steam executable.')
+  if people and executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('Warren Report People entries for project characters require Steam 1.0.8.0')
   if action_skills_pilot and not v[psp_action_skills.KEY]:
    if executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('The PSP action skill test requires Steam 1.0.8.0')
    sections+=b'\r\n[PSPActionSkills]\r\nEnabled=1\r\n'
@@ -550,6 +554,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+b'\r\n'+section+sections})
  if sets:desired[modprep_sets.FILE]=sets
  if permissions:desired[modprep_equipperms.FILE]=permissions
+ if people:desired[custom_people.FILE]=people
  if v[psp_action_skills.KEY] or action_skills_pilot:
   desired[psp_action_skills.SIDECAR] = psp_action_skills.atlases(read) if read else current[psp_action_skills.SIDECAR]
  desired.update(weapon_mods.rogue_files(v))
@@ -637,7 +642,8 @@ def info(config):
          'equipmentSetSlots':{'first':modprep_sets.FIRST,'limit':modprep_sets.LIMIT},
          'communitySpellSets':spell_sets,'spellSetSlots':{'first':modprep_spellsets.FIRST,'limit':modprep_spellsets.LIMIT},
          'communitySkillSets':skill_sets,'skillSetSlots':{'first':modprep_spellsets.FIRST,'limit':modprep_spellsets.SKILL_LIMIT},
-         'communityEquipmentPermissions':permissions,'equipmentPermissionSlots':{'first':modprep_equipperms.FIRST,'limit':modprep_equipperms.LIMIT}}
+         'communityEquipmentPermissions':permissions,'equipmentPermissionSlots':{'first':modprep_equipperms.FIRST,'limit':modprep_equipperms.LIMIT},
+         custom_people.KEY:custom_people.settings(editor.get(custom_people.KEY))}
 def validate_versus(config,name,value,meta):
  if value[versus.MOD_KEY]:
   if not name:raise ValueError('Open a project to use Versus')
@@ -702,6 +708,7 @@ def save(config,body,atomic):
   if 'communitySpellSets' in body:editor['communitySpellSets']=modprep_spellsets.settings(body['communitySpellSets'])
   if 'communitySkillSets' in body:editor['communitySkillSets']=modprep_spellsets.settings(body['communitySkillSets'],'skill')
   if 'communityEquipmentPermissions' in body:editor['communityEquipmentPermissions']=modprep_equipperms.settings(body['communityEquipmentPermissions'])
+  if custom_people.KEY in body:editor[custom_people.KEY]=custom_people.settings(body[custom_people.KEY])
   if shop_hiring.ROSTER in body:
    editor[shop_hiring.ROSTER]=shop_hiring.settings(body[shop_hiring.ROSTER])
   if shop_hiring.PLAN in body:
@@ -713,7 +720,7 @@ def save(config,body,atomic):
     if type(body[key]) is not bool:raise ValueError('Invalid shop hiring rotation setting')
     editor[key]=body[key]
   config.save_project(name,meta);return {'saved':True,'project':name,'gameChanged':False,'expandedBattleLimit':value[battle_encounters.KEY]}
- if any(k in body for k in (modprep_groups.OVERRIDES,'communityClassGroups','communityEquipmentSets','communitySpellSets','communitySkillSets','communityEquipmentPermissions')):raise ValueError('Open a project to save class groups and sets')
+ if any(k in body for k in (modprep_groups.OVERRIDES,'communityClassGroups','communityEquipmentSets','communitySpellSets','communitySkillSets','communityEquipmentPermissions',custom_people.KEY)):raise ValueError('Open a project to save class groups and sets')
  installed=settings((config.state().get('menuRuntime')or{}).get('settings'))
  if value.get(icon_import.STOCK_SKILL_ICONS) or installed.get(icon_import.STOCK_SKILL_ICONS):
   raise ValueError('Open the applied project to change its icons')

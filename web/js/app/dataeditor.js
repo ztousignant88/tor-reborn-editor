@@ -570,12 +570,60 @@ export class DataEditor {
     return 0;
   }
 
-  /** Classes page, Armament (Equipment) Set: put class `i` in expanded group `id`
-   * (#64 and up, kept in Mod Preparation settings), or take it out of any expanded
-   * group and store built-in group `id` in the class row. */
-  assignEquipmentGroup(permissions, row, f, i, id) {
-    if (id >= 64) return permissions.assign(i, id);
-    return permissions.assign(i, 0) && this.write(row, f, id);
+  /** One-byte fields whose project-owned groups or sets live in project settings
+   * instead of the row: equipment permission groups (#64+), equipment bonus sets
+   * (#7+) and class-change groups (#256+). The row keeps its built-in value, which
+   * the game falls back to. Null for every other field. */
+  expandedField(kind, f, i) {
+    const others = this.panels.others, mods = this.menuMods;
+    const move = (lists, id, target) => {
+      if (this.ctx.readOnly()) return false;
+      for (const list of lists) { const at = list.indexOf(i); if (at >= 0) list.splice(at, 1); }
+      if (target) { target.push(i); target.sort((a, b) => a - b); }
+      return true;
+    };
+    if (kind === 'class' && f.key === 'armament_equipment_set' && others?.permissions) {
+      const p = others.permissions, enabled = p.expandedEnabled && i > 0;
+      return { first: 64, enabled, label: 'Expanded groups (Others → Equipment permissions)',
+        groups: enabled ? p.groups : [], current: () => p.customFor(i)?.id, assign: id => p.assign(i, id) };
+    }
+    if (kind === 'armament' && f.key === 'equipment_set' && others?.equipmentSets) {
+      // Equipment Set Bonuses; expanded sets hold equipment below 761 only.
+      const s = others.equipmentSets, enabled = s.enabled && i > 0 && i < 761;
+      return { first: 7, enabled, label: 'Expanded sets (Others → Equipment sets)',
+        groups: enabled ? s.definitions : [],
+        current: () => enabled ? s.definitions.find(d => d.members.includes(i))?.id : undefined,
+        assign: id => {
+          const target = s.definition(id);
+          if (!enabled || id && !target) return false;
+          if (target && !target.skill) {
+            this.ctx.toast(`Choose a bonus skill for ${target.name} in Others → Equipment sets first.`, true);
+            return false;
+          }
+          return move(s.definitions.map(d => d.members), id, target?.members);
+        } };
+    }
+    if (kind === 'template' && f.key === 'class_set' && mods) {
+      // Community class-change groups apply while Special Class Change is on.
+      const enabled = !!(mods.info?.project && mods.value.specialClassChange) && i > 0;
+      const groups = () => mods.communityGroups ?? [];
+      return { first: 256, enabled, label: 'Project class-change groups (Integrated Mods → Mod Preparation)',
+        groups: enabled ? groups() : [],
+        current: () => enabled ? groups().find(g => g.templates.includes(i))?.id : undefined,
+        assign: id => {
+          const target = groups().find(g => g.id === id);
+          if (!enabled || id && !target) return false;
+          return move(groups().map(g => g.templates), id, target?.templates);
+        } };
+    }
+    return null;
+  }
+
+  /** Put row `i` in project group `id`, or take it out of every project group and
+   * store built-in value `id` in the row. */
+  assignExpanded(expanded, row, f, id) {
+    if (id >= expanded.first) return expanded.assign(id);
+    return expanded.assign(0) && this.write(row, f, id);
   }
 
   write(row, f, value) {
@@ -1539,13 +1587,11 @@ export class DataEditor {
           : 'This operation does not use a mapped formula profile for its current process and value type.' };
     }
     const set = f.ref === 'skillSet' ? this.panels.skillset : f.ref === 'spellSet' ? this.panels.spellset : null;
-    // Expanded equipment groups (#64 and up) are Mod Preparation settings, not the
-    // class byte. The byte keeps the built-in group, which the game falls back to.
-    const permissions = kind === 'class' && f.key === 'armament_equipment_set' ? this.panels.others?.permissions : null;
+    const expanded = set ? null : this.expandedField(kind, f, i);
     const wrap = document.createElement('label');
     wrap.className = 'field';
     wrap.title = labelHelp(f.label, dataFieldHelp(kind, f));
-    const read = () => set ? set.groupFor(i) : permissions?.customFor(i)?.id ?? this.read(row, f);
+    const read = () => set ? set.groupFor(i) : expanded?.current() ?? this.read(row, f);
     const value = read();
     const changed = this.fieldChanged(i, f, kind) ? '<span class="changed">●</span>' : '';
     const dropChance = kind === 'armament' && f.key === 'equip_drop_chance' ? document.createElement('small') : null;
@@ -1554,8 +1600,8 @@ export class DataEditor {
     const commit = (val) => {
       const resolve = () => this.tables[kind].row(i).subarray(f.offset, f.offset + f.size);
       const before = set ? null : resolve().slice();
-      const grouped = permissions && (Number(val) >= 64 || !!permissions.customFor(i));
-      if (set ? set.assign(i, Number(val)) : grouped ? this.assignEquipmentGroup(permissions, row, f, i, Number(val)) : this.write(row, f, val)) {
+      const grouped = !!expanded && (Number(val) >= expanded.first || expanded.current() !== undefined);
+      if (set ? set.assign(i, Number(val)) : grouped ? this.assignExpanded(expanded, row, f, Number(val)) : this.write(row, f, val)) {
         if (before && (!grouped || resolve().some((b, n) => b !== before[n]))) this.rememberDataBytes([{resolve,before,after:resolve().slice()}]);
         if (dropChance) dropChance.textContent = formatDropChance(this.read(row, f));
         this.ctx.onChange();
@@ -1625,10 +1671,10 @@ export class DataEditor {
     } else if (f.type === 'enum') {
       control = document.createElement('select');
       const options = projectArtOptions(kind, f, this.ctx.tables()?.customCharacters);
-      const expanded = permissions?.expandedEnabled && i > 0 ? permissions.groups : [];
-      const known = options.some(([v]) => v === value) || expanded.some(g => g.id === value);
+      const extra = expanded?.groups ?? [];
+      const known = options.some(([v]) => v === value) || extra.some(g => g.id === value);
       control.innerHTML = options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')
-        + (expanded.length ? `<optgroup label="Expanded groups (Others → Equipment permissions)">${expanded.map(g =>
+        + (extra.length ? `<optgroup label="${esc(expanded.label)}">${extra.map(g =>
           `<option value="${g.id}" ${g.id === value ? 'selected' : ''}>${esc(g.name)} (#${g.id})</option>`).join('')}</optgroup>` : '')
         + (known ? '' : `<option value="${value}" selected>Unknown (${value})</option>`);
       control.onchange = () => commit(control.value);

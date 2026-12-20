@@ -35,6 +35,7 @@ from backend import generic_class_bodies
 from backend import integrated_content
 from backend import battle_encounters
 from backend import guest_retreats
+from backend import character_names
 from backend import map_backdrops
 from backend import world_map
 from backend import weapon_mods
@@ -1627,6 +1628,8 @@ class Handler(SimpleHTTPRequestHandler):
                 guest_files.update(retreats)
                 guest_files.update(f"event/chapter/chapter_{battle_encounters.CHAPTERS[c-1]}.dat"
                                    for chapters in guests.values() for c in chapters)
+            # Dialogue names for project characters and editor-made unit names.
+            generated.update(character_names.project(effective, meta.get("editor", {}).get("customCharacters")))
         return value, generated, class_files, weapon_files, set_files, ai_files, runtime_payload, read, item_text_section
 
     def _export_class_change(self):

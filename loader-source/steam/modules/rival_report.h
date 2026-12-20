@@ -10,7 +10,7 @@ enum { RW_FIRST=2, RW_KEY=0x6000,
        RW_ICON=9086, RW_ROW=0x70, RW_INDEX_SIZE=0x808 };
 _Static_assert(0x5df8+(RW_FIRST+RH_CAP)*8<=0x6400,"Report rows would overwrite filter");
 static const char rw_label[]="Rivals";
-static const char rw_hint[]="Read accounts of foes who have crossed your path more than once.";
+static const char rw_hint[]="Read the accounts of rivals who have faced the Order.";
 static struct {
     uint8_t *master,*root,*list;
     uint8_t rows[RH_CAP][56];
@@ -183,13 +183,13 @@ static const char *rw_full(void *wr,unsigned id){
 static unsigned rw_marker(void *wr,unsigned id){
     if(rw_owns(wr)){
         unsigned i=id-RW_FIRST;
-        return i>=rh_count?0:rh_entries[i].seen==1?0:rh_entries[i].seen==2?2:1;
+        return i>=rh_count?0:rh_entries[rh_order[i]].seen==1?0:rh_entries[rh_order[i]].seen==2?2:1;
     }
     return ((unsigned(*)(void*,unsigned))(mm_base+0x489830))(wr,id);
 }
 static void rw_read(void *wr,unsigned id){
     if(rw_owns(wr)){
-        if(id-RW_FIRST<rh_count)rh_entries[id-RW_FIRST].seen=1;
+        if(id-RW_FIRST<rh_count)rh_entries[rh_order[id-RW_FIRST]].seen=1;
         return;
     }
     ((void(*)(void*,unsigned))(mm_base+0x488770))(wr,id);

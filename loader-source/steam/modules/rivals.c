@@ -1184,6 +1184,21 @@ static RvMember *rv_partner(const uint8_t *ch){return rv_bonded_actor(ch,2);}
 /* The enemy death roll reads the entry synchronously at 39fa80.
  * Supply one temporary row at that call, leaving Steal's handler, the
  * native RNG, bags, Chariot and the Stilled/exorcised gate in charge. */
+/* One draw for a given rival and encounter. Preview, loot, a repeated
+ * lethal hit and settlement must agree even on a multi-target blow. */
+static unsigned rv_final_draw(const RvMember *m){
+    uint32_t s=rv_cast.seed^rv_pending.signature^0xa638e671u^(m->who.id*0x9e3779b9u);
+    rv_next(&s);
+    return rv_next(&s)%100;
+}
+static unsigned rv_verdict(const RvMember *m){
+    unsigned roll=rv_final_draw(m);
+    if(roll<rv_rules.finalStone)return RV_STONE_FADE;
+    return rv_rules.test||roll<rv_rules.finalStone+rv_rules.apparent?RV_APPARENT:RV_LAST_FALL;
+}
+static int rv_uses_stone(const RvMember *m){
+    return m->who.meetings&&!rv_form(&m->who)&&rv_verdict(m)==RV_STONE_FADE;
+}
 static int rv_roll_gear(void *manager,const uint8_t *entry,uint8_t *unit,uint32_t *rng){
     uint8_t copy[RV_ROW];
     if(entry&&unit&&rv_live&&rv_pending.arrived&&!rv_pending.settled){
@@ -1196,7 +1211,8 @@ static int rv_roll_gear(void *manager,const uint8_t *entry,uint8_t *unit,uint32_
             unsigned k=rv_pet_key(&rv_pending,ch);
             if(k<RV_PETS&&rv_pet_kind(&rv_pending,k)==RV_SWORN)m=rv_partner(ch);
         }
-        if(m&&m->who.meetings&&rv_weapon_tier(&m->who)){
+        if(m&&m->who.meetings&&rv_weapon_tier(&m->who)&&
+           (m->slot!=unit[VS_UNIT_SLOT]||!rv_uses_stone(m))){
             memcpy(copy,entry,sizeof copy);
             rv_weapon_drop(ch,&m->who,copy);
             entry=copy;
@@ -1326,7 +1342,7 @@ static void rv_record_finish(const uint8_t *ch,unsigned cause){
     if(!pool||ch!=pool+m->slot*VS_UNIT_STRIDE+VS_CHARACTER)return;
     unsigned shift=2*(unsigned)(m-rv_pending.members);
     RvPursuit *plan=rv_pending.plans+(m-rv_pending.members);
-    plan->bane=0;plan->tribe=0;
+    plan->bane=0;plan->tribe=0;plan->outcome=0;
     if(rv_trace_encounters&&cause){
         char line[224];
         snprintf(line,sizeof line,"Rivals: lethal hit, stage %u, soldier %u, slot %u, path %u, action %u, id %u, effect %u, spell cause %u, credited %s.\r\n",
@@ -1510,6 +1526,22 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         else if(any){
             RvDiscovery *d=&rv_pending.discovery;
             *d=(RvDiscovery){.tag=RV_DISCOVERY,.rows=d->rows,.seed=d->seed,.armed=1,.summons=d->summons};
+            d->summons.debut=0;
+        }else{
+            /* Undo a death on a pre-suspend turn without a full snapshot. */
+            RvDiscovery *d=&rv_pending.discovery;
+            for(unsigned j=0;j<d->rows;j++){
+                RvLoss *l=d->loss+j;
+                if(!l->confirmed||l->slot>=battle_capacity_unit_count())continue;
+                const uint8_t *ch=pool+l->slot*VS_UNIT_STRIDE+VS_CHARACTER;
+                if(ch[8]!=2||ch[9]!=j||!rv_u16(ch+0x10))continue;
+                if(l->confirmed==1&&d->pick==j){
+                    d->total=0;d->survivor=(RvPerson){0};d->summons.debut=0;
+                    for(unsigned k=0;k<d->rows;k++)if(d->loss[k].confirmed==1)d->loss[k].confirmed=2;
+                }
+                if(d->summons.debut==RV_PASS)d->summons.debut=0;
+                *l=(RvLoss){0};
+            }
         }
         if(!rv_pending.arrived)return;
     }
@@ -1531,7 +1563,7 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         if(seen&&!ambiguous)memcpy(rv_pending.plans,saved_plans,sizeof saved_plans);
         else for(unsigned i=0;i<rv_pending.count;i++){
             RvPursuit *p=rv_pending.plans+i;
-            p->bane=0;p->tribe=0;p->fulfilled=0;p->event=0;p->air=0;p->water=0;p->scar=0;p->bereaved=0;
+            p->bane=0;p->tribe=0;p->fulfilled=0;p->event=0;p->outcome=0;p->air=0;p->water=0;p->scar=0;p->bereaved=0;
         }
     }
     for(unsigned k=0;k<RV_PETS;k++)if(rv_pet_joined(&rv_pending,k)){
@@ -1575,6 +1607,7 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
             m->turn_flags&=~(RV_LEFT|RV_SENT);
             if(rv_pending.plans[i].exit.tag==RV_EXIT_TAG)rv_pending.plans[i].bane=0;
         }
+        if(rv_matches(m,ch)&&unit[0x10]&&rv_u16(ch+0x10))m->turn_flags&=~RV_FAREWELL;
         unsigned result=(cause>>(2*i))&3u;
         RvPursuit *plan=rv_pending.plans+i;
         if((!seen||ambiguous)&&(rv_has(&m->who,RV_DARK_CALL)||rv_has(&m->who,RV_MIRROR))){
@@ -1582,7 +1615,9 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
             else if(any)plan->calls=0;
         }
         int faded=plan->event>=RV_FADED&&!unit[0x10]&&ch[9]==255;
-        if(plan->event>=RV_FADED&&!faded&&(!rv_matches(m,ch)||rv_u16(ch+0x10)))plan->event=0;
+        if(plan->event>=RV_FADED&&!faded&&(!rv_matches(m,ch)||rv_u16(ch+0x10))){
+            plan->event=0;plan->outcome=0;
+        }
         if(faded||(rv_matches(m,ch)&&!rv_u16(ch+0x10))||
            (result==RV_EXORCISED&&rv_form(&m->who)&&ch[9]==255&&!unit[0x10]))
             rv_pending.finishes|=(uint8_t)(result<<(2*i));
@@ -2236,16 +2271,30 @@ static unsigned rv_gain_trait(RvPerson *p,const uint8_t *u,int hurt,uint32_t *se
        rv_offer(p,&rv_rules,3))return 3;
     return rv_progress(p,&rv_rules,seed,p->last_level,hurt,rv_allows,&known);
 }
-/* Each distinct confirmed casualty gets an equal chance, regardless of
- * kill order. Reservoir sampling keeps only one complete native identity
- * while Reborn clears the dead. This does not touch the campaign RNG.
- * The draw is provisional until the final timeline reaches spoils. */
+/* Draw only when a genuine original soldier falls. One chance in the
+ * remaining field gives every soldier equal odds on a rout, yet never
+ * replaces a name after the player has heard it. Include other casualties
+ * of the same blow until their own fade is processed. */
+static unsigned rv_contenders(const uint8_t *u,const RvDiscovery *d){
+    const uint8_t *pool=rv_primary();
+    const uint8_t *rows=rv_scene?rv_ptr(rv_scene+0x1da68):NULL;
+    unsigned n=1;
+    if(!pool||!rows||!mm_readable(rows,d->rows*RV_ROW))return n;
+    for(unsigned k=0;k<battle_capacity_unit_count();k++){
+        const uint8_t *other=pool+k*VS_UNIT_STRIDE,*ch=other+VS_CHARACTER;
+        if(other==u||!other[0x10]||other[VS_UNIT_SLOT]!=k||ch[8]!=2||ch[0x50]!=2||
+           ch[10]||ch[9]>=d->rows||d->loss[ch[9]].confirmed)continue;
+        const uint8_t *row=rows+ch[9]*RV_ROW;
+        if(rv_ordinary(row)&&rv_u16(row+2)==rv_u16(ch)&&row[6]==ch[0x49])n++;
+    }
+    return n;
+}
 static void rv_origin_fall(const uint8_t *u,int final_board){
     if(!rv_original_actor(u))return;
     const uint8_t *ch=u+VS_CHARACTER;
     RvDiscovery *d=&rv_pending.discovery;
     RvLoss *loss=d->loss+ch[9];
-    if(loss->confirmed||rv_cast.serial>=0x7fffffff)return;
+    if(d->total||d->summons.debut||loss->confirmed||rv_cast.serial>=0x7fffffff)return;
     /* A final enemy sometimes goes straight to rewards, without a fade.
      * Require a witnessed lethal hit in that case. */
     if(!loss->cause||loss->slot!=u[VS_UNIT_SLOT]){
@@ -2264,17 +2313,32 @@ static void rv_origin_fall(const uint8_t *u,int final_board){
     rv_return_row(p.row,row);
     p.row[0x98]=ch[0x4d];
     if(!rv_can_deploy(&p))return;
-    loss->confirmed=1;
-    if(rv_next(&d->seed)%++d->total)return;
-    d->pick=ch[9];
-    /* Keep growth rolls independent of who wins the reservoir. Evaluate
-     * trait compatibility while the soldier's actual skills still exist. */
-    uint32_t seed=d->seed^p.id*0x9e3779b9u;
+    /* A passed-over defeat is final on this timeline. Use the encounter
+     * seed and casualty count, never an engine or preview RNG. */
+    unsigned tried=0;
+    for(unsigned j=0;j<d->rows;j++)tried+=d->loss[j].confirmed==2;
+    uint32_t draw=d->seed;
+    for(unsigned j=0;j<tried;j++)rv_next(&draw);
+    loss->confirmed=2;
+    if(rv_next(&draw)%rv_contenders(u,d))return;
+    if(!rv_survives(&p,&rv_rules,&draw,1)){d->summons.debut=RV_PASS;return;}
+    unsigned roll=rv_next(&draw)%100;
+    unsigned kind=final_board?RV_QUIET:roll<rv_rules.startStone?RV_REVEAL:
+        roll<rv_rules.startStone+rv_rules.startSilent||!rv_rules.lines?RV_QUIET:RV_HINT;
+    d->summons.debut=(uint8_t)kind;
+    d->pick=ch[9];d->total=1;loss->confirmed=1;
+    uint32_t seed=rv_next(&draw)^p.id*0x9e3779b9u;
     p.personality=(uint8_t)(rv_next(&seed)%4);
-    p.meetings=1;p.scars=1;
-    if(!(loss->cause==RV_AIR&&rv_take_wind(&p,&seed))&&
-       !(loss->cause==RV_WATER&&rv_take_tide(&p,&seed))&&
-       !rv_take_scar(&p,loss->cause,0,&seed))rv_gain_trait(&p,u,1,&seed);
+    p.meetings=1;
+    if(kind==RV_REVEAL){
+        p.last_fate=RV_SHIFTED;
+        rv_gain_trait(&p,u,0,&seed);
+    }else{
+        p.scars=1;
+        if(!(loss->cause==RV_AIR&&rv_take_wind(&p,&seed))&&
+           !(loss->cause==RV_WATER&&rv_take_tide(&p,&seed))&&
+           !rv_take_scar(&p,loss->cause,0,&seed))rv_gain_trait(&p,u,1,&seed);
+    }
     d->survivor=p;
 }
 static void rv_promote(const uint8_t *pool){
@@ -2287,24 +2351,33 @@ static void rv_promote(const uint8_t *pool){
     /* The native cleanup can clear the original slot before rewards.
      * A living, recruited, or substituted soldier cannot claim this fall. */
     int cleared=!u[0x10]&&ch[9]==255;
+    int fled=(d->summons.debut&~RV_SPOKE)==RV_REVEAL&&!u[0x10]&&rv_u16(ch+0x10)==1;
     if(!cleared&&
-       (ch[8]!=2||ch[9]!=d->pick||ch[0x50]!=2||rv_u16(ch+0x10)||
+       (ch[8]!=2||ch[9]!=d->pick||ch[0x50]!=2||(!fled&&rv_u16(ch+0x10))||
         rv_u16(ch)!=rv_u16(p.row+2)||ch[0x49]!=p.row[6]))return;
     unsigned seat=0;
     while(seat<rv_rules.cast&&rv_cast.cast[seat].id)seat++;
     if(seat==rv_rules.cast||!rv_person_ok(&p)||p.id!=rv_cast.serial+1)return;
-    /* Recovery is rolled once per battle, with no veteran bonus yet. */
-    p.meetings=0;
-    if(!rv_survives(&p,&rv_rules,&rv_cast.seed,1))return;
-    p.meetings=1;p.last=rv_cast.seq;
+    /* Old suspends may still have a provisional silent candidate. */
+    unsigned debut=d->summons.debut&~RV_SPOKE;
+    if(!debut){
+        p.meetings=0;
+        if(!rv_survives(&p,&rv_rules,&rv_cast.seed,1))return;
+        p.meetings=1;
+    }
+    p.last=rv_cast.seq;
     rv_cast.last=rv_cast.seq;rv_cast.serial=p.id;
     rv_cast.cast[seat]=p;
     rv_cast.seconds[seat]=(RvSecond){0};
     const RvPursuit first={.bane=loss->bane,.tribe=loss->tribe};
+    /* The blow still cost them the field. A stone spares their life,
+     * not their pride. Remember the assailant without earning a scar. */
     rv_memory_for(seat,&p,&first,1);
+    if(debut==RV_REVEAL||(debut==RV_HINT&&(d->summons.debut&RV_SPOKE)))
+        rh_first(&p,debut==RV_REVEAL);
     if(rv_rules.test||rv_trace_encounters)rv_log("survived from original enemy roster",rv_pending.stage,p.id,d->pick);
 }
-/* Mode 2, before the engine retires a defeated actor. Require a genuine
+/* At lethal resolution, before loot, motion or actor removal. Require a genuine
  * lethal event for this exact slot on the live board. A projection, an
  * unexplained missing unit, or a Stilled rival cannot qualify. */
 static void rv_capture_fall(uint8_t *u){
@@ -2328,7 +2401,10 @@ static void rv_capture_fall(uint8_t *u){
     p.last_fate=cause==RV_TICK?RV_POISONED:cause==RV_HIT?RV_STRUCK:RV_FELL;
     if(p.meetings<65535)p.meetings++;
     uint32_t seed=rv_cast.seed^e->signature^(p.id*0x9e3779b9u);
-    plan->event=(uint8_t)(RV_FADED+rv_gain_trait(&p,u,1,&seed));
+    plan->outcome=rv_verdict(m);
+    int stone=plan->outcome==RV_STONE_FADE;
+    if(stone)p.last_fate=RV_SHIFTED;
+    plan->event=(uint8_t)(RV_FADED+rv_gain_trait(&p,u,!stone,&seed));
 }
 /* A confirmed withdrawal can lose its roster index before spoils. Check
  * trait eligibility against the intact actor now. Keep only the proposed
@@ -2400,6 +2476,8 @@ static void rv_conclude(uint8_t *pool,const char *source){
             if(u[VS_CHARACTER+9]==j)rv_origin_fall(u,1);
         }
     }
+    unsigned outcome[RV_PARTY]={0};
+    for(unsigned i=0;i<e->count;i++)outcome[i]=e->plans[i].outcome?e->plans[i].outcome:rv_verdict(e->members+i);
     if(!rv_settle(&rv_cast,e))return;
     if(promotion)rv_promote(pool);
     if(e->arrived){
@@ -2466,7 +2544,9 @@ static void rv_conclude(uint8_t *pool,const char *source){
             unsigned hp=faded?0:rv_u16(ch+0x10),maximum=faded?0:rv_u16(ch+0x12e);
             /* A live withdrawal removes the actor from the board with HP
              * remaining. It must never make a death roll or earn a scar. */
-            int escaped=!unit[0x10]&&hp&&(m->turn_flags&(RV_SENT|RV_LEFT));
+            int stone=plan->outcome==RV_STONE_FADE&&!rv_form(&p)&&
+                      (!hp||(!unit[0x10]&&hp==1));
+            int escaped=stone||(!unit[0x10]&&hp&&(m->turn_flags&(RV_SENT|RV_LEFT)));
             int fallen=!escaped&&(!unit[0x10]||!hp);
             if(rv_rules.test)rv_log("final HP",e->stage,p.id,hp);
             /* Only the confirmed exorcism above ends an undead rivalry.
@@ -2478,27 +2558,27 @@ static void rv_conclude(uint8_t *pool,const char *source){
                 continue;
             }
             if(dst->id==p.id&&p.meetings){
-                unsigned kind=escaped?(rv_exit_record(m)):!fallen?RH_OUT:
+                unsigned kind=stone?RH_STONE:escaped?(rv_exit_record(m)):!fallen?RH_OUT:
                     form?RH_STILL:((e->finishes>>(2*i))&3u)==RV_TICK?RH_POISON:RH_DOWN;
                 rh_observe(pool,i,kind,faded?p.last_level:ch[0x4a]);
             }
             if(form)p.former=(uint8_t)rv_original_job(&p);
-            else if(!rv_survives(&p,&rv_rules,&rv_cast.seed,fallen)){
+            else if(fallen&&outcome[i]==RV_LAST_FALL){
                 rv_cast.memory[m->seat]=(RvMemory){0};
                 rv_cast.seconds[m->seat]=(RvSecond){0};
                 memset(dst,0,sizeof *dst);rv_log("fallen",e->stage,p.id,p.meetings);
                 continue;
             }
-            unsigned cause=hp?RV_UNKNOWN:(e->finishes>>(2*i))&3u;
+            unsigned cause=(hp||stone)?RV_UNKNOWN:(e->finishes>>(2*i))&3u;
             p.last=rv_cast.seq;
             if(form&&fallen)p.last_fate=RV_STILLED;
-            else if(escaped)p.last_fate=rv_exit_fate(m);
+            else if(escaped)p.last_fate=stone?RV_SHIFTED:rv_exit_fate(m);
             else p.last_fate=!fallen?RV_WITHDREW:cause==RV_TICK?RV_POISONED:cause==RV_HIT?RV_STRUCK:RV_FELL;
             if(!faded)p.last_level=ch[0x4a];
             if(e->packs[i].joined)rv_bond_result(&p,e,pool,i);
             if(fallen&&p.scars<65535)p.scars++;
             if(p.meetings<65535)p.meetings++;
-            rv_remember(i,&p,fallen&&!hp);
+            rv_remember(i,&p,stone||(fallen&&!hp));
             if(rv_trace_encounters&&fallen&&!hp)
                 rv_log(plan->air?"final timeline Air":"final timeline cause",e->stage,p.id,plan->air?rv_rules.windChance:cause);
             unsigned saddle=0;
@@ -2621,6 +2701,10 @@ static void rv_install(const wchar_t *config,int expanded){
     rv_rules.k=(x-(unsigned)(l)<=(unsigned)((h)-(l)))?x:d; } while(0)
     RV_READ(story,40,0,100);RV_READ(scaled,40,0,100);RV_READ(random,50,0,100);
     RV_READ(returnChance,80,0,100);RV_READ(doubleChance,20,0,100);RV_READ(thirdChance,10,0,100);
+    RV_READ(startStone,50,0,100);RV_READ(startSilent,25,0,100);
+    RV_READ(finalStone,50,0,100);RV_READ(apparent,20,0,100);
+    if(rv_rules.startSilent>100-rv_rules.startStone)rv_rules.startSilent=100-rv_rules.startStone;
+    if(rv_rules.apparent>100-rv_rules.finalStone)rv_rules.apparent=100-rv_rules.finalStone;
     RV_READ(recovery,65,0,100);RV_READ(legend,8,0,100);RV_READ(intermediate,70,0,100);
     RV_READ(slots,6,1,6);RV_READ(points,12,1,12);RV_READ(cast,3,1,RV_CAST);RV_READ(extras,3,1,3);
     RV_READ(companion,30,0,100);RV_READ(rareCompanion,4,0,100);
@@ -2688,6 +2772,9 @@ static void rv_install(const wchar_t *config,int expanded){
         {0x44ac5a,0x354130,(void *)rv_consume_cast},
         {0x4552ea,0x341eb0,(void *)rv_land},{0x4556b1,0x341eb0,(void *)rv_land},
         {0x44d52c,0x451c40,(void *)rv_hit_value},
+        {0x454bbb,0x33e240,(void *)rv_hit_fall},{0x3b550d,0x3ab5f0,(void *)rv_post_hit},
+        {0x3b2d41,0x33e240,(void *)rv_direct_fall},{0x342248,0x33e240,(void *)rv_direct_fall},
+        {0x343d44,0x39fc00,(void *)rv_guest_loot},
         {0x341edc,0x334140,(void *)rv_damage},{0x3936e8,0x33d770,(void *)rv_periodic},
         {0x44c234,0x44b300,(void *)rv_cast_results},
         {0x449439,0x44ba00,(void *)rv_instant_results},
@@ -2701,6 +2788,12 @@ static void rv_install(const wchar_t *config,int expanded){
     };
     unsigned first=psp_owns_planner?1u:0u;
     unsigned count=sizeof hooks/sizeof *hooks-(expanded?5u:0u);
+    const uint8_t *flight=mm_base+0x68c1a0;
+    if(rv_ptr(flight+0x10)!=mm_base+0x3b6060||rv_ptr(flight+0x20)!=mm_base+0x3b15b0||
+       rv_ptr(flight+0x30)!=mm_base+0x3b5ec0||rv_ptr(mm_base+0x68bc08)!=mm_base+0x3b6210){
+        mm_log("Rivals: incompatible retreat jobs. Disabled.\r\n");return;
+    }
+    rv_flight_init(flight);
     uint8_t *death_tick=mm_base+0x694010,*original=mm_base+0x4cf600;
     void *replacement=(void *)rv_death_tick;
     if(rv_ptr(death_tick)!=original||rv_ptr(death_tick-8)!=mm_base+0x4cf280||

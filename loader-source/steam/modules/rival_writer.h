@@ -151,9 +151,26 @@ static const char *rh_trait_detail(unsigned id){
     default:return NULL;
     }
 }
+/* Project the ledger into two groups without moving any saved records.
+ * The last witnessed fate is authoritative, never the private living cast. */
+static unsigned rh_order[RH_CAP];
+static unsigned rh_latest(const RhEntry *r){
+    return r->length?r->visits[r->length-1].fate:0;
+}
+static int rh_downed(const RhEntry *r){
+    unsigned f=rh_latest(r);
+    return f==RH_DOWN||f==RH_POISON||f==RH_BANISH||f==RH_STILL;
+}
+static const char *rh_status(const RhEntry *r){
+    if(!r->length)return "Unknown";
+    if(rh_latest(r)==RH_STILL)return "Stilled";
+    if(rh_latest(r)==RH_BANISH)return "Exorcised";
+    return rh_downed(r)?"Dead":"Alive";
+}
 static void rh_write(unsigned i){
     RwAccount *dst=rw_book+i;
-    const RhEntry *r=rh_entries+i;
+    unsigned ix=rh_order[i];
+    const RhEntry *r=rh_entries+ix;
     memset(dst,0,sizeof *dst);
     if(i>=rh_count){
         strcpy(dst->label,"No rivals recorded");
@@ -164,10 +181,14 @@ static void rh_write(unsigned i){
     const char *job=rh_job(r->look);
     rh_copy(dst->name,sizeof dst->name,r->name);
     int duplicate=0;
-    for(unsigned j=0;j<rh_count;j++)if(j!=i&&!strcmp(r->name,rh_entries[j].name)&&
+    for(unsigned j=0;j<rh_count;j++)if(j!=ix&&!strcmp(r->name,rh_entries[j].name)&&
             !strcmp(job,rh_job(rh_entries[j].look)))duplicate=1;
     snprintf(dst->label,sizeof dst->label,"%s, %s",r->name,job);
-    if(duplicate)snprintf(dst->label,sizeof dst->label,"%s, %s (%03u)",r->name,job,i+1);
+    if(duplicate)snprintf(dst->label,sizeof dst->label,"%s, %s (%03u)",r->name,job,ix+1);
+    if(rh_downed(r)){
+        size_t n=strlen(dst->label);
+        snprintf(dst->label+n,sizeof dst->label-n,"   (%s)",rh_status(r));
+    }
     RhWriter w={.out=dst->account,.left=sizeof dst->account,
                 .seed=r->id*0x45d9f3bu^((uint32_t)r->origin<<16)^rv_sum(r->name,strlen(r->name))};
     unsigned race=rh_race_index(r->look.tid);
@@ -175,6 +196,12 @@ static void rh_write(unsigned i){
     unsigned origin=r->origin,first=r->visits[0].stage;
     w.slot['n']=r->name;w.slot['o']=rh_place(origin);w.slot['r']=rh_place(first);
     unsigned paired=last&&r->visits[0].number==2;
+    if(last&&r->meetings==1){
+        if(last->fate==RH_STONE)
+            rh_add(&w,"%s faced the Order at %s. Though sorely wounded, the soldier broke a Shift Stone and escaped.",r->name,rh_place(origin));
+        else
+            rh_add(&w,"At %s, %s fell before the Order. Those who stood near enough to hear the soldier speak carried word of the death back to camp.",rh_place(origin),r->name);
+    }else{
     RH_LINE("",rh_origins[paired],1);
     if(paired){
         unsigned same=!strcmp(rh_place(origin),rh_place(first));
@@ -255,7 +282,7 @@ static void rh_write(unsigned i){
                 (legend==RV_RING&&r->return_kind==RV_UNBURIED)||
                 (legend==RV_ROOD&&r->return_kind==RV_REDEEMED)||
                 (legend==RV_HOLLOW&&r->return_kind==RV_HOLLOWED);
-            deed=rh_deed_line(&w,r,legend,rh_deeds+i);
+            deed=rh_deed_line(&w,r,legend,rh_deeds+ix);
             if(!told&&!deed)
                 RH_LINE(RW_P,rv_legend_text[legend].account,107+legend);
         }else if(!r->return_kind&&!r->lost.kind){
@@ -272,12 +299,14 @@ static void rh_write(unsigned i){
             RH_LINE(RW_P,rh_actions[0],75+last->number);
             if(last->fate==RH_STILL)RH_LINE(" ",rh_ends[RH_STILL-1],79);
         }else if(last->fate==RH_SIGHT){
-            if((!paired||last->number!=2)&&(!deed||rh_deeds[i].stage!=last->stage))
+            if((!paired||last->number!=2)&&(!deed||rh_deeds[ix].stage!=last->stage))
                 rh_add(&w,RW_P "Our most recent encounter with %s was at %s.",r->name,rh_place(last->stage));
         }else RH_LINE(RW_P,rh_ends[last->fate-1],80+last->number);
     }
+    }
     rh_add(&w,RW_P "%s",job);
     if(r->level)rh_add(&w,"   Lv. %u",r->level);
+    rh_add(&w,"   %s",rh_status(r));
     rh_add(&w,RW_P "Traits");
     unsigned listed=0;
     for(unsigned j=0;j<RV_SLOTS;j++){
@@ -314,7 +343,8 @@ static void rh_write(unsigned i){
                    b->state==RV_RECRUITED?" (joined the Order)":b->state==RV_MISSING?" (whereabouts unknown)":"");
         }
     }
-    rh_add(&w,RW_P "Encounters   %u" RW_BR "1. %s",r->meetings,rh_place(origin));
+    rh_add(&w,RW_P "Encounters   %u",r->meetings);
+    if(!r->length||r->visits[0].number!=1)rh_add(&w,RW_BR "1. %s",rh_place(origin));
     for(unsigned j=0;j<r->length;j++){
         const RhVisit *v=r->visits+j;
         rh_add(&w,RW_BR "%u. %s   %s",v->number,rh_place(v->stage),rh_result(v->fate));
@@ -322,6 +352,9 @@ static void rh_write(unsigned i){
 }
 static void rh_prepare(void){
     rw_total=rh_count?rh_count:1;
+    unsigned n=0;
+    for(int down=0;down<=1;down++)for(unsigned j=0;j<rh_count;j++)
+        if(rh_downed(rh_entries+j)==down)rh_order[n++]=j;
     for(unsigned i=0;i<rw_total;i++)rh_write(i);
 }
 #undef RH_LINE

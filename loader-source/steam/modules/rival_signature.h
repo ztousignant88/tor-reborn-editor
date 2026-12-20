@@ -22,7 +22,7 @@ static const RhTile *rh_tile(unsigned actor,unsigned code,unsigned frame){
 }
 static const RhTile *rh_face_for(unsigned index){
     if(index>=rh_count)return NULL;
-    RhLook a=rh_entries[index].look;
+    RhLook a=rh_entries[rh_order[index]].look;
     const RhArt *art=rh_art_for(a);
     if(!art)return NULL;
     unsigned c=a.colour<7?a.colour:0;
@@ -66,7 +66,7 @@ static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned f
     memcpy(out+80,art+START+80,16);
     for(unsigned step=16;step<2048*256;step*=2)memcpy(out+80+step,out+80,step);
     if(i>=rw_total)return;
-    const RhEntry *r=rh_entries+i;
+    const RhEntry *r=rh_entries+rh_order[i];
     const RhTile *party[3]={0};
     unsigned space=0;
     for(unsigned j=0;j<3&&i<rh_count;j++){
@@ -75,7 +75,7 @@ static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned f
         RhLook a=b?b->look:r->look;
         const RhArt *artwork=rh_art_for(a);
         if(!artwork)continue;
-        unsigned phase=b&&b->state==RV_SLAIN?3:frame;
+        unsigned phase=(b?b->state==RV_SLAIN:rh_downed(r))?3:frame;
         const RhTile *tile=rh_tile(artwork->actor,a.colour,phase);
         if(!tile)tile=rh_tile(artwork->actor,artwork->fixed==255?0:artwork->fixed,phase);
         if(tile){party[j]=tile;space+=tile->w+8;}

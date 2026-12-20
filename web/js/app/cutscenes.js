@@ -1583,8 +1583,11 @@ export class CutsceneEditor {
     const slot = actorSlot(this.scene, actor);
     // The name shown with the line comes from the message row, not from the command's actor. In a
     // battle-map scene (no cast table) the game's own rows hold the unit's character number.
-    const battleName = !this.scene.cast.length ? this.ctx.sync?.actorLook(this.scene.fileName, actor, this.battlePreview)?.nameId : 0;
-    const named = slot >= 0 && this.scene.cast[slot].portrait ? this.scene.cast[slot].character : battleName > 0 && battleName < 255 ? battleName : 255;
+    // Apply adds name rows for project characters (their sheet number).
+    const look = !this.scene.cast.length ? this.ctx.sync?.actorLook(this.scene.fileName, actor, this.battlePreview) : null;
+    const own = look ? this.ctx.tables()?.customCharacter(look.character) : null, nameId = look?.nameId ?? 0;
+    const battleName = own && own.template >= 330 ? own.template : nameId > 0 && nameId < 255 ? nameId : 0;
+    const named = slot >= 0 && this.scene.cast[slot].portrait ? this.scene.cast[slot].character : battleName || 255;
     const speaker = fixedSpeaker ?? (named === 1 ? 255 : named); // the leader's lines are 255 in the game's rows, so the player's chosen name shows
     const msg = chapter.addMessage(speaker, keys);
     this.chapterFiles.add(chapter);

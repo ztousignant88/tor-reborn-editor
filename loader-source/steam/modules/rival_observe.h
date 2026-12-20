@@ -23,6 +23,20 @@ static void rh_legacy(void){
         r->last=p->last;
     }
 }
+/* A silent fall is absent until recognition. For a witnessed opening,
+ * disclose the soldier as seen, never the private reward earned after it. */
+static void rh_first(const RvPerson *p,int stone){
+    if(!rh_enabled)return;
+    RvPerson known=*p;
+    memset(known.earned,0,sizeof known.earned);
+    known.wound=0;known.last_fate=0;
+    RhEntry *r=rh_entry(&known,rv_persona(&known));
+    if(!r)return;
+    RhLook look={rv_u16(p->row+2),p->row[6],rh_legacy_colour(p)};
+    RhVisit visit={p->origin,1,stone?RH_STONE:RH_DOWN,0,0,0};
+    r->level=p->last_level;
+    rh_commit(r,&known,rv_cast.seq,visit,look,0,(RhPet[2]){0},NULL,NULL);
+}
 static void rh_observe(const uint8_t *pool,unsigned i,unsigned fate,unsigned level){
     if(!rh_enabled)return;
     const RvEncounter *e=&rv_pending;
@@ -59,6 +73,13 @@ static void rh_observe(const uint8_t *pool,unsigned i,unsigned fate,unsigned lev
     const char *victim=!sight&&goal->fulfilled&&mark->key&&mark->key==goal->goal.mark?mark->name:NULL;
     r->level=level;
     rh_commit(r,p,rv_cast.seq,visit,look,goal->goal.mode,pets,slayer,victim);
+    /* A retreat still records a witnessed removal. A later sighting
+     * supersedes the death even if no victory has advanced the clock. */
+    if(sight&&r->length&&goal->event>=RV_FADED&&goal->outcome){
+        unsigned cause=(e->finishes>>(2*i))&3u;
+        r->visits[r->length-1].fate=goal->outcome==RV_STONE_FADE?RH_STONE:
+                                   cause==RV_TICK?RH_POISON:RH_DOWN;
+    }
     const RhDeed *d=rh_pending.deeds+i;
     if(d->trait&&d->stage==e->stage&&rv_has(p,d->trait)&&rh_deed_ok(d))
         rh_deeds[r-rh_entries]=*d;

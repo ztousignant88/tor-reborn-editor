@@ -140,6 +140,7 @@ static RvMember *rv_follower(const uint8_t *u){
  * or ask a companion to meet a second HP threshold. */
 static unsigned rv_follow_mode(const RvMember *m,const uint8_t *u){
     if(!m||(rv_u16(u+VS_CONDITIONS)&(psp_owns_planner?0x1e0:0x20)))return 0;
+    if(rv_pending.plans[m-rv_pending.members].outcome==RV_STONE_FADE)return RV_STONE;
     unsigned intent=m->turn_flags&(RV_RUN|RV_STONE);
     if(intent==RV_STONE)return (m->turn_flags&RV_LEFT)?RV_STONE:0;
     if(intent!=RV_RUN)return 0;
@@ -452,19 +453,130 @@ static int rv_can_react(const RvMember *m,uint8_t *pool){
  * that is itself waiting for this fade to finish. */
 static uint8_t *rv_focus_window;
 static unsigned rv_focus_ticks;
-static int rv_hold_fade(uint8_t *u){
+/* First words come from the actual defeated soldier. Do not assume
+ * a player unit dealt the blow or that the soldier already knows Denam. */
+#define RV_NL "\xef\xa3\xbf\x80"
+static const char *rv_first_words(const RvDiscovery *d,int stone){
+    /* Human pairs follow the voice order in rival_personas.inc. Each
+     * column must also make sense if nobody sees the soldier again. */
+    static const char *const words[][2]={
+        {"Hold the line..." RV_NL "Who gave the order to break?",
+         "The field is yours." RV_NL "I'll have my reckoning yet."},
+        {"You've quite a way..." RV_NL "of cutting me short...",
+         "Tell your fellows how very" RV_NL "nearly you had me."},
+        {"I gave my word..." RV_NL "I'd see this through...",
+         "I swore to see this through." RV_NL "To do that, I must live."},
+        {"All those years under arms..." RV_NL "And I missed the feint...",
+         "A hair closer and I'd be dead." RV_NL "I'll mind the distance next time."},
+        {"Wait... Let me see your face." RV_NL "There. I'll know it now.",
+         "A fine stroke. Remember it." RV_NL "I'll ask to see it again."},
+        {"Will they tell of this..." RV_NL "or only of the victor?",
+         "I'd hoped to make my name today." RV_NL "Another day, then."},
+        {"One more stroke..." RV_NL "Let me have one more...",
+         "Yours is the last face I'll see" RV_NL "before the stone takes me."},
+        {"My arm... I can still..." RV_NL "I can still hold it up...",
+         "I've buried enough friends." RV_NL "I'll not lie beside them."},
+        {"My purse is in my coat..." RV_NL "Buy me a little time...",
+         "I came for a soldier's pay." RV_NL "Next time, I'll come for you."},
+        {"Mother was right..." RV_NL "I ought to have run...",
+         "She stitched it in my sleeve." RV_NL "Gods bless you, Mother!"},
+        {"I know that tread now..." RV_NL "I'd know it in the dark...",
+         "I've been the quarry before." RV_NL "Mind the turn of the hunt."},
+        {"One more cast..." RV_NL "Double or naught...",
+         "They laughed when I bought this." RV_NL "Let them laugh!"},
+        {"Is this the trial..." RV_NL "you promised me, my lord?",
+         "You may keep the ground." RV_NL "My gods have need of me yet."},
+        {"I've debts enough..." RV_NL "without a grave to pay for...",
+         "I'd thought to die here." RV_NL "I've another debt to pay first."},
+        {"So soon...?" RV_NL "I was promised another spring.",
+         "A stone against the wheel of fate." RV_NL "Let us see which breaks first."},
+        {"So much left to learn..." RV_NL "And now I know the cost...",
+         "A costly lesson." RV_NL "I shall study it at my leisure."},
+        {"I told them I'd come back..." RV_NL "I told them...",
+         "A good stone, the peddler swore." RV_NL "Gods grant he spoke true."},
+        {"My seal... Take it home..." RV_NL "They'll know whose it is.",
+         "A ransom fit for a prince." RV_NL "It had best be worth the silver."},
+        {"How still the world grows..." RV_NL "when the heart falters...",
+         "A little blood for another dawn." RV_NL "The poets would call it fair."},
+        {"I'd know that face..." RV_NL "even with my eyes shut...",
+         "Fare you well, stranger." RV_NL "We shan't be strangers long."}
+    };
+    _Static_assert(sizeof words/sizeof *words==RV_HUMAN_VOICES,"Missing first words");
+    static const char *const kin[RV_PEOPLES][2]={
+        {"The scent of you..." RV_NL "It clings to my scales...",
+         "You have my blood, warmblood." RV_NL "I have your scent."},
+        {"The bones spoke of a death..." RV_NL "I never asked whose...",
+         "I saw this wound in the bones." RV_NL "Why else carry a stone?"},
+        {"Broke a tusk..." RV_NL "I'll have one of yours...",
+         "Keep the tooth. I've plenty more." RV_NL "I'll show you."},
+        {"The wind's still there..." RV_NL "Why won't it lift me...?",
+         "One wing's no use to me." RV_NL "This will have to do."},
+        {"Don't tread on me..." RV_NL "I'm still here...",
+         "Close your eyes and count to ten." RV_NL "No peeking!"},
+        {"My pockets... Turn them out..." RV_NL "It has to be here...",
+         "Look what I pinched!" RV_NL "You'll never guess from whom."},
+        {"Mind the seeds..." RV_NL "I've need of those...",
+         "Too soon for the harvest!" RV_NL "I'll ripen elsewhere."}
+    };
+    const RvPerson *p=&d->survivor;
+    unsigned family=rv_people(p);
+    if(family){
+        if(p->personality&1)return rv_personal(p,stone?RV_STONE_EXIT:RV_DEFEAT);
+        return kin[family-1][stone];
+    }
+    if(d->loss[d->pick].cause==RV_TICK)
+        return stone?"A stone to take me home..." RV_NL "Now for a cure.":"My lips are numb..." RV_NL "The poison... How long have I?";
+    return words[rv_persona(p)][stone];
+}
+static const char *rv_close_call(const RvEncounter *e,const RvMember *m){
+    static const char *const saved[]={
+        "I know that blow too well." RV_NL "Once was quite enough.",
+        "A little blood for another dawn." RV_NL "A fair bargain.",
+        "You looked so certain of it..." RV_NL "Fare you well.",
+        "I'll have a fine scar for this." RV_NL "You shall see it for yourself.",
+        "Aye, I kept a stone." RV_NL "I know whom I fight.",
+        "Damn my pride! I'd sworn" RV_NL "I'd have no need of this.",
+        "You can count the dead at dusk." RV_NL "You'll be one short.",
+        "So close... I could hear" RV_NL "the old gods drawing lots."
+    };
+    const RvPerson *p=&m->who;
+    if(rv_full_mad(p,rv_voice(e,m)))return rv_personal(p,RV_MAD_EXIT);
+    if(rv_people(p))return rv_personal(p,RV_STONE_EXIT);
+    unsigned i=(unsigned)(m-e->members);
+    if(e->plans[i].goal.mode==RV_HUNT&&!e->plans[i].fulfilled)
+        return "The writ stands." RV_NL "I'll see it done another day.";
+    if(e->packs[i].joined){
+        for(unsigned j=0;j<2;j++){
+            unsigned k=i+j*RV_PARTY;
+            if(!rv_pet_joined(e,k))continue;
+            const uint8_t *pool=rv_primary();
+            for(unsigned a=0;pool&&a<battle_capacity_unit_count();a++){
+                const uint8_t *u=pool+a*VS_UNIT_STRIDE;
+                if(rv_follower(u)==m&&rv_pet_key(e,u+VS_CHARACTER)==k)
+                    return "Away, while we still can!" RV_NL "I'll meet you beyond their lines.";
+            }
+        }
+    }
+    return saved[(rv_sum(p->name,strlen(p->name))+p->meetings)%(sizeof saved/sizeof *saved)];
+}
+#undef RV_NL
+static int rv_hold_words(uint8_t *u,RvDiscovery *first){
     RvEncounter *e=&rv_pending;
-    uint8_t *pool;int pet;
-    RvMember *m=rv_casualty(u,&pool,&pet);
-    if(!m)return 0;
+    uint8_t *pool=NULL;int pet=0;
+    RvMember *m=first?NULL:rv_casualty(u,&pool,&pet);
+    if(first)pool=rv_primary();
+    if(!pool||(!first&&!m))return 0;
+    unsigned id=first?first->survivor.id:m->who.id;
     unsigned key=pet?rv_pet_key(e,u+VS_CHARACTER):RV_PETS;
     uint8_t *flags=pet?rv_pet_flags(e,key):NULL;
     if(pet)*flags|=RV_PET_LOST;
-    else if(rv_form(&m->who)&&((e->finishes>>(2*(m-e->members)))&3u)!=RV_EXORCISED)
+    else if(m&&rv_form(&m->who)&&((e->finishes>>(2*(m-e->members)))&3u)!=RV_EXORCISED)
         rv_record_finish(u+VS_CHARACTER,RV_EXORCISED);
     if(!rv_rules.lines)return 0;
     uint8_t *window=rv_ptr(u+0x320);
-    if(pet?(*flags&RV_REACTED):(m->turn_flags&RV_FAREWELL)){
+    uint8_t *said=first?&first->summons.debut:pet?flags:&m->turn_flags;
+    unsigned bit=first?RV_SPOKE:pet?RV_REACTED:RV_FAREWELL;
+    if(*said&bit){
         if(!window)return 0;
         if(window==rv_focus_window){
             uint8_t *battle=rv_ptr(u+0x728);
@@ -483,46 +595,51 @@ static int rv_hold_fade(uint8_t *u){
         if(rv_u32(window+0x5f8)!=3)return 1;
         ((void (*)(void *))(mm_base+0x3d8090))(window);
         memset(u+0x320,0,sizeof window);
-        if(rv_rules.test)rv_log(pet?"companion reaction closed":"defeat window closed, starting fade",e->stage,m->who.id,u[VS_UNIT_SLOT]);
+        if(first&&!u[0x315])((void (*)(void *,unsigned,unsigned,uint8_t))(mm_base+0x2e2820))
+            (u+0x40,0xf,u[0x30],1);
+        if(rv_rules.test)rv_log(pet?"companion reaction closed":"defeat window closed, starting fade",e->stage,id,u[VS_UNIT_SLOT]);
         return 0;
     }
     if(window||(pet&&!rv_can_react(m,pool)))return 0;
-    /* Two rivals can fall to one spell. Let the first speaker finish. */
-    for(unsigned i=0;i<e->count;i++){
-        RvMember *other=e->members+i;
-        if(other==m||!(other->turn_flags&RV_FAREWELL)||other->slot>=battle_capacity_unit_count())continue;
-        uint8_t *actor=pool+other->slot*VS_UNIT_STRIDE;
-        if(rv_before_fade(actor)&&rv_ptr(actor+0x320)&&rv_member(actor+VS_CHARACTER)==other)return 1;
+    /* A single spell may drop a debutant, a veteran and a companion.
+     * Wait for any open death window, including one before landing. */
+    for(unsigned j=0;j<battle_capacity_unit_count();j++){
+        uint8_t *other=pool+j*VS_UNIT_STRIDE;
+        if(other!=u&&other[0x10]&&rv_u32(other+0x310)==2&&rv_ptr(other+0x320))return 1;
     }
-    if(rv_extra_count(e)>e->count){
-        for(unsigned j=0;j<battle_capacity_unit_count();j++){
-            uint8_t *other=pool+j*VS_UNIT_STRIDE;
-            if(other!=u&&rv_before_fade(other)&&rv_ptr(other+0x320)&&rv_partner(other+VS_CHARACTER))return 1;
-        }
-    }
-    const char *line=pet?rv_lament_for(e,m,rv_pet_kind(e,key)):rv_last_words(e,m);
+    const char *line=first?rv_first_words(first,0):
+        pet?rv_lament_for(e,m,rv_pet_kind(e,key)):rv_last_words(e,m);
     if(!line)return 0;
     /* Same unvoiced BattleMessageWindow descriptor as 4cf53c. */
     struct { uint8_t *unit;const char *text;uint16_t id,voice;uint8_t kind,voiced,pad[2]; }
         args={pet?pool+m->slot*VS_UNIT_STRIDE:u,line,0,0,2,0,{0,0}};
     window=((uint8_t *(*)(void *))(mm_base+0x3d7dd0))(&args);
     if(!window){
-        if(rv_rules.test)rv_log("defeat window unavailable",e->stage,m->who.id,m->slot);
+        if(rv_rules.test)rv_log("defeat window unavailable",e->stage,id,u[VS_UNIT_SLOT]);
         return 0;
     }
     memcpy(u+0x320,&window,sizeof window);
-    if(pet)*flags|=RV_REACTED;
-    else m->turn_flags|=RV_FAREWELL;
+    /* Standing talk pose, as in the native 454fed reaction. */
+    if(first)((void (*)(void *,unsigned,unsigned,uint8_t))(mm_base+0x2e2820))
+        (u+0x40,0x14,u[0x30],1);
+    *said|=(uint8_t)bit;
     rv_focus_window=window;
     rv_focus_ticks=0;
     ((void (*)(void *,void *,unsigned,unsigned,unsigned))(mm_base+0x363500))
         (rv_ptr(u+0x728),args.unit,0,0,0);
-    if(rv_rules.test)rv_log(pet?"companion reaction opened before fade":"defeat window opened before fade",e->stage,m->who.id,u[VS_UNIT_SLOT]);
+    if(rv_rules.test)rv_log(pet?"companion reaction opened before fade":"defeat window opened before fade",e->stage,id,u[VS_UNIT_SLOT]);
     return 1;
 }
+static int rv_hold_fade(uint8_t *u){return rv_hold_words(u,NULL);}
 static void rv_capture_fall(uint8_t *u);
+static unsigned rv_debut_of(const uint8_t *u);
 static void rv_death_tick(void *self,uint8_t *u){
     void (*tick)(void *,uint8_t *)=(void (*)(void *,uint8_t *))(mm_base+0x4cf600);
+    /* Stones never use this job. A spoken fall keeps the normal loot
+     * and starts the fall motion once its line closes. */
+    if(rv_live&&rv_watching()&&rv_u32(u+0x310)==2&&!u[0x315]&&
+       rv_actual(rv_primary(),u)&&rv_debut_of(u)==RV_HINT&&
+       rv_hold_words(u,&rv_pending.discovery))return;
     /* Mode 2 reveals the tile drop on landing (4cf842), one tick before
      * our dialogue. Scripted deaths go straight to the cleanup reveal
      * (4cf2af). Skip only the early reveal during the mode 2 fall, then
@@ -552,6 +669,181 @@ static void *rv_make_comment(uint8_t *battle,uint8_t *speaker,const char *line){
     if(!memory)return NULL;
     return ((void *(*)(void *,void *,void *,const char *))(mm_base+0x35dca0))
         (memory,battle,speaker,line);
+}
+/* Resolve the identity while the real actor still has its roster row.
+ * Only an ordinary lethal hit can become a stone. Nobody is marked on
+ * entry, and the engine's forecasts and scripted guests keep their rules. */
+static unsigned rv_debut_of(const uint8_t *u){
+    const RvDiscovery *d=&rv_pending.discovery;
+    return rv_watching()&&d->total&&d->pick<d->rows&&u[VS_CHARACTER+9]==d->pick&&
+           d->loss[d->pick].slot==u[VS_UNIT_SLOT]?d->summons.debut&~RV_SPOKE:0;
+}
+static int rv_stone_actor(const uint8_t *u){
+    if(!rv_live||!rv_pending.ready||rv_pending.settled||!rv_actual(rv_primary(),u))return 0;
+    if(rv_debut_of(u)==RV_REVEAL)return 1;
+    const RvMember *m=rv_member(u+VS_CHARACTER);
+    return m&&m->slot==u[VS_UNIT_SLOT]&&rv_pending.plans[m-rv_pending.members].outcome==RV_STONE_FADE;
+}
+static int rv_on_lethal(uint8_t *u){
+    if(!rv_live||!rv_pending.ready||rv_pending.settled||!u||!u[0x10]||rv_u16(u+0x148)||
+       u[VS_CHARACTER+8]!=2||u[VS_CHARACTER+10]||u[0x188]!=2||!rv_actual(rv_primary(),u))return 0;
+    const uint8_t *battle=rv_ptr(u+0x728);
+    if(!battle||battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e])return 0;
+    rv_capture_fall(u);
+    if(!rv_stone_actor(u))return 0;
+    /* Capture the real lethal blow first, then spare only the selected
+     * actor. HP was zero, so its high byte is already zero. */
+    u[0x148]=1;
+    return 1;
+}
+static const char *rv_stone_line(uint8_t *u){
+    RvEncounter *e=&rv_pending;
+    if(!rv_rules.lines)return NULL;
+    if(rv_debut_of(u)==RV_REVEAL)
+        return e->discovery.summons.debut&RV_SPOKE?NULL:rv_first_words(&e->discovery,1);
+    RvMember *m=rv_member(u+VS_CHARACTER);
+    return !m||(m->turn_flags&RV_FAREWELL)?NULL:rv_close_call(e,m);
+}
+static void rv_mark_stone(uint8_t *u,int spoke){
+    RvMember *m=rv_member(u+VS_CHARACTER);
+    if(rv_debut_of(u)==RV_REVEAL){
+        if(spoke)rv_pending.discovery.summons.debut|=RV_SPOKE;
+    }else if(m)m->turn_flags|=RV_FAREWELL; /* never queue a second, dying line */
+    if(rv_trace_encounters||rv_rules.test)
+        rv_log("queued lethal Shift Stone",rv_pending.stage,
+               m?m->who.id:rv_pending.discovery.survivor.id,u[VS_UNIT_SLOT]);
+}
+typedef void (*RvApplyFall)(uint8_t *,void *,unsigned,unsigned,unsigned,unsigned,uint16_t);
+static void rv_apply_fall(uint8_t *u,void *rng,unsigned mode,unsigned drop,unsigned delay,unsigned visible,uint16_t msg){
+    ((RvApplyFall)(mm_base+0x33e240))(u,rng,mode,drop,delay,visible,msg);
+}
+/* battleretreats.js uses talk, close, scene command 224 and wait(30).
+ * The zero-HP guest route (33e240) forces HP back to zero and submits the
+ * item with its death parameter set. Use the same live-actor call as the
+ * regular wounded retreat, directly by slot so identical templates work. */
+static int rv_command_stone(uint8_t *battle,uint8_t *u){
+    if(!battle||battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e]||
+       !rv_stone_actor(u)||battle!=rv_ptr(u+0x728)||!u[0x10]||
+       u[VS_CHARACTER+10]||u[0x188]!=2||rv_u16(u+0x148)!=1)return 0;
+    /* The queued result and its two adjustments belong to the lethal
+     * attack. Consume them before the item can process another result. */
+    memset(u+0x2f0,0,12);
+    ((void (*)(void *,unsigned))(mm_base+0x343ca0))(u,0);
+    return 1;
+}
+/* Reuse the allocated 28h child, including its stock allocator and
+ * dispatcher. Only this actor's job gets the scripted command. Leave the
+ * shared guest methods alone. +10 = battle, +18 = action, +20 = actor. */
+static void *rv_flight_vt[7];
+static void rv_flight_start(uint8_t *job){
+    uint8_t *battle=rv_ptr(job+0x10),*u=rv_ptr(job+0x20);
+    uint8_t *action=rv_command_stone(battle,u)?battle+0x5d10:NULL;
+    memcpy(job+0x18,&action,sizeof action);
+    job[0xc]=30;
+    if(!action&&battle&&battle==rv_ptr(mm_base+0xd6ad30)&&rv_actual(rv_primary(),u))
+        rv_log("command 224 cancelled, actor changed",rv_pending.stage,u[VS_UNIT_SLOT],rv_u16(u+0x148));
+}
+static uint8_t rv_flight_ready(uint8_t *job){
+    if(!rv_ptr(job+0x18)||rv_ptr(job+0x10)!=rv_ptr(mm_base+0xd6ad30))return 1;
+    /* An inactive actor alone does not mean its effect has finished.
+     * Use WaitActionEndJob and give the scene its closing pause. */
+    if(job[0xc]==30&&!((uint8_t (*)(void *))(mm_base+0x3b6210))(job))return 0;
+    if(job[0xc]){job[0xc]--;return 0;}
+    return 1;
+}
+static void rv_clear_departed_tile(uint8_t *battle,uint8_t *u){
+    uint8_t *board=rv_ptr(battle+0x1b70);
+    uint32_t pos=rv_u32(u+0x14);
+    if(board&&!(pos&0xffe0ffe0u)){
+        uint8_t *cell=board+24*((pos&65535)+32*(pos>>16));
+        if(mm_readable(cell,16)&&rv_ptr(cell)==u&&(!rv_ptr(cell+8)||rv_ptr(cell+8)==u))
+            ((void (*)(void *,uint32_t))(mm_base+0x3bd8e0))(board,pos);
+    }
+}
+static void rv_flight_end(uint8_t *job){
+    uint8_t *battle=rv_ptr(job+0x10),*u=rv_ptr(job+0x20);
+    if(!rv_ptr(job+0x18)||!battle||battle!=rv_ptr(mm_base+0xd6ad30))return;
+    ((void (*)(void *))(mm_base+0x3b5ec0))(job);
+    if(!rv_actual(rv_primary(),u)||rv_ptr(u+0x728)!=battle)return;
+    if(!u[0x10])rv_clear_departed_tile(battle,u);
+    rv_log(u[0x10]?"command 224 ended with actor present":"command 224 actor departed",
+        rv_pending.stage,u[VS_UNIT_SLOT],rv_u16(u+0x148));
+}
+static void rv_flight_init(const void *methods){
+    memcpy(rv_flight_vt,methods,sizeof rv_flight_vt);
+    rv_flight_vt[2]=(void *)rv_flight_ready;
+    rv_flight_vt[4]=(void *)rv_flight_start;
+    rv_flight_vt[6]=(void *)rv_flight_end;
+}
+/* The result code 3 merely reserves a place in Reborn's post-attack
+ * queue. It must never be committed as a death for a chosen escape. */
+enum {RV_STATUS_TALK=0xa5};
+static void rv_hit_fall(uint8_t *u,void *rng,unsigned mode,unsigned drop,unsigned delay,unsigned visible,uint16_t msg){
+    if(mode==2&&visible==1&&rv_u32(u+0x2f0)==2){
+        if(rv_u32(u+0x314)==17&&u[0x358]==RV_STATUS_TALK&&
+           rv_command_stone(rv_ptr(u+0x728),u))return;
+        if(rv_on_lethal(u)){
+            u[0x2f0]=3;
+            ((void (*)(void *,unsigned,void *))(mm_base+0x343660))(u,0,NULL);
+            return;
+        }
+    }
+    rv_apply_fall(u,rng,mode,drop,delay,visible,msg);
+}
+/* The engine has just queued its camera job. Place our line between that
+ * and its guest escape job. Even if a line cannot be allocated, leave room
+ * for the engine to run the item, wait for it, and release the effects. */
+static void rv_post_hit(uint8_t *queue,uint8_t *job){
+    void (*push)(void *,void *)=(void (*)(void *,void *))(mm_base+0x3ab5f0);
+    if(rv_live&&job&&rv_pending.ready&&!rv_pending.settled){
+        uint8_t *u=rv_ptr(job+0x20),*battle=rv_ptr(job+0x10);
+        if(rv_actual(rv_primary(),u)&&battle&&battle==rv_ptr(u+0x728)&&
+           battle==rv_ptr(mm_base+0xd6ad30)&&!battle[0x2e4e]&&
+           (rv_u32(u+0x2f0)==2||rv_u32(u+0x2f0)==3)&&
+           (rv_u32(u+0x2f0)==2?rv_on_lethal(u):rv_stone_actor(u))){
+            /* The child now owns this withdrawal. Keep a cancelled or
+             * interrupted line from re-queuing a zero-HP guest job. */
+            memset(u+0x2f0,0,12);
+            void **methods=rv_flight_vt;
+            memcpy(job,&methods,sizeof methods);
+            unsigned head=rv_u32(queue+0x88),tail=rv_u32(queue+0x8c);
+            const char *line=rv_stone_line(u);
+            void *comment=line&&((tail-head)&15u)<14?rv_make_comment(battle,u,line):NULL;
+            if(comment)push(queue,comment);
+            rv_mark_stone(u,comment!=NULL);
+        }
+    }
+    push(queue,job);
+}
+/* A periodic casualty has no attack queue. Reborn's talk reaction (17)
+ * holds the actor upright, closes its own window, then calls 454bbb.
+ * Its byte at +22 is copied to +358 and cleared with the reaction. */
+static void rv_direct_fall(uint8_t *u,void *rng,unsigned mode,unsigned drop,unsigned delay,unsigned visible,uint16_t msg){
+    if(mode==2&&visible==1&&rv_u32(u+0x2f0)==2&&rv_on_lethal(u)){
+        const char *line=rv_stone_line(u);
+        int speak=line&&!(u[0x6ec]&1);
+        rv_mark_stone(u,speak);
+        if(speak){
+            uint8_t args[0x30]={17};
+            memcpy(args+0x18,&line,sizeof line);
+            args[0x22]=RV_STATUS_TALK;
+            ((void (*)(void *,unsigned,void *))(mm_base+0x343660))(u,3,args);
+            return;
+        }
+        if(rv_command_stone(rv_ptr(u+0x728),u))return;
+    }
+    rv_apply_fall(u,rng,mode,drop,delay,visible,msg);
+}
+/* Command 224 can leave a scripted row reward, independent of death
+ * loot. Only suppress this for an actual last-blow rival withdrawal. */
+static int rv_guest_loot(void *manager,const uint8_t *row,uint8_t *u,uint8_t *battle){
+    if(battle&&battle==rv_ptr(mm_base+0xd6ad30)&&!battle[0x2e4e]&&rv_stone_actor(u)){
+        const RvMember *m=rv_member(u+VS_CHARACTER);
+        rv_log("command 224 started at 1 HP, reward skipped",rv_pending.stage,
+               m?m->who.id:rv_pending.discovery.survivor.id,u[VS_UNIT_SLOT]);
+        return 0;
+    }
+    return ((int (*)(void *,const uint8_t *,uint8_t *,uint8_t *))(mm_base+0x39fc00))(manager,row,u,battle);
 }
 static int rv_queue_comment(uint8_t *job,uint8_t *battle,uint8_t *speaker,const char *line){
     if(!line||rv_u32(job+0x88)>=11u)return 0;
@@ -694,13 +986,7 @@ static void rv_exit_complete(void){
         rv_capture_departure(m,u);
         m->turn_flags|=RV_LEFT;
     }
-    uint8_t *board=rv_ptr(battle+0x1b70);
-    uint32_t pos=rv_u32(u+0x14);
-    if(board&&!(pos&0xffe0ffe0u)){
-        uint8_t *cell=board+24*((pos&65535)+32*(pos>>16));
-        if(mm_readable(cell,16)&&rv_ptr(cell)==u&&(!rv_ptr(cell+8)||rv_ptr(cell+8)==u))
-            ((void (*)(void *,uint32_t))(mm_base+0x3bd8e0))(board,pos);
-    }
+    rv_clear_departed_tile(battle,u);
     if(rv_rules.test||rv_trace_encounters)rv_log(pet?"companion withdrew":"withdrawal confirmed",rv_pending.stage,m->who.id,slot);
 }
 /* Command 224 requests a separate end-of-effect pass (3274ad,

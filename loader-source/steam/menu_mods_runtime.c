@@ -268,6 +268,7 @@ static void mm_install_recruit_cheat(void) {
 #include "modules/equipment_skills_install.c"
 #include "modules/rivals.c"
 #include "modules/rival_report.h"
+#include "modules/custom_people.c"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -421,6 +422,7 @@ static DWORD WINAPI mm_initialize(void *module){
                     L"Tactics Ogre Reborn", MB_OK | MB_ICONERROR);
         ExitProcess(ERROR_BAD_FORMAT);
     }
+    mm_install_custom_people(config);
     /* After the eight-slot runtime: it shares four of these hooks. */
     if (GetPrivateProfileIntW(L"EquipmentSkills", L"Enabled", 0, config)) mm_install_equipment_skills();
     if (GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&

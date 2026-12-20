@@ -2,7 +2,7 @@
 
 **TO:R Editor 2026.12.19 · Steam 1.0.8.0**
 
-A soldier you defeat may survive and cross your path again. You’ll recognize them by their name and the **RIVAL** badge. Victory keeps their fate a secret.
+A soldier you defeat may survive and cross your path again. You’ll recognize them by their name and the **RIVAL** badge. A soldier who falls without a word may still surprise you.
 
 ## Getting started
 
@@ -30,7 +30,7 @@ The new accounts are in English. Older Rivals saves can have gaps in their histo
 
 For a larger cast and frequent rematches, turn on **Rivals Everywhere** just below **Enable Rivals of Valeria** in **Encounter chances**. Save and apply the project. The preset is optional and works with an existing rivalry history.
 
-It allows ten active rivals and up to three in a battle. The encounter roll is 95% for story and scaled battles and 100% for restored PSP encounters. There is no gap between rival battles, but each rival sits out one battle before returning. The base survival chance is 85%. When a new rivalry is possible, an existing rival can also return on a 95% roll. The second and third rival rolls are 40% and 25% respectively. The third roll requires the second to succeed.
+It allows ten active rivals and up to three in a battle. The encounter roll is 95% for story and scaled battles and 100% for restored PSP encounters. There is no gap between rival battles, but each rival sits out one battle before returning. The chance that the chosen soldier starts a rivalry is 85%. When a new rivalry is possible, an existing rival can also return on a 95% roll. The second and third rival rolls are 40% and 25% respectively. The third roll requires the second to succeed.
 
 The checkbox reflects the current settings. Editing one of these values lets you customize the preset and clears the checkmark. Switching it off restores the standard values for these eleven settings, including the three-rival limit. Other settings and omitted battles stay as you configured them.
 
@@ -40,9 +40,13 @@ The checkbox reflects the current settings. Editing one of these values lets you
 
 The game rolls for rivals when it loads the enemy roster for a new battle. Retreating and entering the same battle again gives you a fresh roll. You might meet the same rival, a different one or none at all. Chariot and resuming a suspended battle keep the original lineup, including later reinforcements. Only victories advance rival history and cooldowns.
 
-The default campaign has three recurring rivals. Eligible story and scaled battles have a 40% encounter roll. Restored PSP encounters have a 50% roll. The base chance of surviving a defeat is 65%, and veterans have better odds. A successful roll still needs a suitable enemy or a returning rival and room on the map. Allow several victories for a first return.
+The default campaign has three recurring rivals. Eligible story and scaled battles have a 40% encounter roll. Restored PSP encounters have a 50% roll. By default, the soldier chosen on defeat has a 65% chance to start a rivalry. A successful roll still needs a suitable enemy or a returning rival and room on the map. Allow several victories for a first return.
 
-Your first eligible battle uses its original enemy lineup. Soldiers have their usual names, skills, gear and recruitment rules. There is no badge or special introduction. When a new rivalry is possible, each eligible generic you defeat has an equal chance to be chosen. A victory can save one survivor, subject to the recovery setting. Recruits, commanders, guests, unspawned units and defeats undone with Chariot are excluded.
+Your first eligible battle uses its original enemy lineup. Soldiers have their usual names, skills, gear and recruitment rules. There is no badge or special introduction. When a new rivalry is possible, each eligible defeat draws from the enemies still in play. With four eligible soldiers, the first has a one-in-four chance. If that draw misses, the next has a one-in-three chance. A victory can save one new rival. Recruits, commanders, guests, unspawned units and defeats undone with Chariot are excluded.
+
+Open **After a defeat** to set the two outcome splits. By default, 50% of new rivals speak and escape by Shift Stone, 25% speak before falling and 25% fall silently. Silent starts stay out of the report until the next sighting. If the game goes straight to rewards, a new rivalry starts silently. With dialogue off, spoken falls are silent.
+
+For a returning rival facing a killing blow, the default chances are 50% to escape by Shift Stone, 20% to fall and return later, and 30% to die permanently. A Shift Stone escape does not grant a death trait. Stilling and exorcism keep their own rules. The Warren Report lists fallen rivals last with downed sprites. Both kinds of death look alike until the Order sees the rival again.
 
 The survivor’s first return reveals the RIVAL badge. They remember their defeat, keep their name and can bring an earned ability, item or equipment upgrade. They are now protected from recruitment. Up to three rivals can deploy with up to two companions each, where space allows. Rivals get places first, followed by first companions and then second companions.
 

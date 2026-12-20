@@ -132,6 +132,8 @@ export class MenuMods{
   this.skillSets=structuredClone(this.savedSkillSets);
   this.savedEquipmentPermissions=saved?.communityEquipmentPermissions??[];
   this.equipmentPermissions=structuredClone(this.savedEquipmentPermissions);
+  this.savedCustomPeople=saved?.customPeople;
+  this.customPeople=structuredClone(this.savedCustomPeople);
   this.stockShopHiringRoster=structuredClone(saved?.stockShopHiringRoster??[]);
   this.savedShopHiringRoster=saved?.shopHiringRoster??[];
   this.shopHiringRoster=structuredClone(this.savedShopHiringRoster);
@@ -148,8 +150,9 @@ export class MenuMods{
  get spellSetsDirty(){return JSON.stringify(this.spellSets)!==JSON.stringify(this.savedSpellSets);}
  get skillSetsDirty(){return JSON.stringify(this.skillSets)!==JSON.stringify(this.savedSkillSets);}
  get equipmentPermissionsDirty(){return JSON.stringify(this.equipmentPermissions)!==JSON.stringify(this.savedEquipmentPermissions);}
+ get peopleDirty(){return Array.isArray(this.customPeople)&&JSON.stringify(this.customPeople)!==JSON.stringify(this.savedCustomPeople);}
  get shopHiringDirty(){return JSON.stringify(this.shopHiringPlan)!==JSON.stringify(this.savedShopHiringPlan)||JSON.stringify(this.shopHiringRoster)!==JSON.stringify(this.savedShopHiringRoster);}
- get dirty(){return JSON.stringify(this.value)!==this.original||this.groupsDirty||this.builtinGroupsDirty||this.setsDirty||this.spellSetsDirty||this.skillSetsDirty||this.equipmentPermissionsDirty||this.shopHiringDirty;}
+ get dirty(){return JSON.stringify(this.value)!==this.original||this.groupsDirty||this.builtinGroupsDirty||this.setsDirty||this.spellSetsDirty||this.skillSetsDirty||this.equipmentPermissionsDirty||this.shopHiringDirty||this.peopleDirty;}
  get contentChanged(){
   const saved=JSON.parse(this.original);
   return this.value.classLevels!==saved.classLevels ||
@@ -228,6 +231,7 @@ export class MenuMods{
   const spellSets=structuredClone(this.spellSets);
   const skillSets=structuredClone(this.skillSets);
   const equipmentPermissions=structuredClone(this.equipmentPermissions);
+  const people=structuredClone(this.customPeople);
   const hiringRoster=structuredClone(this.shopHiringRoster);
   const hiringPlan=structuredClone(this.shopHiringPlan);
   const builtinOverrides=structuredClone(this.builtinClassGroupOverrides);
@@ -269,6 +273,7 @@ export class MenuMods{
    communitySpellSets:this.spellSetsDirty?spellSets:undefined,
    communitySkillSets:this.skillSetsDirty?skillSets:undefined,
    communityEquipmentPermissions:this.equipmentPermissionsDirty?equipmentPermissions:undefined,
+   customPeople:this.peopleDirty?people:undefined,
    shopHiringRoster:JSON.stringify(hiringRoster)!==JSON.stringify(this.savedShopHiringRoster)?hiringRoster:undefined,
    shopHiringPlan:this.shopHiringDirty?hiringPlan:undefined,
   });
@@ -276,6 +281,7 @@ export class MenuMods{
   if (typeof saved.expandedBattleLimit==='boolean') this.syncBattleExpansion(saved.expandedBattleLimit);
   this.savedBuiltinClassGroupOverrides=builtinOverrides;
   this.savedSpellSets=spellSets;this.savedSkillSets=skillSets;this.savedEquipmentPermissions=equipmentPermissions;
+  this.savedCustomPeople=people;
   this.savedShopHiringRoster=hiringRoster;
   this.savedShopHiringPlan=hiringPlan;
   return true;

@@ -34,6 +34,8 @@ def omissions(v):
 # Defaults and the supported editor ranges are also consumed by the UI.
 LIMITS = dict(story=(40,0,100), scaled=(40,0,100), random=(50,0,100),
               returnChance=(80,0,100), doubleChance=(20,0,100), thirdChance=(10,0,100),
+              startStone=(50,0,100), startSilent=(25,0,100),
+              finalStone=(50,0,100), apparent=(20,0,100),
               recovery=(65,0,100), legend=(8,0,100), intermediate=(70,0,100),
               slots=(6,1,6), points=(12,1,12), cast=(3,1,10), extras=(3,1,3),
               rest=(2,0,12), gap=(1,0,12), companion=(30,0,100),
@@ -66,6 +68,9 @@ def rules(v):
         if type(x) is not int or not lo <= x <= hi:
             raise ValueError(f'Rivals setting {k} must be a whole number from {lo} to {hi}')
         out[k] = x
+    for key,other in (('startStone','startSilent'),('finalStone','apparent')):
+        if out[key]+out[other]>100:
+            raise ValueError(f'Rivals percentages for {key} and {other} cannot total more than 100%')
     return out
 
 def ini(v):

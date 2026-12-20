@@ -53,15 +53,16 @@ export function renderRivals(detail,mods,ed,onChange){
     <details class="rv-section"><summary>Encounter chances <small data-rates></small></summary>
       <label><input type="checkbox" data-key="rivals"> Enable Rivals of Valeria</label>
       <label><input type="checkbox" data-everywhere> Rivals Everywhere</label>
-      <p>Keep up to 10 recurring rivals, with a 95% encounter roll in story and scaled battles and 100% in restored PSP encounters. Eligible rivals and space are still required. Turning this off restores the default encounter, roster and survival settings. Your omitted battles stay unchanged.</p>
+      <p>Keep up to 10 recurring rivals, with a 95% encounter roll in story and scaled battles and 100% in restored PSP encounters. Eligible rivals and space are still required. Turning this off restores the default encounter, roster and new rivalry settings. Your omitted battles stay unchanged.</p>
       <p>Tracking starts after the three tutorial battles, once you receive your first troops. Tynemouth Hill is the first eligible story battle. If you’re already past the tutorial, tracking starts with your next eligible battle.</p>
       <p>Training and tournament battles are excluded. A first return can take several victories.</p>
       <div data-rates-fields></div>
     </details>
     <details class="rv-section"><summary>Rival limits and frequency</summary><div data-frequency></div></details>
     <details class="rv-section"><summary>After a defeat</summary>
-      <p>Veterans have a better chance of surviving. A surviving rival can gain a special trait if the finishing spell qualifies and the rival has room for it.</p>
+      <p>Each group of outcomes adds up to 100%. Raising one chance beyond the available share reduces the other.</p>
       <div data-survival></div>
+      <h3>After a spell defeat</h3>
       <label class="rv-number">Chance to gain a special trait after a spell defeat<span><input type="number" min="0" max="100" step="1" data-shared placeholder="Mixed">%</span></label>
       <p data-shared-note></p>
     </details>
@@ -112,6 +113,8 @@ export function renderRivals(detail,mods,ed,onChange){
     output.textContent=!supported?'Open a Steam 1.0.8.0 project with the Rivals loader.':value.versusEnabled?'Paused while tournament mode is active.':
       !value.rivals?'Off · Open Encounter chances to enable Rivals.':(rules.test?'Test mode':'Enabled for this project');
     panel.querySelector('[data-rates]').textContent='Story '+rules.story+'% · Scaled '+rules.scaled+'% · PSP '+rules.random+'%';
+    panel.querySelector('[data-hint]').textContent=(100-rules.startStone-rules.startSilent)+'% speak before falling';
+    panel.querySelector('[data-final]').textContent=(100-rules.finalStone-rules.apparent)+'% die permanently';
     const mixed=linked.some(key=>rules[key]!==rules[linked[0]]);
     shared.value=mixed?'':rules[linked[0]];
     panel.querySelector('[data-shared-note]').textContent=(mixed?'Mixed rates are in use. ':'')+
@@ -134,7 +137,12 @@ export function renderRivals(detail,mods,ed,onChange){
   }
   section(panel.querySelector('[data-rates-fields]'),['Appearance rates','Each new battle rolls once, even after a retreat. Chariot and suspend keep the same lineup. Rivals need room and a safe tile to enter.',{story:'Story and fixed battles',scaled:'Scaled battles',random:'Restored PSP encounters',gap:'Battles between appearances'}]);
   section(panel.querySelector('[data-frequency]'),['Familiar faces','Choose 3 recurring rivals for frequent rematches or 5 for more variety. A campaign can remember up to 10. Lowering the limit puts higher slots on hold until you raise it again. Up to 3 rivals can fight together. A third arrival requires a successful second roll.',{cast:'Recurring rivals per campaign',extras:'Rivals per battle',returnChance:'Return when a new rival is possible',doubleChance:'Second rival',thirdChance:'Third rival',rest:'Battles before same rival returns'}]);
-  addFields(panel.querySelector('[data-survival]'),{recovery:'Base chance to survive a defeat'});
+  const survival=panel.querySelector('[data-survival]');
+  section(survival,['A new rivalry','An ordinary enemy can become a rival when defeated. Each defeat gets a random draw among eligible enemies still in play. Only one can be chosen per victory. The soldier keeps their ordinary name and has no badge.',{recovery:'Chance the chosen soldier becomes a rival'}]);
+  section(survival,['The first defeat','A Shift Stone escape or parting words earn a place in the Warren Report. A silent fall stays secret until the soldier returns.',{startStone:'Speak and use a Shift Stone',startSilent:'Fall silently'}]);
+  survival.insertAdjacentHTML('beforeend','<p data-hint aria-live="polite"></p>');
+  section(survival,['A returning rival','These chances apply on a killing blow. The report lists a fallen rival as dead until seen again. An escape keeps them on the living list. Stilling and exorcism follow their own rules.',{finalStone:'Escape by Shift Stone',apparent:'Fall and return later'}]);
+  survival.insertAdjacentHTML('beforeend','<p data-final aria-live="polite"></p>');
   for(const [title,sections] of [
     ['Post-defeat traits',[
       ['Elemental returns','Windbound grants permanent Float to a grounded survivor. Sodden grants Aquaveil and two or three aquatic attacks. Emberlung grants Flame Breath. The Cairn grants lasting Fortified and Steadfast. The Lodestar can Stun with weapons and Lightning spells. Thin Ice blocks one physical hit each turn and can Slow a melee attacker. The Pilgrim protects and heals allies. Pumpkinhead requires a human rival and a free legendary slot.',{
@@ -146,7 +154,7 @@ export function renderRivals(detail,mods,ed,onChange){
       ['Other returns','Bitter Blood grants Poison-bringer if poison dealt the final damage. Its chance is independent of elemental returns. A survivor can earn one trait per battle.',{poisonChance:'Bitter Blood after poison damage',stepChance:'The Last Step after a fatal fall',woundChance:'The Old Wound after a finisher',saddleChance:'The Empty Saddle after losing a beast'}]
     ]],
     ['Survival and special returns',[
-      ['Trait rarity','A surviving rival can earn one change per victory. Veterans have a better chance of surviving a fall. Ordinary legendary traits require five meetings. Transformations can occur from the second meeting.',{intermediate:'Intermediate trait',legend:'Legendary trait'}],
+      ['Trait rarity','A surviving rival can earn one change per victory. Ordinary legendary traits require five meetings. Transformations can occur from the second meeting.',{intermediate:'Intermediate trait',legend:'Legendary trait'}],
       ['Undead returns','After surviving a fall, a human rival can rise as a Skeleton or Ghost. While undead they can survive any number of Stillings. Exorcism ends the rivalry. Set the Divine Knight chance to zero to keep them undead.',{undeadChance:'Rise undead after recovery'}],
       ['Legendary transformations','After a surviving rival falls, one roll can change their form. Human casters can return as Liches. A Stilled Skeleton or Ghost can rise as a Divine Knight. Each path uses the single legendary slot. For a caster felled by Dark magic, the Pumpkinhead chance under Elemental returns takes priority if the total exceeds 100%.',{lichChance:'Lich after a caster falls',divineChance:'Divine Knight after Stilling'}]
     ]],
@@ -198,7 +206,12 @@ export function renderRivals(detail,mods,ed,onChange){
       else if(input.type==='checkbox')rules[k]=Number(input.checked);
       else{
         if(!input.checkValidity()||input.value===''){input.value=rules[k];return}
-        rules[k]=input.valueAsNumber
+        rules[k]=input.valueAsNumber;
+        const partner={startStone:'startSilent',startSilent:'startStone',finalStone:'apparent',apparent:'finalStone'}[k];
+        if(partner&&rules[k]+rules[partner]>100){
+          rules[partner]=100-rules[k];
+          panel.querySelector('[data-key="'+partner+'"]').value=rules[partner]
+        }
       }
       report();onChange({keepDetail:true})
     })
