@@ -38,8 +38,10 @@ static void ff_end_reveal(const void *owner) {
 }
 
 static LRESULT WINAPI ff_dispatch(const MSG *message) {
+    if (coop_ui_input(message)) return 0;
+    coop_hotkey(message);
     // Skip auto-repeat and system keys such as Alt+F4.
-    if (message->message == WM_KEYDOWN && !(message->lParam & (1L << 30)) &&
+    if (!ff_native_only && message->message == WM_KEYDOWN && !(message->lParam & (1L << 30)) &&
         (message->wParam == VK_F3 || message->wParam == VK_F4)) {
         HWND foreground = GetForegroundWindow();
         if (foreground && GetAncestor(message->hwnd, GA_ROOT) == foreground) {
@@ -69,6 +71,8 @@ __attribute__((used,noinline)) unsigned char mm_cycle(void *manager){
     return (unsigned char)mm_native_fast(ff_step);
 }
 __attribute__((used,noinline)) void mm_tick(void *manager){
+    coop_watch();
+    if (ff_native_only && coop_ready()) mm_update_caption(L"",0);
     if (!mm_readable(manager, 0x32b)) {
         ff_battle_active = 0;
         ff_refresh();

@@ -339,6 +339,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "integratedContentError": preview[2] if preview else None,
                     "integratedContentPending": bool(project) and preview is None,
                     "hardModeVersion": 12,
+                    "multiplayerVersion": 1,
                     "randomEncountersVersion": 3,
                     "cardObjectivesVersion": 1,
                     "expandedBattlesSupported": menu_runtime.battle_capacity_supported(self.config),
@@ -1643,6 +1644,8 @@ class Handler(SimpleHTTPRequestHandler):
             meta = self.config.project(name)
             value, generated, _, _, _, _, payload, read, item_text_section = self._project_payload(
                 name, meta, self.config.state(), True)
+            # Keep the locally assembled multiplayer UI out of the standalone class export.
+            value = {**value, "multiplayer": False}
             if not value["specialClassChange"]:
                 raise ValueError("Enable and save Special Class Change first")
             files = {rel: read(rel) for rel in meta.get("files", {})}

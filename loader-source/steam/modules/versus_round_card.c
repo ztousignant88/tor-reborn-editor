@@ -245,12 +245,14 @@ static void vs_draw_round_card(ID3D11Texture2D *backbuffer, unsigned title,
     ID3D11Device_Release(device);
 }
 
+#include "coop_render.h"
 HRESULT vs_present_round_card(IDXGISwapChain *swap_chain, UINT interval) {
     wchar_t names[2][VS_TEAM_NAME_CAPACITY] = {0};
     const unsigned title = vs_read_card(names);
     ID3D11Texture2D *backbuffer = NULL;
     if (!title) {
         vs_release_round_texture();
+        coop_render(swap_chain);
     } else if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &vs_texture_iid, (void **)&backbuffer))) {
         vs_draw_round_card(backbuffer, title, names);
         ID3D11Texture2D_Release(backbuffer);

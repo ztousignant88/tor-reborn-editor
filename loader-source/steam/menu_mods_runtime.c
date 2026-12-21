@@ -60,6 +60,11 @@ static void mm_set_rate(double rate){
     LeaveCriticalSection(&mm_clock_lock);
 }
 static void mm_update_caption(const wchar_t *label,int suspended);
+static void coop_caption(wchar_t *,size_t);
+static void coop_watch(void);
+static int coop_ready(void);
+static int coop_ui_input(const MSG *);
+static void coop_hotkey(const MSG *);
 #include "modules/fast_forward.c"
 
 static unsigned char mm_ui_hook(unsigned char on){
@@ -87,13 +92,15 @@ static void mm_update_caption(const wchar_t *label,int suspended){
     if(suspended!=mm_last_suspended){mm_last_suspended=suspended;InterlockedExchange(&mm_caption_dirty,1);}
     if(!InterlockedExchange(&mm_caption_dirty,0))return;
     wchar_t title[768];
-    if (ff_global) {
+    if (ff_native_only) swprintf(title,768,L"%ls",mm_original_title);
+    else if (ff_global) {
         swprintf(title, 768, L"%ls | Global Fast Forward (5x)%ls", mm_original_title,
                  suspended ? L" [temporarily normal]" : L"");
     } else {
         swprintf(title, 768, L"%ls | Battle Speed %u/%u: %ls%ls", mm_original_title,
                  ff_current_step()+1, MM_SPEED_STEPS, label, suspended ? L" [temporarily normal]" : L"");
     }
+    coop_caption(title,768);
     SetWindowTextW(mm_window,title);
 }
 static void mm_abs_jump(unsigned char *p,void *to){p[0]=0xff;p[1]=0x25;memset(p+2,0,4);memcpy(p+6,&to,8);}
@@ -269,6 +276,9 @@ static void mm_install_recruit_cheat(void) {
 #include "modules/rivals.c"
 #include "modules/rival_report.h"
 #include "modules/custom_people.c"
+#define CUSTOM_VERSUS 1
+#include "modules/coop_training.h"
+#include "modules/coop_hud.h"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -429,13 +439,34 @@ static DWORD WINAPI mm_initialize(void *module){
         !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config))
         rv_install(config, equipment_expanded);
     if(rv_live)rw_install();
-    if(!GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)){
-        mm_log("Fast Forward module disabled by config.\r\n");
-        if(rv_live&&!mm_install_reveal_timing())
-            mm_log("Rivals: stock Fast timing unavailable. Using original speed.\r\n");
-        return 0;
+    int multiplayer=GetPrivateProfileIntW(L"Multiplayer",L"Enabled",0,config) &&
+        !GetPrivateProfileIntW(L"VersusPilot",L"Enabled",0,config);
+    if(multiplayer && (!GetPrivateProfileIntW(L"BattleCapacity",L"Enabled",0,config) ||
+                       !coop_load_ui(config))) {
+        mm_log("Multiplayer disabled. Reapply the project to restore local artwork and capacity.\r\n");
+        multiplayer=0;
     }
-    (void)mm_install_fast_forward();
+    int input=0;
+    if(GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)) {
+        input=mm_install_fast_forward();
+    } else if(rv_live || multiplayer) {
+        if(!mm_install_reveal_timing()) {
+            mm_log("Stock timing unavailable. Using original speed.\r\n");
+        } else if(multiplayer) {
+            HMODULE user32=GetModuleHandleW(L"user32.dll");
+            mm_original_dispatch=user32 ? (MMDispatchFn)GetProcAddress(user32,"DispatchMessageW") : NULL;
+            void *dispatch=(void *)ff_dispatch;
+            input=mm_original_dispatch && *(MMDispatchFn *)(mm_base+MM_IAT_DISPATCH)==mm_original_dispatch &&
+                  mm_write(mm_base+MM_IAT_DISPATCH,&dispatch,sizeof dispatch);
+        }
+    }
+    if(multiplayer) {
+        if(!input || !coop_install()) mm_log("Multiplayer unavailable. Battle controls unchanged.\r\n");
+        else {
+            cp_preferences(config);
+            if(!coop_hud_install()) mm_log("Multiplayer HUD unavailable. Stock icons retained.\r\n");
+        }
+    }
     return 0;
 }
 static HINSTANCE steam_runtime_module;

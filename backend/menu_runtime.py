@@ -16,7 +16,7 @@ from . import enemy_equipment_overrides as equipment_overrides
 from . import battle_encounters
 from . import shop_hiring
 from . import hire_sprites
-from . import versus
+from . import versus, multiplayer
 from . import world_map
 from . import psp_action_skills, psp_resource_skills, psp_ranked_skills, psp_equipment_ranks
 from . import icon_import
@@ -41,10 +41,10 @@ FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPl
 LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
 LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
-FIELDS+=(random_encounters.KEY,)
-LATER_FIELDS+=(random_encounters.KEY,)
+FIELDS+=(random_encounters.KEY,multiplayer.KEY)
+LATER_FIELDS+=(random_encounters.KEY,multiplayer.KEY)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',multiplayer.SIDECAR,rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -70,6 +70,7 @@ LABELS['rougesReborn']='Rouges Reborn'
 LABELS['pspSpellRuntime']='PSP spell status fixes'
 LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
 LABELS[random_encounters.KEY]='PSP random battles'
+LABELS[multiplayer.KEY]='Local multiplayer'
 LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS['pspSupportSkills']='PSP support skills'
 LABELS.update(psp_equipment_ranks.LABELS)
@@ -135,10 +136,15 @@ def custom_classes_ini(value):
  return (b'\r\n[CustomClasses]\r\nClasses='+','.join(map(str,classes)).encode('ascii')+b'\r\n') if classes else b''
 
 # Compatibility with projects saved by a development build.
-_INACTIVE_FIELDS = ('mpAll', 'mpAllMinimum100', 'mpAllFinishers')
+# Preserve settings from test projects when the public runtime lacks the feature.
+_INACTIVE_FIELDS = ('mpAll', 'mpAllMinimum100', 'mpAllFinishers', 'skipOpeningVideos',
+                    'statusStacking', 'statusStackingStats', 'statusStackingBringers',
+                    'statusStackingElements', 'statusOppositesCancel', 'statusOppositesNet')
 def stored_settings(editor, current):
  prior=editor.get('menuMods') or {}
- return {**current, **{k:prior[k] for k in _INACTIVE_FIELDS if type(prior.get(k)) is bool}}
+ kept={k:prior[k] for k in _INACTIVE_FIELDS if type(prior.get(k)) is bool}
+ if isinstance(prior.get('openingPortrait'),str):kept['openingPortrait']=prior['openingPortrait']
+ return {**current, **kept}
 
 def settings(value=None):
  if isinstance(value,dict) and value.get('equipmentSetFreeSkills') is True and 'equipmentSetBonuses' not in value:
@@ -157,6 +163,7 @@ def settings(value=None):
  if isinstance(value,dict):
   # Retired settings in older projects and installed runtime receipts.
   for k in _INACTIVE_FIELDS:value.pop(k,None)
+  value.pop('openingPortrait',None)
   value.pop('classLevelsLogNumbers',None)
   value.pop('rogueTarotCost',None)
   value.pop('revealEnemyNames',None)
@@ -352,12 +359,16 @@ def ini(value):
   + (f"\r\n[EnemyItems]\r\nPool={v['enemyItemPool']}\r\n" if v['enemyItemPool'] else '')
   + ('\r\n[AIMPRecovery]\r\nEnabled=1\r\n' if v['aiEnemyMpRecovery'] else '')
   + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in {**BUG_FIX_SECTIONS,**MISC_SECTIONS,**EQUIPMENT_SECTIONS}.items())
-  + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] else '')
+  + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] or v[multiplayer.KEY] else '')
+  + ('\r\n[Multiplayer]\r\nEnabled=1\r\n' if v[multiplayer.KEY] else '')
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 
 def select_loader(value,executable_hash,sets=False):
  root=Path(__file__).resolve().parents[1]/'tools/menu_mods'
  manifest=bundle()
+ if value[multiplayer.KEY]:
+  if executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('Local multiplayer requires Steam 1.0.8.0')
+  if value[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
  if (value[psp_action_skills.KEY] or value[psp_resource_skills.KEY] or psp_ranked_skills.enabled(value)) and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('Experimental PSP skills require Steam 1.0.8.0')
  if value[rivals.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
@@ -485,6 +496,9 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  advanced=bool(sets or permissions)
  action_skills_pilot=meta.get('editor',{}).get('pspActionSkillsPilot') is True
  pilot=versus.enabled_in(meta)
+ if v[multiplayer.KEY]:
+  if not project:raise ValueError('Open a project to enable local multiplayer')
+  if pilot or v[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
  v[versus.MOD_KEY]=pilot
  owned=config.state().get('menuRuntime')or{}
  queue_key=sha(json.dumps(meta,sort_keys=True,separators=(',',':')).encode('utf-8'))[:16] if pilot else None
@@ -552,6 +566,8 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   section,sidecars=class_payload
   desired.update(sidecars)
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+b'\r\n'+section+sections})
+ if v[multiplayer.KEY]:
+  desired[multiplayer.SIDECAR]=multiplayer.build(read or (lambda rel:config.resolve(rel).read_bytes()))
  if sets:desired[modprep_sets.FILE]=sets
  if permissions:desired[modprep_equipperms.FILE]=permissions
  if people:desired[custom_people.FILE]=people
@@ -610,7 +626,7 @@ def deploy(config,plan,atomic):
 def info(config):
  name=config.open_project();value=selected(config,name);owned=config.state().get('menuRuntime')or{};available=True;error=None
  try:
-  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] or value.get(rivals.KEY) else prepare(config,value,name)['public']
+  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] or value.get(rivals.KEY) or value[multiplayer.KEY] else prepare(config,value,name)['public']
  except(ValueError,OSError)as e:available=False;error=str(e);public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False}
  editor=config.project(name).get('editor',{}) if name else {}
  groups=modprep_groups.settings(editor.get('communityClassGroups'))
@@ -645,6 +661,10 @@ def info(config):
          'communityEquipmentPermissions':permissions,'equipmentPermissionSlots':{'first':modprep_equipperms.FIRST,'limit':modprep_equipperms.LIMIT},
          custom_people.KEY:custom_people.settings(editor.get(custom_people.KEY))}
 def validate_versus(config,name,value,meta):
+ if value[multiplayer.KEY]:
+  if not name:raise ValueError('Open a project to enable local multiplayer')
+  if not battle_capacity_supported(config):raise ValueError('Local multiplayer requires Steam 1.0.8.0')
+  if value[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
  if value[versus.MOD_KEY]:
   if not name:raise ValueError('Open a project to use Versus')
   if not battle_capacity_supported(config):raise ValueError('Versus requires Steam 1.0.8.0')
@@ -658,6 +678,7 @@ def save(config,body,atomic):
  if not isinstance(body,dict)or 'settings'not in body or body.get('project')!=config.open_project()or body.get('dataRoot')!=str(config.data_root):raise ValueError('Game/project changed or settings are missing; reload before saving menu settings')
  value=settings(body.get('settings'));name=config.open_project()
  meta=config.project(name) if name else {}
+ if name and multiplayer.KEY not in body['settings']:value[multiplayer.KEY]=project_settings(meta)[multiplayer.KEY]
  if name and versus.MOD_KEY not in body['settings']:value[versus.MOD_KEY]=versus.enabled_in(meta)
  if name and world_map.EXPANSION not in body['settings']:
   value[world_map.EXPANSION]=project_settings(meta)[world_map.EXPANSION]
@@ -727,6 +748,7 @@ def save(config,body,atomic):
  if (config.state().get('applied') or {}).get('playableGilbaldFiles') or any(installed[key] for key in shop_hiring.OPTIONS):
   raise ValueError('Open a project and use Apply Project to change shop hiring.')
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
+ if installed[multiplayer.KEY]:raise ValueError('Open the applied project to change local multiplayer')
  if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed.get(rivals.KEY) or installed['classLevels'] or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or psp_ranked_skills.enabled(installed) or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')
  plan=prepare(config,value);state=config.state();receipt,changed=deploy(config,plan,atomic)

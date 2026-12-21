@@ -44,6 +44,12 @@ export class IntegratedMods {
     this.mods.push(this.weaponMod('throwReborn','Throw Reborn'));
     this.mods.push(this.weaponMod('rougesReborn','Rouges Reborn'));
     this.mods.push({
+      key: 'multiplayer', title: 'Multiplayer',
+      applied: () => !!ed.menuMods?.value.multiplayer,
+      changed: () => !!ed.menuMods?.dirtyIn('multiplayer'),
+      render: (detail, onChange) => this.renderMultiplayer(detail, onChange),
+    });
+    this.mods.push({
       key: 'versus', title: 'Versus Mode',
       applied: () => !!ed.menuMods?.value.versusEnabled,
       changed: () => !!ed.menuMods?.dirtyIn('versus'),
@@ -280,6 +286,33 @@ export class IntegratedMods {
       render:(detail,onChange)=>options.renderWeaponMod(detail,onChange,this.ed,key,title)};
   }
 
+  renderMultiplayer(detail, onChange) {
+    const mods = this.ed.menuMods;
+    const enabled = !!mods?.value.multiplayer;
+    const reason = !mods?.info.multiplayerVersion ? 'Restart the updated editor to use Multiplayer.'
+      : !mods.info.expandedBattlesSupported ? 'Requires Steam 1.0.8.0.'
+      : !mods.info.project ? 'Open or create a project first.'
+      : this.ed.ctx.readOnly?.() ? 'This project is read-only.'
+      : mods.saved?.versusLegacy ? 'Choose a project without a built-in Training fight.'
+      : mods.value.versusEnabled ? 'Turn off the AI tournament mod in Versus Mode first.' : '';
+    detail.innerHTML = `<div class="data-head"><div>
+      <h1>Multiplayer</h1>
+      <p>Play together on one PC with up to four players. Player 1 can use the keyboard and mouse. Other players use XInput controllers.</p>
+      <label><input type="checkbox" data-multiplayer-enable ${enabled ? 'checked' : ''}
+        ${reason ? 'disabled' : ''}> Enable local multiplayer</label>
+      <p class="hint">${reason || 'Save and apply the project, then restart Reborn. The editor builds the menu artwork from your game installation.'}</p>
+      <h2>Co-op</h2>
+      <p>Open Multiplayer below AI in formation. Assign by Tile splits the board. Highlight a unit and press 1–4 to change its player.</p>
+      <h2>Versus and Command Swap</h2>
+      <p>Open Settings on the world map to choose teams, player count or Free-for-All. Choose Versus beside Training to draft armies from your roster. Command Swap lets you control the enemy in a regular battle.</p>
+      <p class="hint">Use a separate save and finish battles in one sitting. Multiplayer enables the expanded battle limit. A disconnected player gets AI cover.</p>
+    </div></div>`;
+    detail.querySelector('[data-multiplayer-enable]').onchange = event => {
+      mods.value.multiplayer = event.target.checked;
+      onChange();
+    };
+  }
+
   renderVersus(detail, onChange) {
     const mods = this.ed.menuMods;
     const supported = mods?.info.versusModsVersion && mods.info.expandedBattlesSupported;
@@ -291,10 +324,11 @@ export class IntegratedMods {
       <h1>${esc(uiText('Versus Mode'))}</h1>
       <p>Watch two AI-controlled teams fight at Almorica Castle. Import fighters from saves, assign AI profiles, or generate themed teams for single matches and tournaments.</p>
       <label><input type="checkbox" data-versus-enable ${enabled ? 'checked' : ''}
-        ${!supported || !writable || mods.saved?.versusLegacy ? 'disabled' : ''}> ${esc(uiText('Enable Versus Mode'))}</label>
+        ${!supported || !writable || mods.saved?.versusLegacy || mods.value.multiplayer ? 'disabled' : ''}> ${esc(uiText('Enable Versus Mode'))}</label>
       <p class="hint">${!supported ? 'Requires Steam 1.0.8.0.'
         : !mods.info.project ? 'Open or create a project to enable Versus.'
         : mods.saved?.versusLegacy ? 'This project includes a built-in Training fight.'
+        : mods.value.multiplayer ? 'Turn off Multiplayer before enabling AI tournaments.'
         : pending ? 'Save the project, then apply it and restart the game.'
         : !enabled ? 'Turn on Versus Mode and save the project to open Versus.'
         : 'Use the Versus button in the top bar to set up matches. Expanded Battle Limit supports 24 vs 24 fights and 30 vs 30 tournaments.'}</p>

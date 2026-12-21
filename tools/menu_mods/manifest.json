@@ -462,6 +462,7 @@
     "e63734b0807c45c2c9f90f7c88c6475d45a2edfd34c939cbc773d25193629638",
     "e6c1ea4c166d9ea33eb28b289c1682d63db6b3c3e60cc6239ea96e780e3be53e",
     "e87d489b7eaff94808424cc489c651bb50b10d813be4095aaf3556648e24cff0",
+    "e9856df179f2638826f410837eff2d20bbc2600db0352015f01113de7865518e",
     "e9b936a8c37e7e51c662f00364358f8d73f517485895cf1eafe91b11dc86d36b",
     "ea64b73c51875438d49cb9fc40946b768e5895acea900fd576ead2db8db6c34e",
     "eb80acb12eabbbe429a3e79dd5c1744ccdcc9cd43eaef89dbe4fac2e07485cb8",
@@ -475,6 +476,7 @@
     "f16f3c1e803d520de9fed2832f3511a3a441384b51bcc27bb7ccd6a14b37c89c",
     "f1fe0ebd78f0b66e2859356ae86d6f67062cc35a77fd551fd5a4685ae9e4abb5",
     "f26337e3157f6246df2c6f7cfae4e335e885a92475ff9993fa58a079c3fff3c0",
+    "f38d656262ca4fd2f5bb6fa61d0ea209bebbf4e5372097b303b2329fc20bae3f",
     "f4b402a5b30063aacee28ae99ed3603d069c237e9ba5db638b1f039c36bdaa66",
     "f4e93aa17f9f477a9bea85a8568d58ebc76d6c4507a07616a2da4085472efaad",
     "f5cad2903f7d020852c8b77622398882811b7aaa1e42bb41c00320d39164eb09",
@@ -522,7 +524,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "f38d656262ca4fd2f5bb6fa61d0ea209bebbf4e5372097b303b2329fc20bae3f",
+      "dllSHA256": "fddabd2b27da7bb39e7923c6bd9879e821fa339b30e4c28529b39f6b9af63bf6",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -607,7 +609,8 @@
         "enemyClassLevels",
         "guaranteedRecruit",
         "rivals",
-        "randomEncounters"
+        "randomEncounters",
+        "multiplayer"
       ]
     }
   },

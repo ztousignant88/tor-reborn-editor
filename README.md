@@ -55,7 +55,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
 | **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, AI editing, spell and skill sets, crafting, and auto loadouts |
 | **Stats & Values → Others** | Shop inventory, combat formulas, equipment sets, hiring rules, the Warren Report, and other tables |
-| **Integrated Mods** | Menu Controls, AI Plus, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
+| **Integrated Mods** | Menu Controls, AI Plus, Multiplayer, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 
 **Formulas:** Open **Stats & Values → Others → Formulas** to edit HP Damage, Accuracy, HP Healing, and MP Damage weights. Each profile lists its stock values and the equipment and effect records that currently reference it. Select a record from **Used by** to open it. Save and apply the project to use your changes in game.
@@ -143,6 +143,19 @@ Open a project and choose **Stats & Values → Others → World Map**. Drag a ma
 Select a custom event’s **Unlock condition** to choose a stock location opening, a campaign milestone, or one of 25 Warren Report Talk topics. A Warren Report trigger activates when you read the selected topic. Roads require both endpoints to be open. Select **Use event default** to restore the slot’s original trigger.
 
 In **Maps → Backdrop**, choose and preview the scenery that appears behind the battlefield. New events inherit their template’s backdrop. Save the backdrop change with the map, then apply the project to use it in game.
+
+## Local multiplayer
+
+Open **Integrated Mods → Multiplayer**, enable it, save the project and use **Apply Project**. Restart Reborn. Multiplayer is optional and requires Steam 1.0.8.0. It runs on one PC with a shared screen. Player 1 can use the keyboard and mouse. Players 2–4 use XInput controllers. Use **Options → Controls → Assign Controllers** to set their order. Missing controllers get temporary AI cover.
+
+Use a separate save and finish each battle in one sitting. Multiplayer enables the expanded battle capacity and its suspend restriction. Leave the editor’s AI tournament **Versus Mode** off for this project. Fast Forward is optional.
+
+- **Co-op.** During formation, open **Multiplayer** below AI or press **F10**. Choose **Settings** for player count. **Assign by Tile** previews the split. Confirm to replace individual assignments and AI orders. Highlight a unit and press **1–4** to give that player control. During battle, use the AI menu to change a unit’s controller or AI orders.
+- **Versus.** Open **Settings** on the world map to choose sides. At your current location, choose **Versus** beside Training. Draft armies from one roster. Confirmed choices leave the pool. Leave at least one fighter for each remaining army. Try Tynemouth Hill first.
+- **Free-for-All.** Enable this in Settings for separate armies and a last-army-standing match. Three or four full armies need 36 or 48 available fighters. Most maps support up to 12 per army. Two-player Rhea Boum Aqueduct allows six per side. Bring flyers or ranged units when Objectives warns about divided terrain.
+- **Command Swap.** In regular battles, split the controllers between Party and Enemies. For solo play, turn off Free-for-All, turn on Command Swap and choose one player to fight your deployed party. The game still checks victory from the original party’s perspective. Try this in Training first.
+
+Apply Project builds `multiplayer-ui.bin` beside the game executable from the selected installation and the custom multiplayer icons. Keep this file local. Disabling Multiplayer and reapplying removes the cache. Controller order is saved separately in `training-controllers.ini`. Team settings last for the session.
 
 ## Versus Mode
 
