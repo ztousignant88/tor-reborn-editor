@@ -45,7 +45,7 @@ import { attachHelp } from './fieldhelp.js';
 import {AfterEventsPanel} from './afterevents.js';
 import {parseXlce} from '../lib/pakd.js';
 import {createRetreat, existingRetreat, setRetreatHP, storyRetreats, DEFAULT_LINE, STYLE_LINE} from '../game/battleretreats.js';
-import {createGuestDeath,guestDeath,DEATH_LINE} from '../game/guestdeaths.js';
+import {createGuestDeath,guestDeath,setDeathPlacement,DEATH_LINE} from '../game/guestdeaths.js';
 import {recruitmentLines,JOIN_LINE} from '../game/recruitlines.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -635,14 +635,17 @@ export class CutsceneEditor {
   }
 
   // ---- a new in-battle event ----------------------------------------------------
-  /** Named characters of the previewed battle: [{ id, name, side }]. */
+  /** Named characters of the previewed battle: [{ id, name, side, guest, army, slot, template }]. */
   battleCharacters() {
     const doc = this.battlePreview?.doc, tables = this.ctx.tables(), out = new Map();
     for (const slot of doc?.unitSlots() ?? []) {
       const row = doc.row(slot), id = readField(row, FIELD.name);
       if (!id || id === 255 || out.has(id)) continue;
       const team = readField(row, FIELD.team);
-      out.set(id, { id, name: tables?.unitName(id) || this.characterName(id) || `Character ${id}`, side: team === 1 ? (readField(row, FIELD.guest) ? 'guest' : 'your side') : team === 2 ? 'enemy' : 'other side' });
+      // A guest is an ally the game controls (Battles → Guest), with or without the guest flag.
+      const guest = team === 1 && (!!readField(row, FIELD.guest) || !!readField(row, FIELD.ai));
+      out.set(id, { id, name: tables?.unitName(id) || this.characterName(id) || `Character ${id}`, side: team === 1 ? (guest ? 'guest' : 'your side') : team === 2 ? 'enemy' : 'other side',
+        guest, army: !!readField(row, FIELD.useArmyUnit), slot, template: readField(row, FIELD.template) });
     }
     return [...out.values()];
   }
@@ -653,14 +656,75 @@ export class CutsceneEditor {
     const box = document.createElement('details');
     box.className = 'speech-all event-add';
     box.open = !!this.eventFormOpen;
-    box.innerHTML = `<summary title="Makes a new, empty part of this scene that the game plays during this battle, the first time the chosen character's turn starts or ends. Then add its lines and other steps under the map.">+ Add an in-battle event (new dialogue during this battle)</summary>
-      <div class="se-row"><label>When <select data-ev="group"><option value="1">a character's turn starts</option><option value="5">a character's turn ends</option></select></label>
-      <label>Who <select data-ev="who">${who.map((c) => `<option value="${c.id}">${esc(c.name)} · ${c.side}</option>`).join('')}</select></label>
+    box.innerHTML = `<summary title="Makes a new part of this scene that the game plays during this battle: the first time the chosen character's turn starts or ends, or when a guest is defeated. Then add its lines and other steps under the map.">+ Add an in-battle event (new dialogue during this battle)</summary>
+      <div class="se-row"><label>When <select data-ev="group"><option value="1">a character's turn starts</option><option value="5">a character's turn ends</option><option value="death">a guest is defeated (0 HP)</option></select></label>
+      <label>Who <select data-ev="who"></select></label>
       <button data-ev="add">Add event</button></div>
-      <div class="muted">Plays once per battle, like the game's own turn events (it gets its own "already played" flag). The new part starts empty: use <b>Add a new step</b> under the map to add its lines. Not yet tested in game.</div>`;
+      <div class="muted" data-ev="note"></div>`;
     box.addEventListener('toggle', () => { this.eventFormOpen = box.open; });
-    box.querySelector('[data-ev="add"]').onclick = () => this.addBattleEvent(Number(box.querySelector('[data-ev="group"]').value), Number(box.querySelector('[data-ev="who"]').value));
+    const group = box.querySelector('[data-ev="group"]'), whoSelect = box.querySelector('[data-ev="who"]');
+    const add = box.querySelector('[data-ev="add"]'), note = box.querySelector('[data-ev="note"]');
+    const fill = () => {
+      // Not a unit the game may swap for your own army's (a party member): the scene ends the unit.
+      const death = group.value === 'death', choices = death ? who.filter((c) => c.guest && !c.army) : who;
+      whoSelect.innerHTML = choices.map((c) => `<option value="${c.id}">${esc(c.name)} · ${c.side}</option>`).join('');
+      add.disabled = !choices.length;
+      note.innerHTML = !death ? 'Plays once per battle, like the game\'s own turn events (it gets its own "already played" flag). The new part starts empty: use <b>Add a new step</b> under the map to add its lines. Not yet tested in game.'
+        : choices.length ? 'Plays when this guest drops to 0 HP, the way Canopus\' defeat scene plays at Tynemouth Hill. The new part starts with a default line (also under <b>Guest death dialogue</b>) and ends by taking the guest out of the battle; use <b>Add a new step</b> to add lines before that last step. One per guest per battle. Only guests that always fight as this battle\'s own unit are listed; party members (Use unit from your army) are left out.'
+        : 'This battle has no named guest that fights as its own unit. Add one in Battles with + Add special character… and the Guest role.';
+    };
+    group.value = this.eventFormGroup ?? '1';
+    group.onchange = () => { this.eventFormGroup = group.value; fill(); };
+    fill();
+    add.onclick = () => group.value === 'death' ? this.addDefeatEvent(who.find((c) => c.id === Number(whoSelect.value)))
+      : this.addBattleEvent(Number(group.value), Number(whoSelect.value));
     list.append(box);
+  }
+
+  /**
+   * A guest's defeat scene, made from Cutscenes: the same setup Battles makes for a new
+   * Guest (guestdeaths.js: registered in the battle opening, Action end at 0 HP, a line,
+   * then command 220), for a guest placed without one.
+   */
+  async addDefeatEvent(guest) {
+    if (!guest || !this.guardEdit() || this.addingEvent) return;
+    this.addingEvent = true;
+    const scene = this.scene, chapter = scene.chapterFile, like = this.storyRecord(), doc = this.battlePreview?.doc;
+    try {
+      if (!doc || !chapter || !like?.battleStage) throw new Error('Open a part of a linked story battle first.');
+      const rows = doc.unitSlots().map((s) => doc.row(s));
+      if (rows.filter((row) => readField(row, FIELD.name) === guest.id || readField(row, FIELD.template) === guest.template).length > 1)
+        throw new Error(`Another unit in this battle uses ${guest.name}'s name or character sheet. A defeat scene needs a unique character.`);
+      // The part the battle starts from, as Battles uses for its guests (and to undo them).
+      const start = this.ctx.sync?.startOf(doc);
+      if (!start || start.file !== scene.fileName)
+        throw new Error(start ? `This battle starts from ${start.file}. Open that cutscene to add a defeat scene.` : 'This battle has no linked opening part.');
+      const opening = chapter.allRecords().find((r) => r.stage === like.stage && r.scene === start.part && r.battleStage === like.battleStage);
+      if (!opening) throw new Error('This battle\'s opening part was not found.');
+      await this.ensureText();
+      if (!this.localize) throw new Error('The dialogue text could not be loaded.');
+      const existing = guestDeath(scene, opening, guest.id, guest.template);
+      if (existing?.enabled) {
+        if (this.scene === scene) await this.selectScript(scene.parts.indexOf(existing.part));
+        this.ctx.setStatus(`${guest.name} already has a defeat scene in this battle (scene part ${existing.part.entryId}). Its line is under Guest death dialogue.`);
+        return;
+      }
+      const event = await this.addGuestDeath(scene, opening, { name: guest.id, template: guest.template });
+      // As for a Guest placed in Battles (and as tested in game): the battle's guest flag is on.
+      const history = this.ctx.sync?.ctx?.history;
+      if (!readField(doc.row(guest.slot), FIELD.guest) && history &&
+        history.apply(doc, guest.slot, FIELD.guest.offset, Uint8Array.of(1), `Guest flag for ${guest.name}'s defeat scene`) && event?.part)
+        event.part.guestFlag = { doc, unit: doc.units[guest.slot], name: guest.name }; // switched off again if the scene is removed
+      this.undoStack.length = 0;
+      if (this.scene === scene && event?.part) {
+        await this.selectScript(scene.parts.indexOf(event.part));
+        this.renderList();
+      }
+      this.ctx.setStatus(`New defeat scene: plays when ${guest.name} drops to 0 HP (scene part ${event.part?.entryId}). Edit the line or add steps before the last one, then save.`);
+    } catch (error) {
+      console.error(error);
+      this.ctx.toast(error.message, true);
+    } finally { this.addingEvent = false; }
   }
 
   async addBattleEvent(group, character) {
@@ -1634,11 +1698,41 @@ export class CutsceneEditor {
     else { this.ctx.onChange(); this.renderLines(); this.renderList(); }
   }
 
+  /** The guest defeat scene (guestdeaths.js) that plays `part`, or null. */
+  defeatSceneOf(part) {
+    const scene=this.scene,chapter=scene?.chapterFile;
+    if(!chapter)return null;
+    const prefix=`SCENARIO_${scene.chapter.prefix.toUpperCase()}_GUEST_DEATH_`;
+    for(const message of chapter.rows){
+      const key=new TextDecoder().decode(message.key);
+      if(!key.startsWith(prefix))continue;
+      const [stage,opening,name,actor]=key.slice(prefix.length).split('_').map(Number);
+      const open=chapter.allRecords().find(r=>r.stage===stage&&r.scene===opening);
+      const event=open&&guestDeath(scene,open,name,actor);
+      if(event?.part===part)return event;
+    }
+    return null;
+  }
+
   revertPartPositions() {
     this.undoStack.length = 0;
     if(this.part?.addedEvent){
       const part=this.part,chapter=this.scene.chapterFile;
-      chapter.removeBattleEvent(part.event);revertPart(this.scene,part);
+      if(part.event)chapter.removeBattleEvent(part.event);
+      else{
+        // A guest's defeat scene (guestdeaths.js) also registered the guest in the battle opening and added a line.
+        const death=this.defeatSceneOf(part),record=chapter.allRecords().find(r=>r.scene===part.entryId);
+        if(!death||!record){this.ctx.toast('This added part could not be matched to its event. Reload the project to drop unsaved edits.',true);return;}
+        setDeathPlacement(death,false);
+        chapter.removeBattleEvent({scene:record.scene,invk:record.invk,task:record.task});
+        for(const key of chapter.pageKeys(death.msg))if(this.newKeys.has(key)){this.localize?.remove(key);this.newKeys.delete(key);}
+        chapter.removeMessage(death.msg);
+        this.chapterFiles.add(chapter);
+        // Without its scene a guest flag means a forced Shiftstone that does nothing: put it back.
+        const flag=part.guestFlag,slot=flag?flag.doc.units.indexOf(flag.unit):-1,history=this.ctx.sync?.ctx?.history;
+        if(slot>=0&&history)history.apply(flag.doc,slot,FIELD.guest.offset,Uint8Array.of(0),`Guest flag off (${flag.name}'s defeat scene removed)`);
+      }
+      revertPart(this.scene,part);
       if(!sceneDirty(this.scene))this.edited.delete(this.scene.fileName);
       this.ctx.onChange();this.selectScript(0).then(()=>this.renderList());
       this.ctx.setStatus('The added in-battle event was removed.');return;
