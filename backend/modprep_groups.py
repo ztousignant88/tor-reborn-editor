@@ -45,6 +45,23 @@ def settings(groups):
 
 
 OVERRIDES = 'builtinClassGroupOverrides'
+# Inside OVERRIDES: {sheet: group} chosen in Characters → Class Set. A built-in
+# group (64+) puts the sheet in that group; 0 takes the sheet out of its bundled
+# built-in group so its own Class Set byte (0–63) applies.
+SHEETS = 'sheets'
+
+
+def sheet_settings(value):
+    if not isinstance(value, dict):
+        raise ValueError('Invalid built-in class-change group sheets')
+    result = {}
+    for sheet, group in value.items():
+        if not isinstance(sheet, str) or not sheet.isascii() or not sheet.isdecimal() or sheet != str(int(sheet)) or not 1 <= int(sheet) < TEMPLATE_LIMIT:
+            raise ValueError('Invalid character sheet in built-in class-change groups')
+        if type(group) is not int or not (group == 0 or 64 <= group < GROUP_START):
+            raise ValueError(f'Invalid built-in class-change group for character sheet {sheet}')
+        result[sheet] = group
+    return dict(sorted(result.items(), key=lambda item: int(item[0])))
 
 
 def override_settings(value):
@@ -54,6 +71,11 @@ def override_settings(value):
         raise ValueError('Invalid built-in class-change group overrides')
     result = {}
     for group, classes in value.items():
+        if group == SHEETS:
+            sheets = sheet_settings(classes)
+            if sheets:
+                result[SHEETS] = sheets
+            continue
         if not isinstance(group, str) or not group.isascii() or not group.isdecimal() or group != str(int(group)) or not 64 <= int(group) < GROUP_START:
             raise ValueError('Invalid built-in class-change group ID')
         if not isinstance(classes, dict) or any(
@@ -68,7 +90,8 @@ def override_settings(value):
 
 def extend(data, group_settings, class_rows, template_rows, menu, overrides=None):
     """Combine edited native permissions, built-in overrides and community assignments."""
-    overrides = overrides or {}
+    overrides = dict(overrides or {})
+    sheets = overrides.pop(SHEETS, {})
     magic, version, size, count, classes, templates, stride, matrix, assignments, _, _, project, allocation = HEADER.unpack_from(data)
     if (magic,version,size,matrix)!=(b'TORPERM1',1,HEADER.size,HEADER.size) or count>GROUP_START:
         raise ValueError('Unsupported base class-change permissions')
@@ -88,6 +111,14 @@ def extend(data, group_settings, class_rows, template_rows, menu, overrides=None
     new_selectors=native[templates:]
     for group in new_selectors:
         selectors.extend(struct.pack('<I',group))
+    catalog = {group for group in struct.unpack(f'<{template_rows.count}I', selectors) if group >= 64}
+    for sheet, group in sheets.items():
+        sheet = int(sheet)
+        if sheet >= template_rows.count:
+            continue
+        if group and group not in catalog:
+            raise ValueError(f'Character sheet {sheet} uses built-in class-change group {group}, which this Special Class Change mode does not have. Choose its Class Set again.')
+        struct.pack_into('<I',selectors,sheet*4,group or native[sheet])
     builtin = set(struct.unpack(f'<{template_rows.count}I', selectors))
     active_overrides = {group: choices for group, choices in overrides.items() if int(group) in builtin}
     for group, choices in active_overrides.items():
@@ -115,6 +146,8 @@ def extend(data, group_settings, class_rows, template_rows, menu, overrides=None
     definition=json.dumps(group_settings,sort_keys=True,separators=(',',':')).encode()
     if active_overrides:
         definition+=json.dumps(active_overrides,sort_keys=True,separators=(',',':')).encode()
+    if sheets:
+        definition+=json.dumps({SHEETS:sheets},sort_keys=True,separators=(',',':')).encode()
     identity=hashlib.sha256(allocation+definition+struct.pack('<I',GROUP_LIMIT)+new_selectors).digest()
     return HEADER.pack(magic,version,size,GROUP_LIMIT,classes,template_rows.count,width,matrix,matrix+len(updated),
                        size+len(payload),zlib.crc32(payload),project,identity)+payload

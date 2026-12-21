@@ -861,7 +861,7 @@ export class CutsceneEditor {
     const scene=this.scene,chapter=scene?.chapterFile;
     if(!chapter||!this.localize)return;
     const stage=Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
-    const prefix=`SCENARIO_${scene.chapter.prefix}_GUEST_DEATH_${stage}_`;
+    const prefix=`SCENARIO_${scene.chapter.prefix.toUpperCase()}_GUEST_DEATH_${stage}_`;
     const section=document.createElement('section');section.className='pad';
     section.innerHTML='<div class="cs-part-heading">Guest death dialogue</div>';
     for(const message of chapter.rows){

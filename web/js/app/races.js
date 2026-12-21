@@ -16,6 +16,7 @@ import { loadActorFrame } from '../game/unitsprites.js';
 import { rgbaCanvas, textureCanvas } from '../ui/texcanvas.js';
 import { attachHelp } from './fieldhelp.js';
 import { createPicker } from '../ui/picker.js';
+import { builtinClassGroupMap } from '../game/classgroups.js';
 
 const MASK = 0x88;
 const ICON_HUMAN_MALE = 0x98;
@@ -44,7 +45,9 @@ export class RaceRules {
     const field = this.ed.schemas.class.groups.flatMap((g) => g.fields).find((f) => f.label === 'Class Set Reference');
     const mods = this.ed.menuMods;
     const builtins = mods?.saved?.builtinClassGroups ?? [];
-    const assigned = new Set(builtins.flatMap((group) => group.templates));
+    // Sheets in a built-in group, after the project's Characters → Class Set choices.
+    const inGroup = builtinClassGroupMap(builtins, mods?.builtinClassGroupOverrides, this.templates.length);
+    const assigned = new Set(inGroup.keys());
     const community = new Set(mods?.communityGroups?.flatMap((group) => group.templates) ?? []);
     const sets = [];
     for (const [, label] of field?.options ?? []) {
@@ -57,7 +60,8 @@ export class RaceRules {
       sets.push(this.makeSet(bit, m[3], members));
     }
     for (const group of builtins) {
-      sets.push(this.makeSet(group.id, group.label, group.templates.filter((i) => !community.has(i)), group));
+      const members = [...inGroup].filter(([i, g]) => g === group && !community.has(i)).map(([i]) => i).sort((a, b) => a - b);
+      sets.push(this.makeSet(group.id, group.label, members, group));
     }
     return sets;
   }

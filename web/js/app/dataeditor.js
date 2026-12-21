@@ -32,6 +32,7 @@ import { customIconBinding, iconName, inventoryIcon, isCustomIconId, STOCK_ACTIO
 import { ClassMarks, ITEM_BASE, MENU_PATH } from './classmarks.js';
 import { IntegratedMods } from './integratedmods.js';
 import { RaceRules } from './races.js';
+import { builtinClassGroup, SHEETS } from '../game/classgroups.js';
 import { SetEditor } from './sets.js';
 import { CraftingEditor } from './crafting.js';
 import { AutoLoadoutsEditor } from './autoloadouts.js';
@@ -609,16 +610,30 @@ export class DataEditor {
         } };
     }
     if (kind === 'template' && f.key === 'class_set' && mods) {
-      // Community class-change groups apply while Special Class Change is on.
+      // While Special Class Change is on: its built-in groups (64+, the lists on the
+      // Races tab) and community class-change groups (256+). Project groups win.
       const enabled = !!(mods.info?.project && mods.value.specialClassChange) && i > 0;
       const groups = () => mods.communityGroups ?? [];
-      return { first: 256, enabled, label: 'Project class-change groups (Integrated Mods → Mod Preparation)',
-        groups: enabled ? groups() : [],
-        current: () => enabled ? groups().find(g => g.templates.includes(i))?.id : undefined,
+      const builtins = enabled ? mods.saved?.builtinClassGroups ?? [] : [];
+      const overrides = mods.builtinClassGroupOverrides;
+      const bundled = builtins.find(g => g.templates.includes(i))?.id ?? 0;
+      const community = { label: 'Project class-change groups (Integrated Mods → Mod Preparation)', groups: enabled ? groups() : [] };
+      return { first: 64, enabled, label: community.label, groups: community.groups,
+        sections: [{ label: 'Game class sets', native: true },
+          { label: 'Special Class Change groups (Races tab)', groups: builtins.map(g => ({ id: g.id, name: g.label })) }, community],
+        current: () => enabled ? groups().find(g => g.templates.includes(i))?.id
+          ?? builtinClassGroup(builtins, overrides, i)?.id : undefined,
         assign: id => {
           const target = groups().find(g => g.id === id);
-          if (!enabled || id && !target) return false;
-          return move(groups().map(g => g.templates), id, target?.templates);
+          if (!enabled || id >= 256 && !target || id >= 64 && id < 256 && !builtins.some(g => g.id === id)) return false;
+          if (!move(groups().map(g => g.templates), id, target?.templates)) return false;
+          if (id < 256) {
+            // 0: the sheet's own Class Set (written by the caller); 64+: a built-in group.
+            const sheets = overrides[SHEETS] ?? {};
+            if (id === bundled) delete sheets[i]; else sheets[i] = id;
+            if (Object.keys(sheets).length) overrides[SHEETS] = sheets; else delete overrides[SHEETS];
+          }
+          return true;
         } };
     }
     return null;
@@ -1769,11 +1784,15 @@ export class DataEditor {
     } else if (f.type === 'enum') {
       control = document.createElement('select');
       const options = projectArtOptions(kind, f, this.ctx.tables()?.customCharacters);
-      const extra = expanded?.groups ?? [];
+      const sections = (expanded?.sections ?? [{ label: expanded?.label, groups: expanded?.groups ?? [] }])
+        .filter(s => s.native || s.groups.length);
+      const extra = sections.flatMap(s => s.groups ?? []);
       const known = options.some(([v]) => v === value) || extra.some(g => g.id === value);
-      control.innerHTML = options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')
-        + (extra.length ? `<optgroup label="${esc(expanded.label)}">${extra.map(g =>
-          `<option value="${g.id}" ${g.id === value ? 'selected' : ''}>${esc(g.name)} (#${g.id})</option>`).join('')}</optgroup>` : '')
+      const plain = options.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('');
+      const nativeGroup = extra.length > 0 && sections.some(s => s.native);
+      control.innerHTML = (nativeGroup ? '' : plain) + sections.map(s => s.native ? (nativeGroup ? `<optgroup label="${esc(s.label)}">${plain}</optgroup>` : '')
+        : `<optgroup label="${esc(s.label)}">${s.groups.map(g =>
+          `<option value="${g.id}" ${g.id === value ? 'selected' : ''}>${esc(g.name)} (#${g.id})</option>`).join('')}</optgroup>`).join('')
         + (known ? '' : `<option value="${value}" selected>Unknown (${value})</option>`);
       control.onchange = () => commit(control.value);
     } else {

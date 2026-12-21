@@ -73,7 +73,7 @@ export function addVictoryLines(scene,record,actor,msg,offers,enemy){
 // Its original fallback still processes victory and the other recruits normally.
 export function toggleVictoryLine(scene,ids,present){
   const chapter=scene.chapterFile,stage=Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
-  const prefix='SCENARIO_'+scene.chapter.prefix+'_RECRUIT_'+stage+'_';
+  const prefix='SCENARIO_'+scene.chapter.prefix.toUpperCase()+'_RECRUIT_'+stage+'_';
   const messages=new Set(chapter.rows.filter(r=>{
     const key=new TextDecoder().decode(r.key);
     return key.startsWith(prefix)&&ids.includes(Number(key.slice(prefix.length).split('_')[0]));

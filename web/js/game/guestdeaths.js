@@ -14,7 +14,7 @@ export const DEATH_LINE = {
   'zh-cn': '真不敢相信，我竟然死在这种地方。',
   'zh-tw': '真不敢相信，我竟然死在這種地方。',
 };
-const keyFor=(scene,opening,name,actor)=>`SCENARIO_${scene.chapter.prefix}_GUEST_DEATH_${opening.stage}_${opening.scene}_${name}_${actor}_TEXT`;
+const keyFor=(scene,opening,name,actor)=>`SCENARIO_${scene.chapter.prefix.toUpperCase()}_GUEST_DEATH_${opening.stage}_${opening.scene}_${name}_${actor}_TEXT`;
 const registration=actor=>Uint8Array.of(22,0,actor&255,actor>>8);
 const protects=(c,actor)=>c.op===22&&(c.args[0]|c.args[1]<<8)===actor;
 
@@ -78,7 +78,7 @@ export async function createGuestDeath(scene,opening,{name,template:actor},loc) 
     part=await addEventPart(scene,{...opening,scene:ev.scene});
     msg=chapter.addMessage(name,[key]);
     insertBefore(scene,part,null,[{native:175,args:[actor]},COMMANDS.talk(actor,msg,28),COMMANDS.closeDialogue(),{native:220,args:[actor]}]);
-    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix}_`);
+    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix.toUpperCase()}_`);
     openingTask(chapter,opening,[...before.map(c=>c.raw),registration(actor)]);
     scene.messages=chapter.messages();
     return {...guestDeath(scene,opening,name,actor),newText};

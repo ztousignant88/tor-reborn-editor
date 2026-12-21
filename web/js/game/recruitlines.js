@@ -17,7 +17,7 @@ export const JOIN_LINE = {
 };
 
 export const joinKey = (scene, stage, first, name) =>
-  `SCENARIO_${scene.chapter.prefix}_RECRUIT_${stage}_${first}_${name}_TEXT`;
+  `SCENARIO_${scene.chapter.prefix.toUpperCase()}_RECRUIT_${stage}_${first}_${name}_TEXT`;
 
 // All victory routes for a placement share one message. Each character has
 // their own text entry, even if their default wording is the same.
@@ -39,7 +39,7 @@ export async function addJoinLines(scene, ids, name, actor, loc) {
       const part=await addEventPart(scene,r);
       insertBefore(scene,part,null,[{native:175,args:[actor]},COMMANDS.talk(actor,msg,28),COMMANDS.closeDialogue()]);
     }
-    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix}_`);
+    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix.toUpperCase()}_`);
     for(const r of records)chapter.records[r.i][0x1e]|=128;
     scene.messages=chapter.messages();
     return {ids,key,newText};
@@ -75,7 +75,7 @@ export async function addSpeakingJoin(scene,scope,name,actor,donor,loc,enemy=fal
       return {ids,warning:'Recruitment offer added. This battle has no supported action-end victory script for a spoken line.'};
     }
     const newText=!loc.has(key);
-    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix}_`);
+    if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix.toUpperCase()}_`);
     scene.messages=chapter.messages();
     return {ids,key,newText,warning:result.skipped?'Recruitment dialogue added on the supported victory routes. Other routes retain their original scripts.':''};
   }
@@ -102,7 +102,7 @@ export function recruitmentLines(scene){
   const chapter=scene?.chapterFile;
   if(!chapter)return [];
   const stage=Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
-  const prefix=`SCENARIO_${scene.chapter.prefix}_RECRUIT_${stage}_`, messages=new Map();
+  const prefix=`SCENARIO_${scene.chapter.prefix.toUpperCase()}_RECRUIT_${stage}_`, messages=new Map();
   for(const row of chapter.rows){
     const key=new TextDecoder().decode(row.key);
     if(key.startsWith(prefix))messages.set(row.msg,{key,name:row.speaker});
@@ -125,5 +125,5 @@ export function recruitmentLines(scene){
 export function hasJoinLine(scene,id){
   const part=scene.parts.find(p=>p.entryId===id);
   return !!part && spokenMessages(part).some(msg=>
-    scene.chapterFile?.pageKeys(msg).some(key=>key.startsWith(`SCENARIO_${scene.chapter.prefix}_RECRUIT_`)));
+    scene.chapterFile?.pageKeys(msg).some(key=>key.startsWith(`SCENARIO_${scene.chapter.prefix.toUpperCase()}_RECRUIT_`)));
 }

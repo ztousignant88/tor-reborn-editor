@@ -415,9 +415,9 @@ def rebase_rogue_permissions(data, payload, overrides=None):
         if group<64:
             struct.pack_into("<I",permission,at,native)
         else:
-            allowed = bool(mask & (1<<native))
-            if extended.setdefault(group,allowed)!=allowed:
-                raise ValueError(f"Special class group {group} mixes incompatible Rogue permissions")
+            # A group can hold sheets from different native sets (Characters →
+            # Class Set). Rogue is allowed if any of them allows it, as the Races tab shows.
+            extended[group] = extended.get(group,False) or bool(mask & (1<<native))
     for group,allowed in extended.items():
         at = matrix+ROGUE_CLASS*stride+group//8
         bit = 1<<(group%8)

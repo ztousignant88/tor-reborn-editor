@@ -286,7 +286,15 @@ def merge_editor(choose, runtime, left_meta, right_meta, left, right, linked):
             l=modprep_groups.override_settings(left.get(key))
             r=modprep_groups.override_settings(right.get(key))
             value={}
-            for group in sorted(set(l)|set(r),key=int):
+            sheets={}
+            for sheet in sorted(set(l.get(modprep_groups.SHEETS,{}))|set(r.get(modprep_groups.SHEETS,{})),key=int):
+                choice=choose(('Built-in class-change groups','Character sheets',f'Sheet {sheet}'),ABSENT,
+                              l.get(modprep_groups.SHEETS,{}).get(sheet,ABSENT),r.get(modprep_groups.SHEETS,{}).get(sheet,ABSENT))
+                if choice is not ABSENT:
+                    sheets[sheet]=choice
+            if sheets:
+                value[modprep_groups.SHEETS]=sheets
+            for group in sorted((set(l)|set(r))-{modprep_groups.SHEETS},key=int):
                 first,second=l.get(group,{}),r.get(group,{})
                 choices={}
                 for klass in sorted(set(first)|set(second),key=int):
