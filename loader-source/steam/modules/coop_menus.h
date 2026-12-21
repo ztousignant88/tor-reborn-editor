@@ -344,7 +344,11 @@ static int cp_key(unsigned key) {
         } else if (key==VK_RETURN || key==VK_SPACE) {
             if (draft.open==1) coop_action(CP_TILES+draft.row);
             else if (draft.row==4) {draft.row=draft.capture%4;coop_action(CP_DETECT);}
-            else coop_action(CP_APPLY);
+            /* A native popup can open the picker before the same Enter
+             * reaches DispatchMessage. Only an actual assignment change
+             * makes Confirm a shortcut for Apply on a player row. */
+            else if (draft.row==5 || memcmp(draft.edit,coop.pad,sizeof draft.edit))
+                coop_action(CP_APPLY);
         } else if (key=='Y' && draft.open==2) {
             if (draft.row<4) draft.capture=draft.row;
             coop_action(CP_DETECT);

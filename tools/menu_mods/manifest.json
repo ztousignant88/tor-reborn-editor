@@ -501,6 +501,7 @@
     "fd125705de780529e00d211542eff7d4197cc5c7b7fc525cc71b39db7cb60588",
     "fd8e14035dd7cff140f5a8cdcc9f9d0552811a3fe0b7de0572d4567b884e8833",
     "fdc479f873d4dc4e623b339a99a38e254e110d6146ddb800bf06c98639a5b4b2",
+    "fddabd2b27da7bb39e7923c6bd9879e821fa339b30e4c28529b39f6b9af63bf6",
     "fdfee923d1774ee8427ea37ba8ae6c91079d223fe95c09226532b90a80e3fba9",
     "fede483754a20c3480cfce74baa25c5ae29ee35bf768f1d2c4aeb323adf24864",
     "ff2ac1d44b5e9b137390bf50f929bb003f98c5578891016aa9bf84f697e9835e",
@@ -524,7 +525,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "fddabd2b27da7bb39e7923c6bd9879e821fa339b30e4c28529b39f6b9af63bf6",
+      "dllSHA256": "4a6ee5a7d7b97f68554f017f8ee3516630fc49dfaf1437c775f27a03f6100088",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
