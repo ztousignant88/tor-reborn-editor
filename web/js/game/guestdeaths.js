@@ -18,19 +18,26 @@ const keyFor=(scene,opening,name,actor)=>`SCENARIO_${scene.chapter.prefix.toUppe
 const registration=actor=>Uint8Array.of(22,0,actor&255,actor>>8);
 const protects=(c,actor)=>c.op===22&&(c.args[0]|c.args[1]<<8)===actor;
 
+// The editor's defeat scene for `actor`: its text key names the battle, opening, unit name
+// and actor; its part plays on Action end at 0 HP (0x37) once (its own flag, 0x31).
+// `speaks` is false when the default line was deleted or replaced in Cutscenes; the scene
+// is still found, so removing the guest switches it off and adding them again re-uses it
+// (createGuestDeath allows one such scene per actor and battle).
 export function guestDeath(scene,opening,name,actor) {
   const chapter=scene.chapterFile,key=keyFor(scene,opening,name,actor);
   const msg=chapter.rows.find(r=>new TextDecoder().decode(r.key)===key)?.msg;
   if(msg===undefined)return null;
+  const found=[];
   for(const row of chapter.allRecords().filter(r=>r.stage===opening.stage)){
-    const rule=chapter.triggers.entries.get(row.invk)?.find(t=>t.group===2&&t.conditions.some(c=>c.op===0x37&&c.args[1]===actor));
+    const rule=chapter.triggers.entries.get(row.invk)?.find(t=>t.group===2&&t.conditions.some(c=>c.op===0x37&&c.args[1]===actor)&&t.conditions.some(c=>c.op===0x31));
     if(!rule)continue;
     const part=scene.parts.find(p=>p.entryId===row.scene);
-    if(part&&buildTimeline(part).some(s=>s.kind==='talk'&&s.msg===msg)){
-      return {chapter,key,msg,part,rule,opening:opening.scene,stage:opening.stage,actor,enabled:!rule.conditions.some(c=>c.op===0x31&&c.args[2]===1)};
-    }
+    if(part)found.push({part,rule,speaks:buildTimeline(part).some(s=>s.kind==='talk'&&s.msg===msg)});
   }
-  return null;
+  const hit=found.find(f=>f.speaks)??(found.length===1?found[0]:null);
+  if(!hit)return null;
+  const {part,rule,speaks}=hit;
+  return {chapter,key,msg,part,rule,speaks,opening:opening.scene,stage:opening.stage,actor,enabled:!rule.conditions.some(c=>c.op===0x31&&c.args[2]===1)};
 }
 
 // The opening's task may be shared. Reuse an identical payload where possible;
@@ -72,11 +79,14 @@ export async function createGuestDeath(scene,opening,{name,template:actor},loc) 
   if(!style)throw new Error('The battle dialogue text table is unavailable.');
   const bytes=encodeFromEdit(DEATH_LINE[loc.lang]??DEATH_LINE['en-us'],decodeForEdit(style).info);
   const ev=chapter.addBattleEvent(opening,{group:2,character:actor,uponDeath:true});
+  // A defeat scene removed after the project was reopened leaves its saved message row
+  // (only rows added since opening can be taken out): speak that one again, with its text.
+  const dec=new TextDecoder(), kept=chapter.rows.find(r=>dec.decode(r.key)===key)?.msg;
   let msg,part;
   const newText=!loc.has(key);
   try {
     part=await addEventPart(scene,{...opening,scene:ev.scene});
-    msg=chapter.addMessage(name,[key]);
+    msg=kept??chapter.addMessage(name,[key]);
     insertBefore(scene,part,null,[{native:175,args:[actor]},COMMANDS.talk(actor,msg,28),COMMANDS.closeDialogue(),{native:220,args:[actor]}]);
     if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix.toUpperCase()}_`);
     openingTask(chapter,opening,[...before.map(c=>c.raw),registration(actor)]);
@@ -87,7 +97,7 @@ export async function createGuestDeath(scene,opening,{name,template:actor},loc) 
       scene.parts=scene.parts.filter(p=>p!==part);
       scene.entries=scene.entries.filter(e=>e.id!==ev.scene&&e.id!==0x8000+ev.scene);
     }
-    if(msg!==undefined)chapter.removeMessage(msg);
+    if(msg!==undefined&&kept===undefined)chapter.removeMessage(msg);
     chapter.removeBattleEvent(ev);
     throw error;
   }

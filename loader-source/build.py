@@ -33,6 +33,21 @@ def inputs(profile):
     return [ROOT / f'legacy-equip-{profile}', legacy, legacy], sources
 
 
+def sprite_catalog(out):
+    """Build numerical parameters and stock input/output checksums."""
+    rows = json.loads((ROOT.parent / 'backend/psp_sprite_bodies.json').read_bytes())
+    from psp_native.compile_model import build
+    build(ROOT / 'psp_native', out, rows)
+    def digest(x):
+        data = bytes.fromhex(x)
+        if len(data) != 32:
+            raise ValueError("Expected SHA-256 digest")
+        return '{' + ','.join(str(n) for n in data) + '}'
+    items = [f'{{{digest(row["input"])},{digest(row["output"])},{row["length"]},{json.dumps(name)}}},'
+             for name, row in sorted(rows.items())]
+    (out / 'psp_live_catalog.h').write_text('\n'.join(items)+'\n',encoding='ascii')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--zig', default='zig', help='Path to the Zig executable')
@@ -55,7 +70,13 @@ def main():
         dll = out / profile['loader']
         libraries = ['-luser32', '-lbcrypt']
         if name == 'steam':
-            libraries.append('-lgdi32')
+            sprite_catalog(out)
+            from psp_native.compile_terrain import compile_terrain
+            compile_terrain(out)
+            includes.append(out)
+            includes.append(ROOT / 'psp_native')
+            sources.extend([ROOT / 'psp_native/filter.c', ROOT / 'psp_native/terrain.c'])
+            libraries.extend(['-lgdi32', '--embed-dir=' + str(out), '--embed-dir=' + str(ROOT/'psp_native')])
         subprocess.run([args.zig, 'cc', '-target', 'x86_64-windows-gnu', '-O2',
                         '-Wall', '-Wextra', '-Werror', '-shared',
                         *(f'-I{path}' for path in includes), *map(str, sources),

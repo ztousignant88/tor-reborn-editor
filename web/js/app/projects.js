@@ -163,7 +163,7 @@ export class Projects {
     }
     const write = plan.files.filter((f) => f.status !== 'same').map((f) => f.path);
     const same = plan.files.filter((f) => f.status === 'same').length;
-    const others = revertOthers ? plan.others : [...new Set([...(plan.classRestore ?? []), ...(plan.weaponRestore ?? []), ...(plan.spellRestore ?? []), ...(plan.levelCapRestore ?? []), ...(plan.aiChoiceRestore ?? []), ...(plan.dorgaluaXLRestore ?? []), ...(plan.encounterRestore ?? []), ...(plan.guestRetreatRestore ?? []), ...(plan.expandedLoadoutRestore ?? []), ...(plan.addonRestore ?? [])])];
+    const others = revertOthers ? plan.others : [...new Set([...(plan.classRestore ?? []), ...(plan.weaponRestore ?? []), ...(plan.spellRestore ?? []), ...(plan.levelCapRestore ?? []), ...(plan.aiChoiceRestore ?? []), ...(plan.dorgaluaXLRestore ?? []), ...(plan.pspSpriteRestore ?? []), ...(plan.encounterRestore ?? []), ...(plan.guestRetreatRestore ?? []), ...(plan.expandedLoadoutRestore ?? []), ...(plan.addonRestore ?? [])])];
     const runtimeFiles=plan.runtime?.changed??[];
     // A loader taken over from an earlier install still needs this Apply to record it.
     if (!write.length && !others.length && !runtimeFiles.length && !plan.runtime?.adopted?.length) {
@@ -173,6 +173,8 @@ export class Projects {
     }
     const text = [
       `Apply "${pick}" to the game in:\n${this.ctx.info().dataRoot}`,
+      plan.pspSpriteCount ? 'Retro Sprite Mod · F5 switches unit sprites and world-map Denam. F6 switches battlefield terrain and objects.' : '',
+      plan.pspSpriteRestore?.length ? 'Restores '+plan.pspSpriteRestore.length+' archives written by the previous filter beta.' : '',
       write.length ? `Writes ${plural(write.length, 'file')}:\n${list(write)}` : 'Writes no files.',
       same ? `Already in the game: ${plural(same, 'file')}.` : '',
       plan.changed.length ? `Changed in the game since "${pick}" was saved (by another mod or a direct save). Applying replaces them:\n${list(plan.changed)}` : '',

@@ -14,7 +14,7 @@ import {
   forgetChapter, insertAfter, insertBefore, isAddedSlot, isStop, listSceneFiles, loadCastIndex, loadChapter, loadCutscene,
   addBattleScenePart, battleDraftRecords, sceneRecord, loadMessageTable, partChanged, revertCastSlot, revertPart, revertUnitCopy, sceneDirty, setCastLook, setCastStart, setStepField, setUnitCopy, slotActor,
   stateAt, stepFields, stepRange, unitCopy,refreshEffectDurations,
-  addWaypoint, removeWaypoint, snapshotScripts, restoreScripts, addEventPart, insertAtEnd,
+  addWaypoint, removeWaypoint, snapshotScripts, restoreScripts, addEventPart, insertAtEnd, removeSavedPart,
 } from '../game/cutscene.js';
 import { MENU } from '../game/chapter.js';
 import { triggerSummary, triggerDetails } from '../game/scenetriggers.js';
@@ -52,6 +52,7 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FACING = ['east', 'south', 'west', 'north'];
 const MUTED_KEY = 'tor-editor:muted-voices:v1';
+const MISSING_HINT = '(missing in this language) Type the line to add it again';
 
 export class CutsceneEditor {
   constructor(ctx) {
@@ -70,6 +71,7 @@ export class CutsceneEditor {
     this.edited = new Map(); // file name -> scene with unsaved cast or script changes
     this.chapterFiles = new Set(); // chapter files with new messages or story steps
     this.newKeys = new Set(); // text keys added this session (copied to every language on save)
+    this.repairedKeys = new Set(); // lines that had gone missing in this language and were typed again (copied only where missing)
     this.panel = 'lines';
     this.undoStack = []; // script and dialogue-page edits of the open part (see pushUndo)
     this.afterEvents=new AfterEventsPanel(this);
@@ -267,7 +269,34 @@ export class CutsceneEditor {
     const names = [...new Set(talks.map(s => this.lineSpeaker(s)).filter(n=>n!=='Message'))];
     const when = triggerSummary(this.triggersFor(part),id => this.characterName(id) || `Character ${id}`);
     const extraNames = names.filter(name => !when.includes(name));
-    return `${part.name} · ${when || (this.storyRecord(part)?.battleStage?`Battle ${this.storyRecord(part).battleStage}`:'Story part')}${extraNames.length ? ` · ${extraNames.join(', ')}` : ''} · ${talks.length} line${talks.length === 1 ? '' : 's'}`;
+    const gone = this.eventCharacterGone(part) ? ' · not in this battle' : '';
+    return `${part.name} · ${when || (this.storyRecord(part)?.battleStage?`Battle ${this.storyRecord(part).battleStage}`:'Story part')}${extraNames.length ? ` · ${extraNames.join(', ')}` : ''} · ${talks.length} line${talks.length === 1 ? '' : 's'}${gone}`;
+  }
+
+  /**
+   * An in-battle event part the editor made (+ Add an in-battle event, or a guest's
+   * defeat or retreat scene from Battles), found again after the project is reopened
+   * by its part name and trigger: { record, character, byTemplate } or null.
+   */
+  editorEvent(part) {
+    if (!part || part.name !== 'cut_scene_new') return null;
+    const record = this.storyRecord(part);
+    const rule = record && this.scene.chapterFile?.triggers.entries.get(record.invk)?.find((t) => [1, 2, 5].includes(t.group) && t.conditions.some((c) => c.op === 0x31));
+    if (!rule) return null;
+    const turn = rule.conditions.find((c) => c.op === 0x33), dead = rule.conditions.find((c) => c.op === 0x37), low = rule.conditions.find((c) => c.op === 0x38);
+    const character = turn?.args[1] ?? dead?.args[1] ?? low?.args[2];
+    // Turn and retreat rules name the unit's name number; a defeat rule its character sheet.
+    return character == null ? null : { record, character, byTemplate: !!dead };
+  }
+
+  /** The character an editor-made event is for is not among this battle's units (e.g. removed in Battles): it can't play. */
+  eventCharacterGone(part) {
+    const ev = this.editorEvent(part);
+    if (!ev) return false;
+    const doc = (ev.record.battleStage && this.ctx.sync?.scenePreview(this.scene, ev.record)?.doc) || this.retreatContext().doc;
+    if (!doc) return false;
+    const field = ev.byTemplate ? FIELD.template : FIELD.name;
+    return !doc.unitSlots().some((s) => readField(doc.row(s), field) === ev.character);
   }
 
 
@@ -305,6 +334,31 @@ export class CutsceneEditor {
   lineText(key) {
     const bytes = this.localize.get(key);
     return bytes ? decodeForEdit(bytes) : { text: '(missing)', info: {} };
+  }
+
+  /** Put a line's text in a box. A line missing in this language shows empty with a hint: typing adds it again (restoreLine). */
+  fillLine(ta, key) {
+    const { text, info } = this.lineText(key);
+    if (this.localize.has(key)) ta.value = text;
+    else { ta.value = ''; ta.placeholder = MISSING_HINT; }
+    return info;
+  }
+
+  /**
+   * Add back a line whose text is missing in this language (older editors could
+   * overwrite it on Save, see LocalizeFile.applyTo). Other languages get it only
+   * where they lack it too. Returns false when nothing was typed.
+   */
+  restoreLine(key, text) {
+    if (!text.trim()) return false;
+    const prefix = /^SCENARIO_[^_]+_/.exec(key)?.[0];
+    if (!prefix) throw new Error(`The text "${key}" is missing in this language and can't be added again here.`);
+    const like = this.localize.get(STYLE_LINE);
+    const info = like ? decodeForEdit(like).info : { lead: true, words: true, wordArgs: [1, 1], newline: 0 };
+    this.localize.add(key, encodeFromEdit(text, info), prefix);
+    this.repairedKeys.add(key);
+    this.ctx.setStatus(`Line added again in this language (${key}). Save to keep it.`);
+    return true;
   }
 
   isVoiced(key) {
@@ -624,7 +678,7 @@ export class CutsceneEditor {
           </div>
           <textarea rows="${Math.min(6, 1 + Math.ceil(text.length / 48))}" spellcheck="true"></textarea>`;
         const ta = card.querySelector('textarea');
-        ta.value = text;
+        this.fillLine(ta, key);
         ta.addEventListener('change', () => this.editLine(key, ta.value, info, card));
         card.querySelector('.line-jump').onclick = async () => { const scene = this.scene; this.stop(); if (pi !== this.scriptIndex) await this.selectScript(pi); if (scene === this.scene) this.stepTo(i); };
         card.querySelector('.voice input')?.addEventListener('change', (e) => { this.setVoiced(key, e.target.checked); this.render(); });
@@ -914,7 +968,7 @@ export class CutsceneEditor {
       const card=document.createElement('label');card.className='line speech-line';
       card.textContent=who+' · Offers to join';
       const ta=document.createElement('textarea');ta.rows=2;ta.setAttribute('aria-label',who+' recruitment dialogue');
-      const {text,info}=this.lineText(key);ta.value=text;
+      const info=this.fillLine(ta,key);
       ta.onchange=()=>{if(this.guardEdit())this.editLine(key,ta.value,info,card);else this.renderLines();};
       card.append(ta);section.append(card);
     }
@@ -933,12 +987,14 @@ export class CutsceneEditor {
       if(!key.startsWith(prefix))continue;
       const [part,name,actor]=key.slice(prefix.length).split('_').map(Number);
       const open=chapter.allRecords().find(r=>r.stage===stage&&r.scene===part);
-      if(!open||!guestDeath(scene,open,name,actor)?.enabled)continue;
+      // Not when its default line was replaced: the scene's own lines are in the part.
+      const event=open&&guestDeath(scene,open,name,actor);
+      if(!event?.enabled||!event.speaks)continue;
       const card=document.createElement('label');card.className='line speech-line';
       const who=this.ctx.tables()?.unitName(name)||this.characterName(actor)||`Character ${name}`;
       card.textContent=who+' · 0 HP';
       const ta=document.createElement('textarea');ta.rows=2;ta.setAttribute('aria-label',who+' death dialogue');
-      const {text,info}=this.lineText(key);ta.value=text;
+      const info=this.fillLine(ta,key);
       ta.onchange=()=>{if(this.guardEdit())this.editLine(key,ta.value,info,card);else this.renderLines();};
       card.append(ta);section.append(card);
     }
@@ -1040,7 +1096,15 @@ export class CutsceneEditor {
   }
 
   editLine(key, text, info, card) {
-    this.localize.set(key, encodeFromEdit(text, info));
+    try {
+      if (this.localize.has(key)) this.localize.set(key, encodeFromEdit(text, info));
+      else if (!this.restoreLine(key, text)) return;
+    } catch (error) {
+      console.error(error);
+      this.ctx.toast(error.message, true);
+      this.renderLines();
+      return;
+    }
     card.classList.add('edited');
     // Recorded speech no longer matches edited text: switch it off (can be turned back on).
     if (this.isVoiced(key)) {
@@ -1154,7 +1218,7 @@ export class CutsceneEditor {
     box.hidden = false;
     if (!s || !Object.keys(fields).length) {
       box.innerHTML = `${s?'<div class="se-current"><b>Editing current step</b> <button id="cs-delete-step" class="ghost">Delete this step</button></div>':''}${this.addFormHtml(s)}<div class="se-foot">
-        ${changed ? '<span class="muted">This part was edited.</span>' : ''}${this.undoButtonHtml()}${changed ? ` <button id="cs-revert-part" class="ghost">${this.part.addedEvent ? 'Remove this added event' : 'Revert this part'}</button>` : ''}</div>`;
+        ${changed ? '<span class="muted">This part was edited.</span>' : ''}${this.undoButtonHtml()}${this.partButtonsHtml(changed)}</div>`;
       this.bindStepEditor(box, s);
       return;
     }
@@ -1184,7 +1248,7 @@ export class CutsceneEditor {
     if(['talk','narration'].includes(s.kind)){
       // A line's pieces are its pages: each is shown in its own box, one after the other.
       const keys=this.keysFor(s.msg);
-      html+=keys.map((key,i)=>`<div class="se-piece"><label>${keys.length>1?`Page ${i+1} of ${keys.length}`:'Current dialogue'}<textarea data-current-text="${esc(key)}" rows="3">${esc(this.lineText(key).text)}</textarea></label>${keys.length>1?`<button class="ghost" data-remove-page="${i}" title="Remove this page from the line. The other pages stay. Undo brings it back.">Remove page</button>`:''}</div>`).join('');
+      html+=keys.map((key,i)=>`<div class="se-piece"><label>${keys.length>1?`Page ${i+1} of ${keys.length}`:'Current dialogue'}<textarea data-current-text="${esc(key)}" rows="3"${this.localize.has(key)?'':` placeholder="${esc(MISSING_HINT)}"`}>${this.localize.has(key)?esc(this.lineText(key).text):''}</textarea></label>${keys.length>1?`<button class="ghost" data-remove-page="${i}" title="Remove this page from the line. The other pages stay. Undo brings it back.">Remove page</button>`:''}</div>`).join('');
       if(keys.length)html+='<div class="se-row"><button data-add-page title="Add another page (dialogue box) to this line, after the last one. New pages have no recorded voice.">+ Add a page</button><span class="muted">A line can show several pages one after the other; each page is one dialogue box.</span></div>';
     }
     if (s.kind === 'anim') {
@@ -1200,7 +1264,7 @@ export class CutsceneEditor {
     }
     html += this.addFormHtml(s);
     html += `<div class="se-foot">${runs > 1 ? `<span class="warn">This command runs ${runs} times in this part; editing it changes every run.</span>` : ''}
-      ${this.undoButtonHtml()}${changed ? `<button id="cs-revert-part" class="ghost">${this.part.addedEvent ? 'Remove this added event' : 'Revert this part'}</button>` : ''}</div>`;
+      ${this.undoButtonHtml()}${this.partButtonsHtml(changed)}</div>`;
     box.innerHTML = html;
     for (const el of box.querySelectorAll('[data-field]')) {
       attachHelp(el, el.closest('label').title);
@@ -1372,6 +1436,7 @@ export class CutsceneEditor {
     box.querySelector('#cs-delete-step')?.addEventListener('click', () => this.removeStep(step));
     box.querySelector('#cs-undo-step')?.addEventListener('click', () => this.undoLast());
     box.querySelector('#cs-revert-part')?.addEventListener('click', () => this.revertPartPositions());
+    box.querySelector('#cs-remove-event')?.addEventListener('click', () => this.removeAddedEvent());
   }
 
   guardEdit() {
@@ -1714,29 +1779,61 @@ export class CutsceneEditor {
     return null;
   }
 
+  /** "Revert this part" / "Remove this added event" for the step editor's footer. */
+  partButtonsHtml(changed) {
+    const part = this.part, event = !!part.addedEvent || !!this.editorEvent(part);
+    const revert = changed && !part.addedEvent ? ' <button id="cs-revert-part" class="ghost">Revert this part</button>' : '';
+    const remove = event ? ' <button id="cs-remove-event" class="ghost" title="Takes this editor-made in-battle event out of the battle: its part, its story record and its trigger. Its lines are no longer played.">Remove this added event</button>' : '';
+    return revert + remove;
+  }
+
+  /**
+   * Remove an in-battle event part the editor made: one added since the project was
+   * opened, or one saved before (asks first; e.g. a turn event whose character was
+   * removed from the battle).
+   */
+  removeAddedEvent() {
+    if (!this.guardEdit()) return;
+    const part = this.part, scene = this.scene, chapter = scene?.chapterFile;
+    if (!part || !chapter) return;
+    const saved = !part.addedEvent; // in the saved files: made before the project was opened
+    const record = chapter.allRecords().find((r) => r.scene === part.entryId);
+    const death = part.event ? null : this.defeatSceneOf(part);
+    if (!part.event && (!record || (saved ? !this.editorEvent(part) : !death))) {
+      this.ctx.toast('This added part could not be matched to its event. Reload the project to drop unsaved edits.', true);
+      return;
+    }
+    if (saved) {
+      const lines = buildTimeline(part).filter((s) => s.kind === 'talk' || s.kind === 'narration').length;
+      if (!confirm(`Remove this in-battle event?\n\n${this.partLabel(part)}\n\nThe part and its ${lines} line${lines === 1 ? '' : 's'} are taken out when you save. Undo can't bring it back; reload the project before saving to keep it.`)) return;
+    }
+    this.undoStack.length = 0;
+    if (part.event) chapter.removeBattleEvent(part.event);
+    else {
+      // A guest's defeat scene (guestdeaths.js) also registered the guest in the battle opening and added a line.
+      if (death) setDeathPlacement(death, false);
+      if (saved) chapter.removeSavedBattleEvent(record);
+      else chapter.removeBattleEvent({ scene: record.scene, invk: record.invk, task: record.task });
+      if (death) {
+        for (const key of chapter.pageKeys(death.msg)) if (this.newKeys.has(key)) { this.localize?.remove(key); this.newKeys.delete(key); }
+        chapter.removeMessage(death.msg);
+      }
+      if (saved) chapter.edited = true; // removeMessage recounts only rows added since opening
+      this.chapterFiles.add(chapter);
+      // Without its scene a guest flag means a forced Shiftstone that does nothing: put it back.
+      const flag = part.guestFlag, slot = flag ? flag.doc.units.indexOf(flag.unit) : -1, history = this.ctx.sync?.ctx?.history;
+      if (slot >= 0 && history) history.apply(flag.doc, slot, FIELD.guest.offset, Uint8Array.of(0), `Guest flag off (${flag.name}'s defeat scene removed)`);
+    }
+    if (saved) removeSavedPart(scene, part); else revertPart(scene, part);
+    this.edited.set(scene.fileName, scene);
+    if (!sceneDirty(scene)) this.edited.delete(scene.fileName);
+    this.ctx.onChange(); this.selectScript(0).then(() => this.renderList());
+    this.ctx.setStatus(saved ? `The in-battle event was removed. Save to take it out of the project.${death ? ' The unit\'s Guest setting in Battles is unchanged.' : ''}` : 'The added in-battle event was removed.');
+  }
+
   revertPartPositions() {
     this.undoStack.length = 0;
-    if(this.part?.addedEvent){
-      const part=this.part,chapter=this.scene.chapterFile;
-      if(part.event)chapter.removeBattleEvent(part.event);
-      else{
-        // A guest's defeat scene (guestdeaths.js) also registered the guest in the battle opening and added a line.
-        const death=this.defeatSceneOf(part),record=chapter.allRecords().find(r=>r.scene===part.entryId);
-        if(!death||!record){this.ctx.toast('This added part could not be matched to its event. Reload the project to drop unsaved edits.',true);return;}
-        setDeathPlacement(death,false);
-        chapter.removeBattleEvent({scene:record.scene,invk:record.invk,task:record.task});
-        for(const key of chapter.pageKeys(death.msg))if(this.newKeys.has(key)){this.localize?.remove(key);this.newKeys.delete(key);}
-        chapter.removeMessage(death.msg);
-        this.chapterFiles.add(chapter);
-        // Without its scene a guest flag means a forced Shiftstone that does nothing: put it back.
-        const flag=part.guestFlag,slot=flag?flag.doc.units.indexOf(flag.unit):-1,history=this.ctx.sync?.ctx?.history;
-        if(slot>=0&&history)history.apply(flag.doc,slot,FIELD.guest.offset,Uint8Array.of(0),`Guest flag off (${flag.name}'s defeat scene removed)`);
-      }
-      revertPart(this.scene,part);
-      if(!sceneDirty(this.scene))this.edited.delete(this.scene.fileName);
-      this.ctx.onChange();this.selectScript(0).then(()=>this.renderList());
-      this.ctx.setStatus('The added in-battle event was removed.');return;
-    }
+    if (this.part?.addedEvent) { this.removeAddedEvent(); return; }
     if(this.part?.isNew){
       const part=this.part;
       const chapter=this.scene.chapterFile;revertPart(this.scene,part);
@@ -2064,13 +2161,16 @@ export class CutsceneEditor {
 
   /** New lines go into every language's text file, so no language is missing them. */
   async otherLanguageFiles() {
-    if (!this.newKeys.size) return [];
+    if (!this.newKeys.size && !this.repairedKeys.size) return [];
     const have = new Set((await source.list('localize')).map((f) => f.name));
     const out = [];
     for (const lang of LANGUAGES) {
       if (lang === this.localize.lang || !have.has(`LocalizeText_${lang}.dat`)) continue;
       const file = await LocalizeFile.load(lang);
-      for (const key of this.newKeys) {
+      // A line typed again after it went missing here: other languages keep their own text.
+      const keys = [...this.newKeys, ...[...this.repairedKeys].filter((key) => !this.newKeys.has(key) && !file.has(key))];
+      if (!keys.length) continue;
+      for (const key of keys) {
         const retreat = /^(SCENARIO_[^_]+_)(RETREAT|GUEST_DEATH|RECRUIT)_/.exec(key);
         const defaults = {RETREAT:DEFAULT_LINE,GUEST_DEATH:DEATH_LINE,RECRUIT:JOIN_LINE}[retreat?.[2]];
         let bytes = this.localize.get(key);
@@ -2090,12 +2190,17 @@ export class CutsceneEditor {
 
   async save() {
     const files = [];
-    for (const f of [...this.dirtyFiles(), ...await this.otherLanguageFiles()]) files.push({ path: f.path, bytes: await f.encode(), originalSize: f.dat.originalSize, dat:f.dat });
+    // Stats & Values keeps its own copy of this text file (names) and may have saved since
+    // this one was loaded: write only this page's edits on top of the file as it is now.
+    const text = this.localize?.dirty ? this.localize.applyTo(await LocalizeFile.load(this.localize.lang)) : null;
+    const dirty = this.dirtyFiles().map((f) => (f === this.localize ? text : f));
+    for (const f of [...dirty, ...await this.otherLanguageFiles()]) files.push({ path: f.path, bytes: await f.encode(), originalSize: f.dat.originalSize, dat:f.dat });
     const saved = await saveDataFiles(files);
     this.undoStack.length = 0;
     for (const c of this.chapterFiles) forgetChapter(c.chapter);
     this.chapterFiles.clear();
     this.newKeys.clear();
+    this.repairedKeys.clear();
     this.joinables = null;
     if (this.scene) {
       this.scene.messages = await loadMessageTable(this.scene.chapter);

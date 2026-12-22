@@ -169,7 +169,7 @@ export const isAddedSlot = (scene, slot) => slot >= scene.original.length;
 export const castChanged = (scene, slot) => isAddedSlot(scene, slot) || scene.castRows[slot].some((b, i) => b !== scene.original[slot][i]);
 export const partChanged = (scene, part) => !!part.isNew || part.data.length !== part.origLength
   || part.data.some((b, i) => b !== scene.originalPack[part.offset + i]);
-export const sceneDirty = (scene) => scene.added.size > 0 || scene.castRows.length !== scene.original.length
+export const sceneDirty = (scene) => scene.added.size > 0 || scene.castRows.length !== scene.original.length || !!scene.partsRemoved
   || scene.castRows.some((_, i) => castChanged(scene, i)) || scene.parts.some((p) => partChanged(scene, p)) || copiesChanged(scene);
 
 // ---- battle file copies (what joins read: see unitcopies.js) ----------------
@@ -531,6 +531,17 @@ export function revertPart(scene, part) {
   if(part.isNew){scene.entries=scene.entries.filter(e=>e.id!==part.entryId&&!(part.addedIndex&&e.id===0x8000+part.entryId));scene.parts=scene.parts.filter(p=>p!==part);return;}
   const original = scene.originalPack.slice(part.offset, part.offset + part.origLength);
   setPartData(scene, part, original);
+}
+
+/**
+ * Take an editor-made event part saved earlier out of the scene file, with its
+ * resource index (0x8000 + id). Its story record goes separately
+ * (chapter.removeSavedBattleEvent).
+ */
+export function removeSavedPart(scene, part) {
+  scene.entries = scene.entries.filter((e) => e.id !== part.entryId && e.id !== 0x8000 + part.entryId);
+  scene.parts = scene.parts.filter((p) => p !== part);
+  scene.partsRemoved = true;
 }
 
 /** Bytes of the scene's .dat with the cast edits and any copied-in resources. */

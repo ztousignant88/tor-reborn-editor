@@ -334,6 +334,25 @@ export class ChapterFile {
     this.refreshTriggers();
   }
 
+  /**
+   * Take out an editor-made in-battle event that was saved before (its story
+   * record, invocation and task). Its message rows and texts stay: no script
+   * speaks them any more.
+   */
+  removeSavedBattleEvent(record) {
+    const others = this.allRecords().filter((r) => r.scene !== record.scene);
+    const i = this.records.findIndex((r) => view(r).getUint16(4, true) === record.scene);
+    if (i >= 0) this.records.splice(i, 1);
+    if (record.invk && !others.some((r) => r.invk === record.invk)) this.invocationBank().drop(record.invk);
+    if (record.task && !others.some((r) => r.task === record.task || r.extraTask === record.task)) {
+      this.taskBank.remove(record.task);
+      this.taskBank.dirty = true;
+    }
+    this.addedScenes.delete(record.scene);
+    this.edited = true;
+    this.refreshTriggers();
+  }
+
   // ---- writing ---------------------------------------------------------------
   buildMessages() {
     const head = view(this.msgEntry.data).getUint32(8, true);

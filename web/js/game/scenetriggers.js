@@ -71,6 +71,8 @@ export class InvocationBank {
   }
   /** Take back an invocation added with add() (undo). */
   remove(id){for(let i=0;i<this.groups.length;i++)this.groups[i]=this.groups[i].filter(e=>e.id!==id||e.offset!==undefined);}
+  /** Take out every rule of invocation `id`, saved ones too (an editor-made event removed after the project was reopened). */
+  drop(id){for(let i=0;i<this.groups.length;i++)this.groups[i]=this.groups[i].filter(e=>e.id!==id);this.dirty=true;}
   replaceMirrors(id,source,commands){
     const sig=JSON.stringify([source.expression,...source.conditions]),raw=encodeInvocation(id,commands),matches=this.groups.flat().filter(e=>e.id===id&&JSON.stringify([e.expression,...e.conditions])===sig);
     if(!matches.length)throw new Error('The rule changed; reopen the conditions panel');

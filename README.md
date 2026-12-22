@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 19, 2026 · Rivals in the Warren Report**
+**December 22, 2026 · Lift and Throw, Retro Sprite Mod and editor fixes**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -143,6 +143,25 @@ Open a project and choose **Stats & Values → Others → World Map**. Drag a ma
 Select a custom event’s **Unlock condition** to choose a stock location opening, a campaign milestone, or one of 25 Warren Report Talk topics. A Warren Report trigger activates when you read the selected topic. Roads require both endpoints to be open. Select **Use event default** to restore the slot’s original trigger.
 
 In **Maps → Backdrop**, choose and preview the scenery that appears behind the battlefield. New events inherit their template’s backdrop. Save the backdrop change with the map, then apply the project to use it in game.
+
+## Lift and Throw
+
+On Steam 1.0.8.0, enable **Integrated Mods → Miscellaneous → Lift and Throw**. Save and apply your project with Reborn closed. This option is off by default.
+
+- Lift an adjacent ally or enemy before or after moving. Lifting costs no action. Large units, Steadfast and Leaden prevent pickup.
+- While carrying someone, **Throw** replaces Wait. Use **Back** to undo movement made after lifting, then **Put Down** to return the unit to its original tile. Throwing spends your action.
+- A blue arc means the unit can land there. A red arc means the throw is blocked. Downhill throws can reach beyond the gold area. A steep drop can deal fall damage based on movement type. Pits can be fatal.
+
+Finish the throw or put the unit down before suspending or using the Chariot Tarot.
+
+## Retro Sprite Mod
+
+Filters Reborn’s sprites and scenery to look like the PSP version. On Steam 1.0.8.0, open a project and go to **Integrated Mods → Menu controls → Retro Sprite Mod**. Enable it, save and apply the project with the game closed.
+
+- **F5** switches unit sprites and world-map Denam between PSP and Reborn.
+- **F6** switches battlefield terrain and objects between PSP and Reborn.
+
+Each launch starts with PSP-style sprites and Reborn scenery. Both switches work independently. In co-op, use **Shift+F6** for the original co-op shortcut. Scenery can show **(pending)** until a battlefield is drawn.
 
 ## Local multiplayer
 

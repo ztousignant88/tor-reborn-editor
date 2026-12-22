@@ -265,8 +265,9 @@ static unsigned rv_wave_tiles(uint8_t *battle,const uint8_t *pool,const RvMember
  * supplied battle. Reproduce 36baa5..36baea with a verified entry tile
  * instead of borrowing or rewriting the six story reinforcement points.
  * The rest of the stock routine selects this actor and announces arrival. */
+static uint8_t (*rv_lift_ready)(uint8_t *);
 static uint8_t rv_ready_actor(uint8_t *unit,uint8_t *result,uint8_t *battle){
-    uint8_t ready=((uint8_t (*)(void *))(mm_base+0x33dd70))(unit);
+    uint8_t ready=rv_lift_ready?rv_lift_ready(unit):((uint8_t (*)(void *))(mm_base+0x33dd70))(unit);
     if(!ready||!rv_live||!rv_pending.arrived||rv_pending.settled)return ready;
     uint8_t *ch=unit+VS_CHARACTER;
     /* Wait for the native battlefield to be initialized, including its

@@ -31,7 +31,7 @@ from backend import item_text, class_xp_charms, rival_marker, rival_report
 from backend import psp_equipment_ranks, psp_ranked_skills, psp_action_skills, psp_resource_skills, psp_status_resists
 from backend import class_list_art
 from backend import dorgalua_xl
-from backend import generic_class_bodies
+from backend import generic_class_bodies, psp_sprites
 from backend import integrated_content
 from backend import battle_encounters
 from backend import guest_retreats
@@ -339,6 +339,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "integratedContentError": preview[2] if preview else None,
                     "integratedContentPending": bool(project) and preview is None,
                     "hardModeVersion": 12,
+                    "liftThrowVersion": 1,
                     "multiplayerVersion": 1,
                     "randomEncountersVersion": 3,
                     "cardObjectivesVersion": 1,
@@ -1381,6 +1382,7 @@ class Handler(SimpleHTTPRequestHandler):
         former.update(applied.get("guestRetreatFiles", []))
         former.update(applied.get("pspEquipmentFiles", []))
         former.update(applied.get("pspActionSkillFiles", []))
+        former.update(applied.get("pspSpriteFiles", []))
         removed = set(applied.get("files", {})) - set(files) if editor_view or revert_others else set()
         def read(rel):
             game = self.config.resolve(rel)
@@ -1644,8 +1646,8 @@ class Handler(SimpleHTTPRequestHandler):
             meta = self.config.project(name)
             value, generated, _, _, _, _, payload, read, item_text_section = self._project_payload(
                 name, meta, self.config.state(), True)
-            # Keep the locally assembled multiplayer UI out of the standalone class export.
-            value = {**value, "multiplayer": False}
+            # Exclude locally generated UI and unit caches from the standalone class export.
+            value = {**value, "multiplayer": False, psp_sprites.KEY: False}
             if not value["specialClassChange"]:
                 raise ValueError("Enable and save Special Class Change first")
             files = {rel: read(rel) for rel in meta.get("files", {})}
@@ -1789,6 +1791,9 @@ class Handler(SimpleHTTPRequestHandler):
             forced_restore.update(guest_restore)
             forced_restore.update(set(others) & set(before.get("pspEquipmentFiles", [])))
             forced_restore.update(set(others) & set(before.get("pspActionSkillFiles", [])))
+            # RC1 wrote archives. Restore those once when migrating to the live runtime.
+            sprite_restore = set(others) & set(before.get("pspSpriteFiles", []))
+            forced_restore.update(sprite_restore)
             skipped_saves = set()
             save_notes = []
             if before.get("classChangeFiles") and not value["specialClassChange"]:
@@ -1814,6 +1819,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not body.get("revertOthers"):
                 custom_action_icons |= any(row['bank'] != 'itemicon' and icon_import.archive_path(row['bank']) in others
                                            for row in icon_import.catalog(before.get('customIcons')))
+            if value[psp_sprites.KEY]:
+                progress(70, "Checking the live unit sprite filter")
             runtime = menu_runtime.prepare(self.config, value, name, class_payload, custom_action_icons,
                                            read=lambda rel: generated[rel] if rel in generated else read(rel),
                                            item_text_section=item_text_section)
@@ -1838,7 +1845,7 @@ class Handler(SimpleHTTPRequestHandler):
                         restorable.append(rel)
                 unrecorded = {"loader": leftover, "restorable": restorable}
             if body.get("dryRun"):
-                return {"unrecorded": unrecorded, "files": plan, "changed": changed, "saveNotes": save_notes, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
+                return {"unrecorded": unrecorded, "files": plan, "changed": changed, "saveNotes": save_notes, "others": others, "classRestore": sorted(class_restore), "weaponRestore": sorted(weapon_restore), "spellRestore": sorted(spell_restore), "levelCapRestore": sorted(cap_restore), "aiChoiceRestore": sorted(ai_restore), "dorgaluaXLRestore": sorted(xl_restore), "genericClassBodiesRestore": sorted(bodies_restore), "pspSpriteRestore": sorted(sprite_restore), "pspSpriteCount": runtime["public"]["pspSpriteCount"], "encounterRestore": sorted(encounter_restore), "guestRetreatRestore": sorted(guest_restore), "expandedLoadoutRestore": sorted(loadout_restore), "addonRestore": sorted(addon_restore), "appliedBefore": before.get("name"), "runtime": runtime["public"], "skippedSaves": sorted(skipped_saves)}
             progress(74, "Checking files to write and restore")
             if not body.get("revertOthers") and "battle/battle_data_release.dat" in files and any(
                 entry["path"].startswith("object/") and entry["path"] not in files

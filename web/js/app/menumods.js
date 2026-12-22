@@ -60,7 +60,9 @@ const options=[
  ['aiDefaultHealingWeights','Default HP healing weights','Uses 25 for zero HP healing weights across all AI profiles. The game still checks how much healing the target needs.'],
  ["offhandDamageFix", "Two-handed weapon and empty offhand fix", "Uses the main-hand weapon for affected spells and special attacks when the game selects an empty offhand."],
  ["armorResistanceFix", "Armor physical resistance fix", "Uses the incoming attack’s crushing, slashing or piercing type to choose the defender’s physical resistance."],
+ ["pspSpriteFilter", "Enable Retro Sprite Mod", "Filters Reborn’s sprites and scenery to look like the PSP version."],
  ["genericClassBodies", "Generic units in special-character classes", "Stops the crash when a generic unit uses a class made for named characters, such as Death Knight, Dark Bishop or a Knight Commander. Each class borrows the sprite (and, if it has none, the portrait) of the story character it was made for: a generic Death Knight looks like Leonar. Named characters keep their own look, each class keeps its palette, and classes no story character uses stay unavailable to generics."],
+ ["liftThrow","Lift and Throw","Lift an adjacent ally or enemy for free. Move before or after lifting. Throw uses your action and replaces Wait. Back undoes a later move first, then puts the unit down. Blue arcs mark valid landings, including downhill throws beyond the gold area. Steadfast and Leaden prevent pickup. Avoid rewinding or suspending while carrying a unit. Steam 1.0.8.0 only."],
  ["floatHoverFix", "Floating races keep their hover with Fly or Teleport", "Ghosts, faeries and gremlins (and Wraiths, Duinshees and Incubi) keep floating one step above the ground when equipment gives them Fly or Teleport. They still move with Fly or Teleport. Statuses that ground them, such as Leaden, still do."],
  ["gremlinFly", "Gremlins fly", "Gremlins and Incubi move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every gremlin, enemies included."],
  ["faerieFly", "Faeries fly", "Faeries and Duinshees move with Fly by default and keep their hover. A Teleport item still upgrades them, following the game's Teleport > Fly > Float order. Applies to every faerie, enemies included."],
@@ -77,8 +79,8 @@ const options=[
 const aiKeys=new Set(['aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights']);
 const bugFixKeys=new Set(['offhandDamageFix','armorResistanceFix','dorgaluaXLFix','genericClassBodies']);
 const equipmentKeys=new Set(['equipmentSecondSkillFix','equipmentSkillTypes']);
-const miscKeys=new Set(['floatHoverFix','gremlinFly','faerieFly','ghostTeleport','lizardmanAgile','lamiaAgile','orcAgile','skeletonAgile','oneSexClasses']);
-const scopedOptions=scope=>options.filter(([key])=>(key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':equipmentKeys.has(key)?'equipment':'menu')===scope);
+const miscKeys=new Set(['liftThrow','floatHoverFix','gremlinFly','faerieFly','ghostTeleport','lizardmanAgile','lamiaAgile','orcAgile','skeletonAgile','oneSexClasses']);
+const scopedOptions=scope=>options.filter(([key])=>(key==='pspSpriteFilter'?'psp-sprites':key==='expandedLoadout'?'expanded-loadout':aiKeys.has(key)?'ai':bugFixKeys.has(key)?'bug-fixes':miscKeys.has(key)?'misc':equipmentKeys.has(key)?'equipment':'menu')===scope);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enemyEquipmentOptions=[
  ['enemyRandomEquipment', 'Randomize enemy auto equipment', 'Rolls among eligible pieces at the highest available tier for each empty auto-equipment slot. Set matching minimum levels under Auto Loadouts → Equipment pool to give enemies more choices.', 5],
@@ -116,10 +118,10 @@ const enemyItemCategories = [
  ['Orbs', 'Elemental and Void Orbs'],
  ['Status removal', 'Cures such as Maca Antidote'],
 ];
-const empty=()=>({version:1,guaranteedRecruit:false,disableBuffCardSpawns:false,cardObjectiveReplace:false,cardObjectiveReplacements:[...CARD_REPLACEMENTS_DEFAULT],fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,equipmentSecondSkillFix:false,equipmentSkillTypes:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
+const empty=()=>({version:1,pspSpriteFilter:false,guaranteedRecruit:false,disableBuffCardSpawns:false,cardObjectiveReplace:false,cardObjectiveReplacements:[...CARD_REPLACEMENTS_DEFAULT],fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,equipmentSecondSkillFix:false,equipmentSkillTypes:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),rivals:false,rivalOmissions:structuredClone(info.rivalOmissions),rivalRules:Object.fromEntries(Object.entries(info.rivalLimits??{}).map(([k,v])=>[k,v[0]])),versusEnabled:false,multiplayer:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),rivals:false,rivalOmissions:structuredClone(info.rivalOmissions),rivalRules:Object.fromEntries(Object.entries(info.rivalLimits??{}).map(([k,v])=>[k,v[0]])),versusEnabled:false,multiplayer:false,liftThrow:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -171,6 +173,7 @@ export class MenuMods{
   }
  }
  enabledIn(scope){
+  if(scope==='menu'&&this.enabledIn('psp-sprites'))return true;
   if(scope==='multiplayer')return !!this.value.multiplayer;
   if(scope==='rivals')return !!this.value.rivals;
   if(scope==='class-experience')return !!this.value.classLevels;
@@ -180,6 +183,7 @@ export class MenuMods{
   return scopedOptions(scope).some(([key])=>this.value[key]);
  }
  dirtyIn(scope){
+  if(scope==='menu'&&this.dirtyIn('psp-sprites'))return true;
   const saved=JSON.parse(this.original);
   if(scope==='rivals')return this.value.rivals!==saved.rivals||JSON.stringify(this.value.rivalRules)!==JSON.stringify(saved.rivalRules)||JSON.stringify(this.value.rivalOmissions)!==JSON.stringify(saved.rivalOmissions);
   if(scope==='class-experience')return classExperienceChanged(this.value,saved);
@@ -260,6 +264,7 @@ export class MenuMods{
   if ((this.info.hardModeVersion??0)<11) for (const [key] of oneTimeBattleOptions) delete settings[key];
   if ((this.info.hardModeVersion??0)<10) for (const [key] of expandedBattleOptions) delete settings[key];
   if (!this.info.multiplayerVersion) delete settings.multiplayer;
+  if (!this.info.liftThrowVersion) delete settings.liftThrow;
   if (!this.info.versusModsVersion) delete settings.versusEnabled;
   if (!this.info.randomEncountersVersion) { delete settings.randomEncounters; delete settings.randomEncounterValues; }
   else if (this.info.randomEncountersVersion<3&&settings.randomEncounterValues) {
@@ -684,6 +689,9 @@ export class MenuMods{
    !this.info.expandedBattlesSupported?'Expanded Battle Limit requires Steam 1.0.8.0.':'';
   detail.innerHTML=`<div class="data-head"><div><h1>${esc(uiText('Menu controls'))}</h1><div class="meta">Integrated mods · ${this.info.project?'saved with this project':'game settings'}</div><p class="hint">${this.info.project?'Use Save to store these choices in the project. Apply Project installs them for the next game launch.':'Use Save to install these settings for the next launch. Close the game before saving changes here.'}</p></div></div>
    <div class="mod-details">
+    <section><h2>Retro Sprite Mod</h2>
+     <div data-retro-options></div>
+    </section>
     <section><h2>${esc(uiText('General controls'))}</h2><div data-menu-options></div></section>
     ${this.info.hardModeVersion>=10?`<section><h2>${esc(uiText('Large battles'))}</h2>
      ${battleOptionControl(battleLimitOption,this.value,!!battleHint||ed.ctx.readOnly?.())}
@@ -700,6 +708,7 @@ export class MenuMods{
    onChange();
   };
   ed.panels.others.hiring.renderRoster(detail.querySelector('[data-shop-hiring]'),onChange,{embedded:true});
+  this.renderOptions(detail.querySelector('[data-retro-options]'),onChange,ed,'psp-sprites');
   this.renderOptions(detail.querySelector('[data-menu-options]'),onChange,ed,'menu');
  }
  renderBugFixes(detail,onChange,ed){
@@ -722,14 +731,21 @@ export class MenuMods{
    const xl=key==='dorgaluaXLFix';
    const loadout=key==='expandedLoadout';
    let hint=xl&&!this.info.dorgaluaXLFixVersion?' Restart the editor to see this fix.':xl&&!this.info.project?' Open a project to enable this fix.':'';
+   if(key==='liftThrow'&&!this.info.liftThrowVersion)hint=' Restart the editor to use Lift and Throw.';
+   else if(key==='liftThrow'&&!this.info.expandedBattlesSupported)hint=' Requires Steam 1.0.8.';
+   if(key==='pspSpriteFilter')hint=!this.info.project?' Open a project to enable this feature.':!this.info.expandedBattlesSupported?' Requires Steam 1.0.8.0.':'';
    if(loadout){
     if(!this.info.project)hint=' Open a project to enable this feature.';
     else if(!this.info.expandedBattlesSupported)hint=' Requires Tactics Ogre Reborn on Steam 1.0.8.';
    }
-   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${esc(uiText(label))}</b><small>${esc(uiText(about))}${hint}</small></span></label>`+(key==='disableBuffCardSpawns'?this.cardObjectivesHtml(readOnly):'');
+   const shortcuts=key==='pspSpriteFilter'?`<small><kbd>F5</kbd> Switch unit sprites and world-map Denam between PSP and Reborn.<br>
+     <kbd>F6</kbd> Switch battlefield terrain and objects between PSP and Reborn.</small>`:'';
+   return `<label class="menu-mod-option"><input type="checkbox" data-menu-mod="${key}" ${this.value[key]?'checked':''} ${readOnly||hint?'disabled':''}><span><b>${esc(uiText(label))}</b><small>${esc(uiText(about))}${hint}</small>${shortcuts}</span></label>`+(key==='disableBuffCardSpawns'?this.cardObjectivesHtml(readOnly):'');
   };
   const choices=scopedOptions(scope);
-  detail.innerHTML=`${!this.supported?'<p class="hint warn">Restart the editor server to enable runtime options.</p>':''}${this.saved?.error?`<p class="hint warn">${esc(this.saved.error)}</p>`:''}${choices.map(option).join('')}${resetLabel?`<div class="data-actions"><button data-native ${!choices.some(([key])=>this.value[key])||readOnly?'disabled':''}>${resetLabel}</button></div>`:''}<p class="hint">${this.dirtyIn(scope)?'Unsaved choices. Use the main Save button.':'Choices are saved.'} ${applyHint}</p>`;
+  if(scope==='psp-sprites')detail.innerHTML=choices.map(option).join('');
+  else
+  detail.innerHTML=`${!this.supported?'<p class="hint warn">Restart the editor server to enable runtime options.</p>':''}${this.saved?.error?`<p class="hint warn">${esc(this.saved.error)}</p>`:''}${choices.map(option).join('')}${resetLabel?`<div class="data-actions"><button data-native ${!(scope==='misc'?this.enabledIn(scope):choices.some(([key])=>this.value[key]))||readOnly?'disabled':''}>${resetLabel}</button></div>`:''}<p class="hint">${this.dirtyIn(scope)?'Unsaved choices. Use the main Save button.':'Choices are saved.'} ${applyHint}</p>`;
   for(const input of detail.querySelectorAll('[data-menu-mod]'))input.onchange=()=>{
    if(ed.ctx.readOnly?.())return;
    const key=input.dataset.menuMod;

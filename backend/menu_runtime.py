@@ -4,7 +4,7 @@ import hashlib,json,os,subprocess,datetime,uuid
 from . import ai_choices_data, rivals, rival_report
 from . import art_registry
 from . import class_change, class_xp_charms
-from . import dorgalua_xl
+from . import dorgalua_xl, psp_sprites
 from . import weapon_mods
 from . import modprep_groups
 from . import modprep_sets
@@ -37,14 +37,14 @@ MISC_SECTIONS={'floatHoverFix': 'FloatHoverFix', 'gremlinFly': 'GremlinFly',
 FIELDS=('fastForward','chariot','autoBattle','unionLevel','skipChapterVideos','aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,*EQUIPMENT_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
 # switches added after settings were first saved: missing ones read as off
 LATER_FIELDS=('aiStatus','aiStatusAll','aiChoices','aiEnemyMpRecovery','aiDefaultBuffWeight','aiDefaultHealingWeights',*BUG_FIX_SECTIONS,*MISC_SECTIONS,*EQUIPMENT_SECTIONS,'modPreparation','equipmentSetBonuses','equipmentSetFreeSkills','specialClassChange','advancedBeastFamilies','genericSpecialRecruitment',*weapon_mods.KEYS,'enemyArcherRange','battleLevelSync','disableBuffCardSpawns','enemyLevelScaling','levelCap99','pspSpellRuntime','enemyFinishers','enemyProficiency40','enemyProficiencyLevel','enemyRandomSkills','enemyRandomSpells','enemyRandomEquipment','enemyAutoGear','enemyAutoRareGear','enemyAutoAccessories','enemyAutoMovement','enemyForceCrestOfFire','enemyAutoHeavenlyWeapons')
-FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
-LATER_FIELDS+=('genericClassBodies',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
+FIELDS+=('genericClassBodies','pspSpriteFilter',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
+LATER_FIELDS+=('genericClassBodies','pspSpriteFilter',*battle_encounters.OPTIONS,versus.MOD_KEY,'guestPlayerControl',world_map.EXPANSION,*shop_hiring.OPTIONS,loadout_controls.KEY,psp_action_skills.KEY,psp_resource_skills.KEY,'pspSupportSkills','pspResistSkills',*psp_ranked_skills.KEYS,*psp_equipment_ranks.PARENTS)
 FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
 LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
-FIELDS+=(random_encounters.KEY,multiplayer.KEY)
-LATER_FIELDS+=(random_encounters.KEY,multiplayer.KEY)
+FIELDS+=(random_encounters.KEY,multiplayer.KEY,'liftThrow')
+LATER_FIELDS+=(random_encounters.KEY,multiplayer.KEY,'liftThrow')
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',multiplayer.SIDECAR,rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',multiplayer.SIDECAR,rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR,psp_sprites.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -61,6 +61,7 @@ LABELS['floatHoverFix']='Floating races keep their hover with Fly or Teleport'
 LABELS.update(gremlinFly='Gremlins fly',faerieFly='Faeries fly',ghostTeleport='Ghosts teleport')
 LABELS.update(lizardmanAgile='Lizardmen are Agile 3/4',lamiaAgile='Lamias are Agile 3/4',
               orcAgile='Orcs are Agile 3/4',skeletonAgile='Skeletons are Agile 3/4')
+LABELS['pspSpriteFilter']='Retro Sprite Mod'
 LABELS['genericClassBodies']='Generic units in special-character classes'
 LABELS.update(modPreparation='Mod Preparation',specialClassChange='Special Characters Can Change Class',advancedBeastFamilies='Advanced beast families')
 LABELS.update(equipmentSetBonuses='Equipment Set Bonuses',equipmentSetFreeSkills='Slot-free equipment set skills')
@@ -70,6 +71,7 @@ LABELS['rougesReborn']='Rouges Reborn'
 LABELS['pspSpellRuntime']='PSP spell status fixes'
 LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
 LABELS[random_encounters.KEY]='PSP random battles'
+LABELS['liftThrow']='Lift and Throw'
 LABELS[multiplayer.KEY]='Local multiplayer'
 LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS['pspSupportSkills']='PSP support skills'
@@ -137,7 +139,7 @@ def custom_classes_ini(value):
 
 # Compatibility with projects saved by a development build.
 # Preserve settings from test projects when the public runtime lacks the feature.
-_INACTIVE_FIELDS = ('mpAll', 'mpAllMinimum100', 'mpAllFinishers', 'skipOpeningVideos',
+_INACTIVE_FIELDS = ('mountedAllies', 'mpAll', 'mpAllMinimum100', 'mpAllFinishers', 'skipOpeningVideos',
                     'statusStacking', 'statusStackingStats', 'statusStackingBringers',
                     'statusStackingElements', 'statusOppositesCancel', 'statusOppositesNet')
 def stored_settings(editor, current):
@@ -291,7 +293,7 @@ def unrecorded(config):
  dll=runtime_path(config,'dinput8.dll')
  if not dll.is_file() or sha(dll.read_bytes()) not in editor_loader_hashes():return []
  # Only a matching receipt can authorize cleanup of the obsolete artwork bank.
- return [n for n in FILES if n!=rival_report.SIDECAR and runtime_path(config,n).is_file()]
+ return [n for n in FILES if n!=rival_report.SIDECAR and runtime_path(config,n).is_file() and (n!=psp_sprites.SIDECAR or runtime_path(config,n).read_bytes().startswith(psp_sprites.MAGIC))]
 def enemy_class_ini(v):
  if not v['enemyClassLevels']:return ''
  minimums=''.join(format(n,'X') for n in v['enemyClassMinimums'])
@@ -360,12 +362,17 @@ def ini(value):
   + ('\r\n[AIMPRecovery]\r\nEnabled=1\r\n' if v['aiEnemyMpRecovery'] else '')
   + "".join(f"\r\n[{section}]\r\nEnabled={int(v[key])}\r\n" for key,section in {**BUG_FIX_SECTIONS,**MISC_SECTIONS,**EQUIPMENT_SECTIONS}.items())
   + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] or v[multiplayer.KEY] else '')
+  + ('\r\n[LiftThrow]\r\nEnabled=1\r\n' if v['liftThrow'] else '')
   + ('\r\n[Multiplayer]\r\nEnabled=1\r\n' if v[multiplayer.KEY] else '')
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 
 def select_loader(value,executable_hash,sets=False):
  root=Path(__file__).resolve().parents[1]/'tools/menu_mods'
  manifest=bundle()
+ if value['liftThrow'] and executable_hash!=battle_encounters.STEAM_HASH:
+  raise ValueError('Lift and Throw requires Steam 1.0.8.0')
+ if value[psp_sprites.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
+  raise ValueError('Retro Sprite Mod requires Steam 1.0.8.0')
  if value[multiplayer.KEY]:
   if executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('Local multiplayer requires Steam 1.0.8.0')
   if value[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
@@ -470,6 +477,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  validate_expanded_loadout(config,project,v)
  if v[battle_encounters.KEY] and not project:raise ValueError('Open a project to use the expanded battle limit')
  if v['dorgaluaXLFix'] and not project:raise ValueError('Open a project to use the XL Dorgalua fix')
+ if v['pspSpriteFilter'] and not project:raise ValueError('Open a project to filter battle sprites')
  if v['genericClassBodies'] and not project:raise ValueError('Open a project to use the generic class fix')
  if v['pspSpellRuntime'] and not project:raise ValueError('Open a project to use the PSP spell status fixes')
  if v[psp_action_skills.KEY] and not project:raise ValueError('Open a project to use experimental PSP action skills')
@@ -560,6 +568,9 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
      sections+=f"ClearFlag{i}={fight['completionFlag']}\r\n".encode('ascii')
   if pilot:
    sections+=versus.pilot_ini(meta,executable_hash==battle_encounters.STEAM_HASH,v[battle_encounters.KEY],queue_key)
+ if v[psp_sprites.KEY]:
+  if executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('Retro Sprite Mod requires Steam 1.0.8.0')
+  sections+=b'\r\n[PSPSpriteFilter]\r\nEnabled=1\r\n'
  if active and not class_payload:
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+sections})
  if class_payload:
@@ -592,7 +603,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   if current[name]!=desired[name]:entries.append({'name':name,'before':current[name],'after':desired[name]})
  receipt={'version':1,'project':project,'settings':v,'files':{n:sha(d)for n,d in desired.items()if d is not None}}if active else None
  if pilot:receipt.update(versusQueue=queue_key,versusRelics=True,versusNames=True,versusStats=True,versusAutoLaunch=True,versusSmallTeams=True,versusMaxTeamSize=max(versus.TEAM_SIZES))
- return {'entries':entries,'receipt':receipt,'settings':v,'public':{'changed':[e['name']for e in entries],'enabled':enabled_labels(v),'requiresRestart':bool(entries),'adopted':adopted}}
+ return {'entries':entries,'receipt':receipt,'settings':v,'public':{'pspSpriteCount':len(psp_sprites.CATALOG) if v[psp_sprites.KEY] else 0,'changed':[e['name']for e in entries],'enabled':enabled_labels(v),'requiresRestart':bool(entries),'adopted':adopted}}
 def snapshot_restore(config,plan,atomic):
  for e in plan['entries']:
   p=runtime_path(config,e['name'])
@@ -626,7 +637,7 @@ def deploy(config,plan,atomic):
 def info(config):
  name=config.open_project();value=selected(config,name);owned=config.state().get('menuRuntime')or{};available=True;error=None
  try:
-  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] or value.get(rivals.KEY) or value[multiplayer.KEY] else prepare(config,value,name)['public']
+  public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False} if value['specialClassChange'] or value.get(rivals.KEY) or value[multiplayer.KEY] or value[psp_sprites.KEY] else prepare(config,value,name)['public']
  except(ValueError,OSError)as e:available=False;error=str(e);public={'changed':[],'enabled':enabled_labels(value),'requiresRestart':False}
  editor=config.project(name).get('editor',{}) if name else {}
  groups=modprep_groups.settings(editor.get('communityClassGroups'))
@@ -678,11 +689,12 @@ def save(config,body,atomic):
  if not isinstance(body,dict)or 'settings'not in body or body.get('project')!=config.open_project()or body.get('dataRoot')!=str(config.data_root):raise ValueError('Game/project changed or settings are missing; reload before saving menu settings')
  value=settings(body.get('settings'));name=config.open_project()
  meta=config.project(name) if name else {}
+ if name and 'liftThrow' not in body['settings']:value['liftThrow']=project_settings(meta)['liftThrow']
  if name and multiplayer.KEY not in body['settings']:value[multiplayer.KEY]=project_settings(meta)[multiplayer.KEY]
  if name and versus.MOD_KEY not in body['settings']:value[versus.MOD_KEY]=versus.enabled_in(meta)
  if name and world_map.EXPANSION not in body['settings']:
   value[world_map.EXPANSION]=project_settings(meta)[world_map.EXPANSION]
- for key in shop_hiring.OPTIONS:
+ for key in (*shop_hiring.OPTIONS,'pspSpriteFilter'):
   if name and key not in body['settings']:
    value[key]=project_settings(meta)[key]
  if name and body.get('keepSavedExpandedBattleLimit') is True:
@@ -696,6 +708,8 @@ def save(config,body,atomic):
  if value[rivals.KEY] and (not name or not battle_capacity_supported(config)):raise ValueError('Open a Steam 1.0.8.0 project for Rivals of Valeria')
  if value['classLevels'] and not name:raise ValueError('Open a project to apply Class levels, Class EXP Charms and the results layout')
  if value['dorgaluaXLFix'] and not name:raise ValueError('Open a project to use the XL Dorgalua fix')
+ if value['pspSpriteFilter'] and not name:raise ValueError('Open a project to filter battle sprites')
+ if value['pspSpriteFilter'] and not battle_capacity_supported(config):raise ValueError('Retro Sprite Mod requires Steam 1.0.8.0')
  if value['genericClassBodies'] and not name:raise ValueError('Open a project to use the generic class fix')
  if value['pspSpellRuntime'] and not name:raise ValueError('Open a project to use the PSP spell status fixes')
  if psp_ranked_skills.enabled(value) and (not name or not battle_capacity_supported(config)):raise ValueError('Ranked PSP skills require a project and Steam 1.0.8.0')
@@ -749,7 +763,7 @@ def save(config,body,atomic):
   raise ValueError('Open a project and use Apply Project to change shop hiring.')
  runtime_files=(config.state().get('menuRuntime')or{}).get('files',{})
  if installed[multiplayer.KEY]:raise ValueError('Open the applied project to change local multiplayer')
- if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed.get(rivals.KEY) or installed['classLevels'] or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or psp_ranked_skills.enabled(installed) or installed['specialClassChange'] or installed['dorgaluaXLFix'] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
+ if (config.state().get('menuRuntime') or {}).get('versusQueue') or any(installed[k] for k in ENEMY_LOADOUT_FIELDS) or installed[battle_encounters.KEY] or installed[world_map.EXPANSION] or any(installed[key] for key in shop_hiring.OPTIONS) or installed.get(rivals.KEY) or installed['classLevels'] or installed['pspSpellRuntime'] or installed[psp_action_skills.KEY] or installed[psp_resource_skills.KEY] or psp_ranked_skills.enabled(installed) or installed['specialClassChange'] or installed['dorgaluaXLFix'] or installed[psp_sprites.KEY] or weapon_mods.active(installed) or installed['enemyArcherRange'] or installed['enemyLevelScaling'] or installed['levelCap99'] or cards_active(installed) or statuses.active(installed) or any(name in runtime_files for name in (modprep_sets.FILE,modprep_equipperms.FILE)):
   raise ValueError('Open the applied project to change its runtime options')
  plan=prepare(config,value);state=config.state();receipt,changed=deploy(config,plan,atomic)
  try:

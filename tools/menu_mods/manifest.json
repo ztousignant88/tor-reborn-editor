@@ -167,6 +167,7 @@
     "48874f5f113a1e7ca2dea37328af616e68c5f46dcb76bb30c6b2991ab895f8e6",
     "48de8f73e392108c0bedeebc13338359f8b4e552bff2d7f5a8a870a5a5c1ab51",
     "4a284fe9527eb7f1e882738a48e6a585cafb446e73072f765fa3cc3a605fd3de",
+    "4a6ee5a7d7b97f68554f017f8ee3516630fc49dfaf1437c775f27a03f6100088",
     "4b7fb75036e136a99a9a754b1e883cc0342c94388adfa12f5a66c2d2b1c7f0c6",
     "4b8ed017946589c5c41441dc93dc56d94ae20f77338917044888437d5e235f13",
     "4c918a8a6c9ea1498be166b50503b944e2d9a13996d2cef86efcc97444422295",
@@ -525,7 +526,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "4a6ee5a7d7b97f68554f017f8ee3516630fc49dfaf1437c775f27a03f6100088",
+      "dllSHA256": "7d78ccdd2063ec0087dae592a6a1da1071db69e8fa9cb29983c247efe0471415",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -611,7 +612,9 @@
         "guaranteedRecruit",
         "rivals",
         "randomEncounters",
-        "multiplayer"
+        "multiplayer",
+        "liftThrow",
+        "pspSpriteFilter"
       ]
     }
   },

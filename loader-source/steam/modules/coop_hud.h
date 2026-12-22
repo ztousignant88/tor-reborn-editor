@@ -225,6 +225,8 @@ static void coop_queue_fill(uint8_t *screen,void *rows,unsigned count,uint8_t ap
 #ifdef CUSTOM_VERSUS
 #include "custom_world.h"
 #endif
+/* Lift and Throw may already dispatch the shared command poll. */
+static int lt_owns_poll;
 static int coop_hud_install(void) {
 #ifdef CUSTOM_VERSUS
     if (battle_capacity_unit_count()<48) return 0;
@@ -256,7 +258,6 @@ static int coop_hud_install(void) {
         {0x307eba,0x280320,(void *)cp_option_count},
         {0x3068cc,0x3043f0,(void *)cp_option_click},
         {0x307bc8,0x2ea9e0,(void *)cp_option_help},
-        {0x368dc3,0x45f3b0,(void *)coop_poll_command},
         {0x3b565c,0x342670,(void *)coop_turn_preview},
         {0x3426f5,0x331530,(void *)coop_profile_check},
         {0x3b6972,0x331530,(void *)coop_profile_check},
@@ -273,20 +274,22 @@ static int coop_hud_install(void) {
         {0x3913f4,0x333c20,(void *)coop_panel},
         {0x39532a,0x3ee480,(void *)coop_queue_fill},
         {0x3ee1c3,0x3f03c0,(void *)coop_queue_update},
-        {0x3ee1e2,0x3f03c0,(void *)coop_queue_update}
+        {0x3ee1e2,0x3f03c0,(void *)coop_queue_update},
+        {0x368dc3,0x45f3b0,(void *)coop_poll_command}
     };
     enum { N = sizeof hooks / sizeof *hooks };
+    unsigned count=N-(lt_owns_poll?1u:0u);
     _Static_assert(N<=4096/32,"Multiplayer calls exceed relay capacity");
     uint8_t before[N][5];
     if (memcmp(mm_base+0x3913ea,"\x48\x8b\x8f\x80\x04\x00\x00",7) ||
         memcmp(mm_base+0x395323,"\x48\x8d\x96\x90\x03\x00\x00",7)) return 0;
-    for (unsigned i=0;i<N;++i) {
+    for (unsigned i=0;i<count;++i) {
         memcpy(before[i],mm_base+hooks[i].site,5);
         if (before[i][0]!=(hooks[i].site==0x3dccbc?0xe9:0xe8) || hooks[i].site+5+vs_u32(before[i]+1)!=hooks[i].target) return 0;
     }
     uint8_t *page = mm_near_page();
     if (!page) return 0;
-    for (unsigned i=0;i<N;++i) {
+    for (unsigned i=0;i<count;++i) {
         uint8_t *relay = page+32*i;
         if (hooks[i].site==0x4d88db) {
             memcpy(relay,"\x49\x89\xf9",3); /* r9 = opening command panel (rdi) */
@@ -318,7 +321,7 @@ static int coop_hud_install(void) {
         mm_abs_jump(relay,hooks[i].fn);
     }
     FlushInstructionCache(GetCurrentProcess(),page,N*32);
-    for (unsigned i=0;i<N;++i) {
+    for (unsigned i=0;i<count;++i) {
         int ok;
         if (hooks[i].site==0x3dccbc) {
             uint8_t jump[5]={0xe9};

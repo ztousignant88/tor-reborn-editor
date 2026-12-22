@@ -1862,7 +1862,8 @@ export class DataEditor {
     const langs = this.allLanguages || adding ? LANGUAGES : [this.localize.lang];
     const files = [];
     for (const lang of langs) {
-      const file = lang === this.localize.lang ? this.localize : await LocalizeFile.load(lang);
+      // Read again even for this language: Cutscenes may have saved new lines since this copy was loaded.
+      const file = await LocalizeFile.load(lang);
       const everywhere = this.allLanguages || lang === this.localize.lang;
       for (const [key, text] of this.renames) {
         const bytes = file.get(key);

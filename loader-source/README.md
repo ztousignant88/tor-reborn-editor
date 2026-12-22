@@ -2,6 +2,8 @@
 
 The editor includes three 64-bit Windows loaders. The `standard` and `throw` directories build the two profiles for the older PC executable. The `steam` directory builds the shared loader for Steam 1.0.8.0. The legacy profiles share code in the `legacy`, `legacy-equip-*` and `legacy-throw` directories.
 
+The Steam profile includes Lift and Throw and the Retro Sprite Mod. The older `throw` profile is for Throw Reborn, a separate weapons mod. A Steam build uses Windows' built-in `d3dcompiler_47.dll` to compile the scenery shaders. The sprite filter uses numerical parameters in `psp_native/parameters` and processes the player's own textures at runtime.
+
 From the editor folder, build with Python 3.10+ and [Zig 0.15.2](https://ziglang.org/download/).
 
 ```powershell

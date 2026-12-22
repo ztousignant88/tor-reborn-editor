@@ -43,9 +43,10 @@ export async function runProjectApply(options) {
     }
     if (!finished) timer = setTimeout(poll, 300);
   }
-  timer = setTimeout(poll, 150);
   const stopPolling = () => { finished = true; clearTimeout(timer); };
   try {
+    update({percent:0, message:'Checking game files…'});
+    timer = setTimeout(poll, 150);
     const result = await source.project('apply', { ...options, progress: token });
     stopPolling();
     // Closing it ourselves: return at once. A hidden page may never deliver the 'close'

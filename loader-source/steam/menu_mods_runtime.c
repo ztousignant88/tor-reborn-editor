@@ -18,6 +18,10 @@ typedef BOOL (WINAPI *MMQpcFn)(LARGE_INTEGER*);
 typedef DWORD (WINAPI *MMTickFn)(void);
 static MMQpcFn mm_real_qpc;
 static MMTickFn mm_real_gtc,mm_real_tgt;
+static volatile LONG psl_label;
+volatile LONG scenery_mode;
+extern int terrain_pending(void);
+static int psl_standalone;
 static HWND mm_window;
 static wchar_t mm_original_title[512];
 static int mm_last_suspended=-1;
@@ -92,7 +96,7 @@ static void mm_update_caption(const wchar_t *label,int suspended){
     if(suspended!=mm_last_suspended){mm_last_suspended=suspended;InterlockedExchange(&mm_caption_dirty,1);}
     if(!InterlockedExchange(&mm_caption_dirty,0))return;
     wchar_t title[768];
-    if (ff_native_only) swprintf(title,768,L"%ls",mm_original_title);
+    if (ff_native_only || psl_standalone) swprintf(title,768,L"%ls",mm_original_title);
     else if (ff_global) {
         swprintf(title, 768, L"%ls | Global Fast Forward (5x)%ls", mm_original_title,
                  suspended ? L" [temporarily normal]" : L"");
@@ -101,6 +105,11 @@ static void mm_update_caption(const wchar_t *label,int suspended){
                  ff_current_step()+1, MM_SPEED_STEPS, label, suspended ? L" [temporarily normal]" : L"");
     }
     coop_caption(title,768);
+    LONG mode=InterlockedCompareExchange(&psl_label,0,0);
+    if(mode && wcslen(title)<736)wcscat(title,mode==2?L" | Sprites: Reborn":L" | Sprites: PSP");
+    LONG scene=InterlockedCompareExchange(&scenery_mode,0,0);
+    if(scene && wcslen(title)<736)wcscat(title,scene==1?L" | Scenery: PSP":L" | Scenery: Reborn");
+    if(scene && terrain_pending() && wcslen(title)<756)wcscat(title,L" (pending)");
     SetWindowTextW(mm_window,title);
 }
 static void mm_abs_jump(unsigned char *p,void *to){p[0]=0xff;p[1]=0x25;memset(p+2,0,4);memcpy(p+6,&to,8);}
@@ -279,6 +288,7 @@ static void mm_install_recruit_cheat(void) {
 #define CUSTOM_VERSUS 1
 #include "modules/coop_training.h"
 #include "modules/coop_hud.h"
+#include "modules/lift_throw.h"
 
 #include "shared_combat.h"
 BOOL WINAPI ThrowRebornInstall(void);
@@ -295,6 +305,9 @@ int psp_install_envenomed(unsigned char *base);
 
 #include "modules/psp_ranked_skills.c"
 #include "modules/psp_action_skills.c"
+#include "modules/psp_live.h"
+#include "modules/scenery.h"
+#include "modules/psp_key.h"
 
 static DWORD WINAPI mm_initialize(void *module){
     wchar_t exe[32768],config[32768];GetModuleFileNameW((HMODULE)module,mm_log_path,32768);
@@ -343,6 +356,7 @@ static DWORD WINAPI mm_initialize(void *module){
     if (GetPrivateProfileIntW(L"EquipmentSecondSkill", L"Enabled", 0, config))
         mm_install_equipment_second_skill();
     mm_install_race_movement(config);
+    if (GetPrivateProfileIntW(L"PSPSpriteFilter", L"Enabled", 0, config)) psl_install(config);
     if (GetPrivateProfileIntW(L"DorgaluaXLFix", L"Enabled", 0, config))
         mm_install_dorgalua_xl();
     if(GetPrivateProfileIntW(L"ModPreparationClassGroups",L"Enabled",0,config)){if(mm_install_class_groups(config))mm_install_class_info();}
@@ -446,6 +460,9 @@ static DWORD WINAPI mm_initialize(void *module){
         mm_log("Multiplayer disabled. Reapply the project to restore local artwork and capacity.\r\n");
         multiplayer=0;
     }
+    lift_enabled=!!GetPrivateProfileIntW(L"LiftThrow",L"Enabled",0,config);
+    if(lift_enabled && !lt_install())
+        mm_log("Lift and Throw unavailable. Original commands retained.\r\n");
     int input=0;
     if(GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)) {
         input=mm_install_fast_forward();
@@ -460,6 +477,8 @@ static DWORD WINAPI mm_initialize(void *module){
                   mm_write(mm_base+MM_IAT_DISPATCH,&dispatch,sizeof dispatch);
         }
     }
+    if(psl_ready)scenery_install();
+    psl_keyboard(input);
     if(multiplayer) {
         if(!input || !coop_install()) mm_log("Multiplayer unavailable. Battle controls unchanged.\r\n");
         else {

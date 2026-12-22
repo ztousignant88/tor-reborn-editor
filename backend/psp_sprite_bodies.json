@@ -1,0 +1,1672 @@
+{
+ "Adult_f": {
+  "files": [
+   "Adult_f.dat",
+   "Adult_f00.dat"
+  ],
+  "input": "07463ff4c3084430d2ed43b15675b846ab2f36c36d8b055d5abbae0d05c3262b",
+  "length": 1026208,
+  "output": "efe03aa3f519f766d0490556470f43e6a52b0c9a486b78c6bfccb5b9c101ec43"
+ },
+ "Adult_m": {
+  "files": [
+   "Adult_m.dat",
+   "Adult_m00.dat"
+  ],
+  "input": "80befcc720745c5e68cef623c5f5a8e170b9dc5ab0b3d6e5265794a37fb50e1d",
+  "length": 1026992,
+  "output": "7a3c7849f5b2d94402223f76bf4d3daa55d2f8a5456fad5cf91b54e1e25b257e"
+ },
+ "Aged_f": {
+  "files": [
+   "Aged_f.dat",
+   "Aged_f00.dat"
+  ],
+  "input": "b6644bad1732a2a3cc15c90fa321c0d334d152ed3fce12a516c0aea0c53da32b",
+  "length": 1026960,
+  "output": "af9bcff466cdb72bf755983fbcc4ad62b80536f03dbf84d3c823487d46d65ed0"
+ },
+ "Aged_m": {
+  "files": [
+   "Aged_m.dat",
+   "Aged_m00.dat"
+  ],
+  "input": "00d5d0c51284e14bb7406a671b2471c567db5fa2e13f92245574bce00dc0b5be",
+  "length": 1026000,
+  "output": "3fb1b879e44833ea6257046995d98ca82031a8d6e8f42fe32a8130050fa8b01b"
+ },
+ "Andoras": {
+  "files": [
+   "Andoras.dat",
+   "Andoras00.dat"
+  ],
+  "input": "8d38296f32ab623ebd35da8ac6b143519b3e34b554f29cfff1d93b7fafb8635a",
+  "length": 1057584,
+  "output": "fa87be4c09e0105472d5ba3f68a183f3ab153672a12762334cb4e1be3c6a130f"
+ },
+ "Archer_f": {
+  "files": [
+   "Archer_f.dat",
+   "Archer_f00.dat",
+   "Archer_f01.dat",
+   "Archer_f02.dat",
+   "Archer_f03.dat",
+   "Archer_f04.dat",
+   "Archer_f05.dat",
+   "Archer_f06.dat",
+   "Archer_f08.dat",
+   "Archer_f09.dat",
+   "Archer_f13.dat"
+  ],
+  "input": "4e3cde7bdc0a568f60428400d2b289674fc111e9a45c31d897bd37d7a2f76eeb",
+  "length": 1061760,
+  "output": "2c2c6ad69adfedeceba18095498d3845c8ba208500abee7de6ab6e9c6ac14948"
+ },
+ "Archer_m": {
+  "files": [
+   "Archer_m.dat",
+   "Archer_m00.dat",
+   "Archer_m01.dat",
+   "Archer_m02.dat",
+   "Archer_m03.dat",
+   "Archer_m04.dat",
+   "Archer_m05.dat",
+   "Archer_m06.dat",
+   "Archer_m08.dat",
+   "Archer_m09.dat",
+   "Archer_m13.dat"
+  ],
+  "input": "1a9a488994c4a81d77146f5a7e401c85e4d299367f09f9f394fbffd0cae0f5fd",
+  "length": 1058864,
+  "output": "9b86ee106700a18e89e6eabe14c50c4d7c09bb282cbb6625bb88d72c49a70a7e"
+ },
+ "Athelstan": {
+  "files": [
+   "Athelstan.dat",
+   "Athelstan00.dat"
+  ],
+  "input": "d21af677a0f2b37374138522252ac20b18b72bf9f38b5552fd3c8835efed4359",
+  "length": 1060800,
+  "output": "127174ed4ac3469db2586e05b2f3ca3e6f6825ef78e86436fa6f3499da1c7f00"
+ },
+ "Balbatos": {
+  "files": [
+   "Balbatos.dat",
+   "Balbatos00.dat"
+  ],
+  "input": "50ca7dd0f9f230b57c2b35ff43540ea116a4e58ff471dfa1d810b19738131918",
+  "length": 993968,
+  "output": "f0618780469cae2cc024f98b02a719b032f4b99538f63daa3ce14f423440b829"
+ },
+ "Balzepho": {
+  "files": [
+   "Balzepho.dat",
+   "Balzepho00.dat"
+  ],
+  "input": "942cc3e001c30387c8f3c7d3c445128f92f8e7122a9fbea5934a239f2e6b645f",
+  "length": 1060560,
+  "output": "ed293f5d17f2d29a64111294698ac9530b502bbbde548f10aa88d31c63dcfac9"
+ },
+ "Balzepho_overcoat": {
+  "files": [
+   "Balzepho_overcoat.dat"
+  ],
+  "input": "505b1dddc3fdd176c5d272cbeac32bac3487c2e1578a6493ab1571bbbaa51569",
+  "length": 993984,
+  "output": "93d601a1fe3632b52fc4d151e2413c7370c33a1d5db0978885c05f963472f4df"
+ },
+ "Barnas": {
+  "files": [
+   "Barnas.dat",
+   "Barnas00.dat"
+  ],
+  "input": "dd3e1b8fb54434087cae22f9c2a930d68a94fc5ef03aec4544cc4a795877dcba",
+  "length": 1060096,
+  "output": "159e5ab5014f8929635b02ec9033750ae504ef4f092abe8808280e17dc741ec9"
+ },
+ "BeastTamer_f": {
+  "files": [
+   "BeastTamer_f.dat",
+   "BeastTamer_f00.dat",
+   "BeastTamer_f01.dat",
+   "BeastTamer_f02.dat",
+   "BeastTamer_f03.dat",
+   "BeastTamer_f04.dat",
+   "BeastTamer_f05.dat",
+   "BeastTamer_f06.dat",
+   "BeastTamer_f08.dat",
+   "BeastTamer_f09.dat",
+   "BeastTamer_f13.dat"
+  ],
+  "input": "77a634ef6e0c99bcabeacc8d629e46aee35a9cf926d8f4c61f395b19811026a1",
+  "length": 1059232,
+  "output": "5d53ab918c098d3c86b72671492519fccb46872f2da783e09572d05f3309438e"
+ },
+ "BeastTamer_m": {
+  "files": [
+   "BeastTamer_m.dat",
+   "BeastTamer_m00.dat",
+   "BeastTamer_m01.dat",
+   "BeastTamer_m02.dat",
+   "BeastTamer_m03.dat",
+   "BeastTamer_m04.dat",
+   "BeastTamer_m05.dat",
+   "BeastTamer_m06.dat",
+   "BeastTamer_m08.dat",
+   "BeastTamer_m09.dat",
+   "BeastTamer_m13.dat"
+  ],
+  "input": "f2cff9229d856e0d15a2de57b6eb746343ec59afdcaaf00d4bbb3b6ba1d1444c",
+  "length": 1058272,
+  "output": "f29e85834bc15fdbfec34c8977b2cc3b46561e685df78efb93245820ba419316"
+ },
+ "Berserker_f": {
+  "files": [
+   "Berserker_f.dat",
+   "Berserker_f00.dat",
+   "Berserker_f01.dat",
+   "Berserker_f02.dat",
+   "Berserker_f03.dat",
+   "Berserker_f04.dat",
+   "Berserker_f05.dat",
+   "Berserker_f06.dat",
+   "Berserker_f08.dat",
+   "Berserker_f09.dat",
+   "Berserker_f13.dat"
+  ],
+  "input": "c8f6d23f6bf10daf2c3faa959f9867eced7b54d5ea5cdf44b39ef906e9ee1467",
+  "length": 1058048,
+  "output": "5747f8e2eabab2d99a3fe9e46a06f5390fb2134899fb4bdcf9fda6db1d13e15b"
+ },
+ "Berserker_m": {
+  "files": [
+   "Berserker_m.dat",
+   "Berserker_m00.dat",
+   "Berserker_m01.dat",
+   "Berserker_m02.dat",
+   "Berserker_m03.dat",
+   "Berserker_m04.dat",
+   "Berserker_m05.dat",
+   "Berserker_m06.dat",
+   "Berserker_m08.dat",
+   "Berserker_m09.dat",
+   "Berserker_m13.dat"
+  ],
+  "input": "0888d1e070412e4061c91ab2d2fab2045063234537a28f4b4c9fc8f1b628ef04",
+  "length": 1062192,
+  "output": "fc582f06b35d9ea00579276b09e6478e52f911b00e77a3fde96068eb6dfae868"
+ },
+ "Branta": {
+  "files": [
+   "Branta.dat",
+   "Branta00.dat"
+  ],
+  "input": "eabc5ef420a6bad5850e3130364369da8d0e8d38d23873d001fa5d1dc5e73129",
+  "length": 1060224,
+  "output": "48c6649c7738b771e579cfe3f27139b30211838e1321a9d146b44f741ac816a5"
+ },
+ "Canopus": {
+  "files": [
+   "Canopus.dat",
+   "Canopus00.dat"
+  ],
+  "input": "7bb13e56e295ae4bc009af700b8cc251e4e6e4c92c5ca33d8ba1f8a1eeb53f89",
+  "length": 1070384,
+  "output": "d84fc0b60cae381e39001f401e11dc1ce56d944ef1ce19dc12313298c5a4e638"
+ },
+ "Cleric_f": {
+  "files": [
+   "Cleric_f.dat",
+   "Cleric_f00.dat",
+   "Cleric_f01.dat",
+   "Cleric_f02.dat",
+   "Cleric_f03.dat",
+   "Cleric_f04.dat",
+   "Cleric_f05.dat",
+   "Cleric_f06.dat",
+   "Cleric_f08.dat",
+   "Cleric_f09.dat",
+   "Cleric_f13.dat"
+  ],
+  "input": "c8af27bc040258f7453563bcb266e91c971b08498d831c75cf755b908f076f63",
+  "length": 1061040,
+  "output": "3be8318675e7c001104eb62ff71f3ad0023d49ccaea65b33f462e10ce7b39fc3"
+ },
+ "Cleric_m": {
+  "files": [
+   "Cleric_m.dat",
+   "Cleric_m00.dat",
+   "Cleric_m01.dat",
+   "Cleric_m02.dat",
+   "Cleric_m03.dat",
+   "Cleric_m04.dat",
+   "Cleric_m05.dat",
+   "Cleric_m06.dat",
+   "Cleric_m08.dat",
+   "Cleric_m09.dat",
+   "Cleric_m13.dat"
+  ],
+  "input": "c4e524efffcaba6a24defea324e38657393e6ff97cd3cc6e94571a53b77551e6",
+  "length": 1055760,
+  "output": "ebdc6a51d5996ceac1e0b7d1b04c1efe2656c09cf37322bdcfdd759bf5e8ff7f"
+ },
+ "Cockatrice": {
+  "files": [
+   "Cockatrice.dat",
+   "Cockatrice00.dat",
+   "Cockatrice02.dat",
+   "Cockatrice05.dat",
+   "Cockatrice06.dat",
+   "Cockatrice08.dat",
+   "Cockatrice09.dat",
+   "Cockatrice13.dat"
+  ],
+  "input": "0f386c0326b4cb662cfa7aaa491c493cd2bf80ac35aab794ebcbbce48deac448",
+  "length": 1065664,
+  "output": "22933841404a064f85912850c3f4584e854f1bedfd0b687cf0fe2dc0617d226d"
+ },
+ "Cressida": {
+  "files": [
+   "Cressida.dat",
+   "Cressida00.dat"
+  ],
+  "input": "35533b9140f5f4eecfd6e227382d2684dd5cce9bf5aee2394c2624930781cca4",
+  "length": 1051712,
+  "output": "a534bd902112c2e2487d9802fafba6a68786a98fdfedbe641fcda9fae791932e"
+ },
+ "Cyclops": {
+  "files": [
+   "Cyclops.dat",
+   "Cyclops00.dat",
+   "Cyclops06.dat",
+   "Cyclops08.dat",
+   "Cyclops09.dat",
+   "Cyclops10.dat",
+   "Cyclops13.dat"
+  ],
+  "input": "e1f30e47844505db48ad6e6805ceeee3907fef5cfa2bd67fdb8b69fee7a0fa44",
+  "length": 1060096,
+  "output": "e12ceb09b6f4c4288b92cc2f2d6d2ac9d9c6b76fdbec017ebe8539b37968ef9a"
+ },
+ "Delilah": {
+  "files": [
+   "Delilah.dat",
+   "Delilah00.dat"
+  ],
+  "input": "ce5a0561f51ca945a7a1e7d8c98ca60a658c485358f492375ae3549c20a45b26",
+  "length": 1039488,
+  "output": "c5a0e0359a0c5328b50abeed8f1f95104be6d2431a56adcd0c087adb4e3dc1ad"
+ },
+ "Deneb": {
+  "files": [
+   "Deneb.dat",
+   "Deneb00.dat",
+   "Deneb01.dat"
+  ],
+  "input": "e378c9c3668bea22a18cc2c2728a4b5442c4e1db93dd5116b11029c84d7941bf",
+  "length": 1062256,
+  "output": "d4025b92f7bde6bc4dc96708337ae98d8c22b6e98f397fe0f41ae6e9fc69b370"
+ },
+ "Denim": {
+  "files": [
+   "Denim.dat",
+   "Denim00.dat"
+  ],
+  "input": "845e7d6dfa039aef1465ea5e6b6e68fde2d4d3849301d9aac950d252dc379f68",
+  "length": 1053296,
+  "output": "d03a7ad797a7883f6aa92fd28d831c2d80bea2c22dc89f9ec9938c4db420686d"
+ },
+ "DenimLord": {
+  "files": [
+   "DenimLord.dat",
+   "DenimLord00.dat"
+  ],
+  "input": "f6a4a9d685c4a32f83185561ed1dc921842285b0b2251fff290b5c270a9c90c1",
+  "length": 1060640,
+  "output": "2914d0d62e9bfa11920f060021cd8c5c98b9d0c71dabbfccf58c4d275309eb25"
+ },
+ "DivineKnight_f": {
+  "files": [
+   "DivineKnight_f.dat",
+   "DivineKnight_f00.dat",
+   "DivineKnight_f01.dat",
+   "DivineKnight_f02.dat",
+   "DivineKnight_f03.dat",
+   "DivineKnight_f04.dat",
+   "DivineKnight_f05.dat",
+   "DivineKnight_f06.dat",
+   "DivineKnight_f08.dat",
+   "DivineKnight_f09.dat",
+   "DivineKnight_f13.dat"
+  ],
+  "input": "60e1f17741c0c8bfbd9599e6e0ac4f8af340b69e88082920108ad1f4cd48ef9c",
+  "length": 1072112,
+  "output": "f22ef7d1b12a85bc543e9352269224e55142049e58db50a889ce05866f1a1025"
+ },
+ "DivineKnight_m": {
+  "files": [
+   "DivineKnight_m.dat",
+   "DivineKnight_m00.dat",
+   "DivineKnight_m01.dat",
+   "DivineKnight_m02.dat",
+   "DivineKnight_m03.dat",
+   "DivineKnight_m04.dat",
+   "DivineKnight_m05.dat",
+   "DivineKnight_m06.dat",
+   "DivineKnight_m08.dat",
+   "DivineKnight_m09.dat",
+   "DivineKnight_m13.dat"
+  ],
+  "input": "332b6e79eda370e1e3d2ee8e5f74debddffcf1067862f9b6d7df5d43b6ed6c86",
+  "length": 1069504,
+  "output": "bdd0e4b1195d2d9993b19f2366c7768ad9fa0c00cb03783f0405986c1b4fefda"
+ },
+ "Dknight": {
+  "files": [
+   "Dknight.dat",
+   "Dknight00.dat",
+   "Dknight01.dat",
+   "Dknight02.dat",
+   "Dknight03.dat",
+   "Dknight04.dat",
+   "Dknight05.dat",
+   "Dknight06.dat",
+   "Dknight13.dat"
+  ],
+  "input": "9031b60e7f731b8f37e45c62f09423741c7606f39b976e2841fac94f8f9110bb",
+  "length": 1062960,
+  "output": "56c67f1f509ace202fc2327c513e1c66c124b7659e4c18a4da7f8d2468aaed64"
+ },
+ "Dorgalua": {
+  "files": [
+   "Dorgalua.dat",
+   "Dorgalua00.dat"
+  ],
+  "input": "327b48120dc45f68cb5b18fed7813efa17b1e0013bcc3b884a9f0ea7aded12e7",
+  "length": 1062944,
+  "output": "10c420b3388990e80214acf74ab38087adcf3e0def32675e9ed153e07651a102"
+ },
+ "DorgaluaXL": {
+  "files": [
+   "DorgaluaXL.dat",
+   "DorgaluaXL00.dat"
+  ],
+  "input": "e68850c54a3cb8a17d9d6f2136b3470e94dbbcf83df4add91cd89822b81fd315",
+  "length": 18049392,
+  "output": "6416084d144048760ac61239ef1b0af2f866f11fe73bc955d6f12e0ae35bafe7"
+ },
+ "Dra_Ark": {
+  "files": [
+   "Dra_Ark.dat",
+   "Dra_Ark00.dat",
+   "Dra_Ark01.dat",
+   "Dra_Ark02.dat",
+   "Dra_Ark03.dat",
+   "Dra_Ark04.dat",
+   "Dra_Ark05.dat",
+   "Dra_Ark06.dat",
+   "Dra_Ark08.dat",
+   "Dra_Ark09.dat",
+   "Dra_Ark10.dat",
+   "Dra_Ark11.dat",
+   "Dra_Ark12.dat",
+   "Dra_Ark13.dat"
+  ],
+  "input": "265e64622ae74ec4907bc0929f44536cde657b95fad6f82445e908d2becc758a",
+  "length": 1060608,
+  "output": "a4dd9eebe68d2b99f981c8c1f5080afbf265ff93198c926f529979e48496872a"
+ },
+ "Dra_Cloud": {
+  "files": [
+   "Dra_Cloud.dat",
+   "Dra_Cloud00.dat",
+   "Dra_Cloud01.dat",
+   "Dra_Cloud02.dat",
+   "Dra_Cloud03.dat",
+   "Dra_Cloud04.dat",
+   "Dra_Cloud05.dat",
+   "Dra_Cloud06.dat",
+   "Dra_Cloud08.dat",
+   "Dra_Cloud09.dat",
+   "Dra_Cloud13.dat"
+  ],
+  "input": "32b05e92d4aa67abcc9c490c5a1d0ffcf59a06f95d04b5f40987fa8bca9d31c9",
+  "length": 1062752,
+  "output": "9417767097ad0a294329e09db3335f036c1fd221dc64124ab9aa6a3742225385"
+ },
+ "Dra_Dark": {
+  "files": [
+   "Dra_Dark.dat",
+   "Dra_Dark00.dat",
+   "Dra_Dark01.dat",
+   "Dra_Dark02.dat",
+   "Dra_Dark03.dat",
+   "Dra_Dark04.dat",
+   "Dra_Dark05.dat",
+   "Dra_Dark06.dat",
+   "Dra_Dark08.dat",
+   "Dra_Dark09.dat",
+   "Dra_Dark13.dat"
+  ],
+  "input": "0e6ca20675a97e552c51d186da20b8f57ce3a035ab1550ea22c3cf4c511910c8",
+  "length": 1070704,
+  "output": "31f77c8128226a8e3e87e25cfc28b202aff6e1c48844b403ac853053f02b92d8"
+ },
+ "Dra_Earth": {
+  "files": [
+   "Dra_Earth.dat",
+   "Dra_Earth00.dat"
+  ],
+  "input": "8f89c0bc5cc19b8f42ed51d4096fc9684849fe9539027fe7cdde62b2165a893b",
+  "length": 1062640,
+  "output": "9b8c3c98a26eeff05dafb66cf88e0cbc77889279d9f979df5fa6cbd67048bfde"
+ },
+ "Dra_Flame": {
+  "files": [
+   "Dra_Flame.dat",
+   "Dra_Flame00.dat"
+  ],
+  "input": "05898d8ab100b5468a917d0cfb75fb8de284785ec1bc01aeec11c8d9defc436b",
+  "length": 1062752,
+  "output": "08bbc8ab2e404512972d14828b4debf18df9a71d1228cb50b61e4bc786a8427e"
+ },
+ "Dra_Flood": {
+  "files": [
+   "Dra_Flood.dat",
+   "Dra_Flood00.dat"
+  ],
+  "input": "778116f17888efed4d86ec1631814f6402965c22a4298f621cfd5f1177a6ff0c",
+  "length": 1062752,
+  "output": "1a469c60c559dcb43419d3efa2acd5802295d5e0550f8e46dd9a92a335a6ff09"
+ },
+ "Dra_Frost": {
+  "files": [
+   "Dra_Frost.dat",
+   "Dra_Frost00.dat"
+  ],
+  "input": "7ae8bedc0ce8a634c558406e2dd762c4ad1b5c2a0dd2bae123a6eff56de64b08",
+  "length": 1061584,
+  "output": "1230d707bb6bd8119da31bb8ae3ca5f2e0290de8ef0d0f2d10e4405934bc4cfd"
+ },
+ "Dra_Thunder": {
+  "files": [
+   "Dra_Thunder.dat",
+   "Dra_Thunder00.dat"
+  ],
+  "input": "150cacd29152aa1e9d83c3f93fa0957e6675385b5e34b1b6d70c4a1a7ad76bce",
+  "length": 1058096,
+  "output": "714b76beb61a72a975684e33634d855de6a87183766fd703ba7a3f16ab6a077a"
+ },
+ "Dragoon_f": {
+  "files": [
+   "Dragoon_f.dat",
+   "Dragoon_f00.dat",
+   "Dragoon_f01.dat",
+   "Dragoon_f02.dat",
+   "Dragoon_f03.dat",
+   "Dragoon_f04.dat",
+   "Dragoon_f05.dat",
+   "Dragoon_f06.dat",
+   "Dragoon_f08.dat",
+   "Dragoon_f09.dat",
+   "Dragoon_f13.dat"
+  ],
+  "input": "9e106f2ad9d4d3dd5bab551e5b23901b53adb1bd9e06de80e6fcb7597d74ee5e",
+  "length": 1057472,
+  "output": "8bc839fcc1b0b8aa79e5cb512850f558a7c50035faf0e65975619cbb8ab10b3a"
+ },
+ "Dragoon_m": {
+  "files": [
+   "Dragoon_m.dat",
+   "Dragoon_m00.dat",
+   "Dragoon_m01.dat",
+   "Dragoon_m02.dat",
+   "Dragoon_m03.dat",
+   "Dragoon_m04.dat",
+   "Dragoon_m05.dat",
+   "Dragoon_m06.dat",
+   "Dragoon_m08.dat",
+   "Dragoon_m09.dat",
+   "Dragoon_m13.dat"
+  ],
+  "input": "e780875b531f6e53f6211889b82d75be0b970e6c34c541990e03226c6f3fc530",
+  "length": 1060848,
+  "output": "dfc9b3a7adf239e3113c03e7f3eb97e023340ef5870266413db61a6eb4756d69"
+ },
+ "Fairy": {
+  "files": [
+   "Fairy.dat",
+   "Fairy00.dat",
+   "Fairy01.dat",
+   "Fairy02.dat",
+   "Fairy03.dat",
+   "Fairy04.dat",
+   "Fairy05.dat",
+   "Fairy06.dat",
+   "Fairy08.dat",
+   "Fairy09.dat",
+   "Fairy13.dat"
+  ],
+  "input": "3eb88ec358e6107570022aedd7a30306dec826e7bf6d2e8190763464d4000f59",
+  "length": 1048208,
+  "output": "51cb5db3a34906c51638ba00b3b89bea147263906be183fb2730c531b8aab5cd"
+ },
+ "Farfadets": {
+  "files": [
+   "Farfadets.dat",
+   "Farfadets00.dat"
+  ],
+  "input": "331e3afe947f09be89a6556abc252a899712cb9c29c57f949915e37a15da14a1",
+  "length": 1050112,
+  "output": "1e2ed8212339e2d9c9daf08ca8a5b0ed07df112f31ddd125b9422905f55176a9"
+ },
+ "Ganb": {
+  "files": [
+   "Ganb.dat",
+   "Ganb00.dat"
+  ],
+  "input": "6eb97228256bcf5265ab11b04f84f896e322c856ffb11f41e5886a4ddf6d0d78",
+  "length": 1060192,
+  "output": "ddfe17a10596307af2f3257d4e3e83c5e02933244214a45305556ffc70ca4338"
+ },
+ "Ghost": {
+  "files": [
+   "Ghost.dat",
+   "Ghost00.dat",
+   "Ghost01.dat",
+   "Ghost02.dat",
+   "Ghost03.dat",
+   "Ghost04.dat",
+   "Ghost05.dat",
+   "Ghost06.dat",
+   "Ghost08.dat",
+   "Ghost09.dat",
+   "Ghost13.dat"
+  ],
+  "input": "51c1ec3f413cb318e766b823a67d827136db9a67408cd17e00c2db582e618959",
+  "length": 1043456,
+  "output": "5b052fe4399ff64790683f1f7fdbdbd0495c49160096b6d71f218c1a0bb61cc2"
+ },
+ "Gilbert": {
+  "files": [
+   "Gilbert.dat",
+   "Gilbert00.dat"
+  ],
+  "input": "5c909d97dfb8ee3aa1b388798e38a761d37c3d785e70a16dddf5a51e971b1c20",
+  "length": 1041936,
+  "output": "5070483ed20eabfcf6928186ef21a4e862386935178b15303b9a937310a8e255"
+ },
+ "Gol_Clay": {
+  "files": [
+   "Gol_Clay.dat",
+   "Gol_Clay00.dat",
+   "Gol_Clay01.dat",
+   "Gol_Clay02.dat",
+   "Gol_Clay03.dat",
+   "Gol_Clay04.dat",
+   "Gol_Clay05.dat",
+   "Gol_Clay06.dat",
+   "Gol_Clay07.dat",
+   "Gol_Clay08.dat",
+   "Gol_Clay09.dat",
+   "Gol_Clay13.dat"
+  ],
+  "input": "fa541c9721437aaf38c3c2a739e6b482f4690123105bbf26abdda6e678917bf2",
+  "length": 1059680,
+  "output": "fbf667ecefd844793a682af0c7fbe4c266a4eeaa217e0346ad35b9bfaaf035d6"
+ },
+ "Gol_Iron": {
+  "files": [
+   "Gol_Iron.dat",
+   "Gol_Iron00.dat",
+   "Gol_Iron01.dat",
+   "Gol_Iron02.dat",
+   "Gol_Iron03.dat"
+  ],
+  "input": "b20483edb7f2b1284baa798a359b76fe217c921aa292568606dbd1e90d3f4df7",
+  "length": 1059664,
+  "output": "60cafc9097d381801d3e93ce00809db9cc163942864513bb5382e5272a801d03"
+ },
+ "Gol_Stone": {
+  "files": [
+   "Gol_Stone.dat",
+   "Gol_Stone00.dat",
+   "Gol_Stone01.dat",
+   "Gol_Stone02.dat",
+   "Gol_Stone03.dat"
+  ],
+  "input": "536a8419461ff9f1f088972b77b36d9c2401a345ba5c7f041020f4cc4dc860da",
+  "length": 1059760,
+  "output": "0d8a23057cd52ea3eb1685c1d25e98c6554c6e8c9b4c77d10f2e4135e64935a0"
+ },
+ "Gol_Vulder": {
+  "files": [
+   "Gol_Vulder.dat",
+   "Gol_Vulder00.dat",
+   "Gol_Vulder01.dat",
+   "Gol_Vulder02.dat",
+   "Gol_Vulder03.dat"
+  ],
+  "input": "96a2e450ad092b266695c18c1c91e87b2d398b65d7806f59314ff7c052c5b7f2",
+  "length": 1059696,
+  "output": "368a9756653b0d674326235d83f7ebcf25230bfe6d8f04c77d70698b003ce5e9"
+ },
+ "Gremlin": {
+  "files": [
+   "Gremlin.dat",
+   "Gremlin00.dat",
+   "Gremlin01.dat",
+   "Gremlin02.dat",
+   "Gremlin03.dat",
+   "Gremlin04.dat",
+   "Gremlin05.dat",
+   "Gremlin06.dat",
+   "Gremlin08.dat",
+   "Gremlin09.dat",
+   "Gremlin13.dat"
+  ],
+  "input": "16fefbf55716921aa6a79611e5529d9ca1846bcd725b05552fb5a60fcf8c08c3",
+  "length": 1049392,
+  "output": "4fe0d56e5f00ef01c76ea81b6aed2824d1d3022eda2abcaab388bc2f6f6b0e9f"
+ },
+ "Gryphon": {
+  "files": [
+   "Gryphon.dat",
+   "Gryphon00.dat",
+   "Gryphon08.dat",
+   "Gryphon09.dat",
+   "Gryphon10.dat",
+   "Gryphon11.dat",
+   "Gryphon12.dat",
+   "Gryphon13.dat"
+  ],
+  "input": "4b2249fd7f61cd4cc3f9ba44cdcd4e2cb1e7fa7ed42f0f4f2a7f59c0c0eedbb7",
+  "length": 1061232,
+  "output": "059558459f6645d8858120118f9a2bdbfc75efdec8af6d220e0c794cc46ef727"
+ },
+ "Guildus": {
+  "files": [
+   "Guildus.dat",
+   "Guildus00.dat"
+  ],
+  "input": "81cedad15d81dec4a8da1bf6202e0eaa1f3ed4ed78a6c0f8acdc368282300b23",
+  "length": 1058464,
+  "output": "8c21ee253018302aba3c7c696cd0311c0ef7a56a7942f0f7e42d8f0e62ca4e91"
+ },
+ "Gunner_f": {
+  "files": [
+   "Gunner_f.dat",
+   "Gunner_f00.dat",
+   "Gunner_f01.dat",
+   "Gunner_f02.dat",
+   "Gunner_f03.dat",
+   "Gunner_f04.dat",
+   "Gunner_f05.dat",
+   "Gunner_f06.dat",
+   "Gunner_f08.dat",
+   "Gunner_f09.dat",
+   "Gunner_f13.dat"
+  ],
+  "input": "77af3941632e518aeb3d61ccd3119353d383e6b2cf9b040e8f2317864b282325",
+  "length": 1057328,
+  "output": "b8068f4b1bb8b5a69ef6d7e1019c1483160745c1bacea6d379b2e08ce1f849c6"
+ },
+ "Gunner_m": {
+  "files": [
+   "Gunner_m.dat",
+   "Gunner_m00.dat",
+   "Gunner_m01.dat",
+   "Gunner_m02.dat",
+   "Gunner_m03.dat",
+   "Gunner_m04.dat",
+   "Gunner_m05.dat",
+   "Gunner_m06.dat",
+   "Gunner_m08.dat",
+   "Gunner_m09.dat",
+   "Gunner_m13.dat"
+  ],
+  "input": "906a13146cd1b27cb572c2d8432d340867a60a0e0780651eb60a860978ed41a4",
+  "length": 1056368,
+  "output": "3d1d42f4092fce1277278b636326cdf93399e4e0df7a88d63482a8dbc4408956"
+ },
+ "Hawkman": {
+  "files": [
+   "Hawkman.dat",
+   "Hawkman00.dat",
+   "Hawkman01.dat",
+   "Hawkman02.dat",
+   "Hawkman03.dat",
+   "Hawkman04.dat",
+   "Hawkman05.dat",
+   "Hawkman06.dat",
+   "Hawkman08.dat",
+   "Hawkman09.dat",
+   "Hawkman13.dat"
+  ],
+  "input": "34abf864d920d5d8bee5737a3a8ac7689632604ec9da05b9edb0a9aff3160481",
+  "length": 1069024,
+  "output": "d40c87b9b6f3c639e587da5b044e1afdb42d04af14a7e0783d7e2c9ca1509921"
+ },
+ "Hobyrim": {
+  "files": [
+   "Hobyrim.dat",
+   "Hobyrim00.dat"
+  ],
+  "input": "c80391387367b73e9a07354a89f0585755e8e237ba39c696a265a436356a4c56",
+  "length": 1054688,
+  "output": "504edcc11db9e6017f00ee951f5c057483630290a778bcefae77aec8d92a6fdb"
+ },
+ "Hydra": {
+  "files": [
+   "Hydra.dat",
+   "Hydra00.dat",
+   "Hydra01.dat",
+   "Hydra04.dat",
+   "Hydra08.dat",
+   "Hydra09.dat",
+   "Hydra13.dat"
+  ],
+  "input": "73547b0f53fec56f8633423782eb1dbc617983e544915ecbb639583db52a61a4",
+  "length": 1074896,
+  "output": "717866e51d87750721465d7ccdc7d24ddd2b4420d4370a3d1bb1ea3cb6792d24"
+ },
+ "Kachua": {
+  "files": [
+   "Kachua.dat",
+   "Kachua00.dat"
+  ],
+  "input": "7f94ac9cea80907b63f7a9777cdf1f303483a2b86fc6b719d18483c263ebc137",
+  "length": 1058208,
+  "output": "c95008abd61b576af86e5afdf799b385bf82b7ac3797d535b862b0c741f75285"
+ },
+ "Knight_f": {
+  "files": [
+   "Knight_f.dat",
+   "Knight_f00.dat",
+   "Knight_f01.dat",
+   "Knight_f02.dat",
+   "Knight_f03.dat",
+   "Knight_f04.dat",
+   "Knight_f05.dat",
+   "Knight_f06.dat",
+   "Knight_f08.dat",
+   "Knight_f09.dat",
+   "Knight_f13.dat"
+  ],
+  "input": "eb3b3222a196a858893606a10054ca8cd9a5d8bf354584f3c2d09860832be441",
+  "length": 1059552,
+  "output": "d0a1ec5a8a57a831fcbf025a64f1edf6429a74f5afd0916e6a785e607e5e10bd"
+ },
+ "Knight_m": {
+  "files": [
+   "Knight_m.dat",
+   "Knight_m00.dat",
+   "Knight_m01.dat",
+   "Knight_m02.dat",
+   "Knight_m03.dat",
+   "Knight_m04.dat",
+   "Knight_m05.dat",
+   "Knight_m06.dat",
+   "Knight_m08.dat",
+   "Knight_m09.dat",
+   "Knight_m13.dat"
+  ],
+  "input": "38ea97a16d6dcaaaaeb74eb9fffbed57cd5c8ffb3c2394459e28ed70d429175d",
+  "length": 1062368,
+  "output": "9cd30166a05b6d5a3be63eebb62dc3c3fc46300b63627d4c87d838bd68a24fde"
+ },
+ "Lamia": {
+  "files": [
+   "Lamia.dat",
+   "Lamia00.dat",
+   "Lamia01.dat",
+   "Lamia02.dat",
+   "Lamia03.dat",
+   "Lamia04.dat",
+   "Lamia05.dat",
+   "Lamia06.dat",
+   "Lamia08.dat",
+   "Lamia09.dat",
+   "Lamia13.dat"
+  ],
+  "input": "cc453f3711eb67b6cba604b3f8b5872c0531798eaef3a481cf116c6bfec4b7b5",
+  "length": 1063200,
+  "output": "5d0cb5450e8362d6eb3fb1bfb3261e0ca00aa2acebb62ee0971e8cd55177f73a"
+ },
+ "LansHami": {
+  "files": [
+   "LansHami.dat",
+   "LansHami00.dat"
+  ],
+  "input": "e848668c8b09190da454552fafa42dc35c4b9140eac1bfcfa6b35e5898d7442c",
+  "length": 1060656,
+  "output": "c2d48282161d8e720e33afd21e54bdf4285353685953a0636ddca50ff0c39dd7"
+ },
+ "LansTar": {
+  "files": [
+   "LansTar.dat",
+   "LansTar00.dat"
+  ],
+  "input": "a9bc5d25a47acb4a87c30577517cc9654c00a3ba9424f123acfd963fba62781a",
+  "length": 1062704,
+  "output": "b867d55ab995bf2a89b427bd8281aace69e1d0ae8dac9f212876ce6fe2b87d48"
+ },
+ "LansTar_overcoat": {
+  "files": [
+   "LansTar_overcoat.dat"
+  ],
+  "input": "61f3d8e4929b69f42cb6ba6b347e20c57784904f33fc50120f0569ae8e88672b",
+  "length": 993984,
+  "output": "b8ce58e5165ce7815d2ee33f20e6338b0644193e01d708339f3ced301ccee4bc"
+ },
+ "Leonard": {
+  "files": [
+   "Leonard.dat",
+   "Leonard00.dat"
+  ],
+  "input": "4b8dd8136781f733aadc7997ba8f0839f305cc4478a11f35e33413736539c48c",
+  "length": 1062048,
+  "output": "4f72ecf9e78af9e60f4860109d2b3cddf7c37ee899fd3a80e18a98a818916b93"
+ },
+ "Lich_f": {
+  "files": [
+   "Lich_f.dat",
+   "Lich_f00.dat",
+   "Lich_f01.dat",
+   "Lich_f02.dat",
+   "Lich_f03.dat",
+   "Lich_f04.dat",
+   "Lich_f05.dat",
+   "Lich_f06.dat",
+   "Lich_f08.dat",
+   "Lich_f09.dat",
+   "Lich_f13.dat"
+  ],
+  "input": "b86aaea259be45b6769e517a518892788fc61d0bab4605fef3ed2edad440e1fa",
+  "length": 1058464,
+  "output": "e69a59c154cc4c601b4fa5e61064bca7bb963c969934a8884bc43d330f82b6c8"
+ },
+ "Lich_m": {
+  "files": [
+   "Lich_m.dat",
+   "Lich_m00.dat",
+   "Lich_m01.dat",
+   "Lich_m02.dat",
+   "Lich_m03.dat",
+   "Lich_m04.dat",
+   "Lich_m05.dat",
+   "Lich_m06.dat",
+   "Lich_m08.dat",
+   "Lich_m09.dat",
+   "Lich_m13.dat"
+  ],
+  "input": "248437811a8ca6d37fda84a5a67d3080ba45c989cc177094563332ab82857d3e",
+  "length": 1055808,
+  "output": "c44703c0103b6abfd4be4a142498c8932af67576486fce918bb189277722b65e"
+ },
+ "Lindl": {
+  "files": [
+   "Lindl.dat",
+   "Lindl00.dat"
+  ],
+  "input": "73fc1c0957e0a3311ffdb76c6d4ed479cc4398cb3bacfbd0158f9e5ab6e6ada6",
+  "length": 1058672,
+  "output": "94bc636ffb23d2388634b530494d04799869e77931cf88019beb11239cd00abe"
+ },
+ "Lizardman": {
+  "files": [
+   "Lizardman.dat",
+   "Lizardman00.dat",
+   "Lizardman01.dat",
+   "Lizardman02.dat",
+   "Lizardman03.dat",
+   "Lizardman04.dat",
+   "Lizardman05.dat",
+   "Lizardman06.dat",
+   "Lizardman08.dat",
+   "Lizardman09.dat",
+   "Lizardman13.dat"
+  ],
+  "input": "75ee337366c8ad28aee7c61146f4fc07bf27bfaa30a9d7afc064561544367081",
+  "length": 1061040,
+  "output": "0b37d9a1288b385738207d572721c1709238feeb4519d156852e8e83c2525067"
+ },
+ "Luxian": {
+  "files": [
+   "Luxian.dat",
+   "Luxian00.dat"
+  ],
+  "input": "ea3fba618d5148dace8cc621371857a05bdfe5b0d2e1aecc4209185d45db07d0",
+  "length": 1041024,
+  "output": "20259dfa9a87262605d39266faa25e70e1d9c62b31177e11f89a5c5121eec821"
+ },
+ "Martym": {
+  "files": [
+   "Martym.dat",
+   "Martym00.dat"
+  ],
+  "input": "1f930b4f4be78edc33a3c6e497f009db91bd9d1b182712595bf538a0c771a78c",
+  "length": 1061088,
+  "output": "0b65638b921240f9340b1657527ac1043d05ec965cac842639beda2520678049"
+ },
+ "Mildain": {
+  "files": [
+   "Mildain.dat",
+   "Mildain00.dat"
+  ],
+  "input": "ba683a1a83587470ec0339909316d25ff3c57c1f939f55b37782831759044aa2",
+  "length": 1059344,
+  "output": "448b808f36ec9508d54c6d154dc614e0c5a2097227706db55a8a843d97d7b660"
+ },
+ "Modigliani": {
+  "files": [
+   "Modigliani.dat"
+  ],
+  "input": "61eeaceac1dc89c18fa1170191bf2a0de06afaf9640185e2a55fb227ada0eabc",
+  "length": 1053664,
+  "output": "9b8e9bc92988fea2db10f74f548bf6525331e27f8420197ad9cd09bdead479f4"
+ },
+ "Necromancer_f": {
+  "files": [
+   "Necromancer_f.dat",
+   "Necromancer_f00.dat",
+   "Necromancer_f01.dat",
+   "Necromancer_f02.dat",
+   "Necromancer_f03.dat",
+   "Necromancer_f04.dat",
+   "Necromancer_f05.dat",
+   "Necromancer_f06.dat",
+   "Necromancer_f08.dat",
+   "Necromancer_f09.dat",
+   "Necromancer_f13.dat"
+  ],
+  "input": "7abaab4c4cc63e8ee323f09a2f66ad55ec92fe40091c2ae0252084356456843d",
+  "length": 1049968,
+  "output": "df849f735de440852bed54181a42558d912374416a306b11cca5ba33ef9392be"
+ },
+ "Necromancer_m": {
+  "files": [
+   "Necromancer_m.dat",
+   "Necromancer_m00.dat",
+   "Necromancer_m01.dat",
+   "Necromancer_m02.dat",
+   "Necromancer_m03.dat",
+   "Necromancer_m04.dat",
+   "Necromancer_m05.dat",
+   "Necromancer_m06.dat",
+   "Necromancer_m08.dat",
+   "Necromancer_m09.dat",
+   "Necromancer_m13.dat"
+  ],
+  "input": "5fbf26510a8db1a5a2cbe111dc8402e40f2319b063212081c1ecc6ee66503317",
+  "length": 1059824,
+  "output": "5c7146a224cf3591b6c24c340c98d2fc9f5de36892fd6165b4a6233eb412d9c7"
+ },
+ "Ninja_f": {
+  "files": [
+   "Ninja_f.dat",
+   "Ninja_f00.dat",
+   "Ninja_f01.dat",
+   "Ninja_f02.dat",
+   "Ninja_f03.dat",
+   "Ninja_f04.dat",
+   "Ninja_f05.dat",
+   "Ninja_f06.dat",
+   "Ninja_f08.dat",
+   "Ninja_f09.dat",
+   "Ninja_f13.dat"
+  ],
+  "input": "93fc24366eb17ef76d7b74bdce46e81c66b215daacbd412bbd103e5a4adae8ce",
+  "length": 1059008,
+  "output": "710788fc9016ac858a20214f3ce69ce25b6f100638d1491fd8994be82bc4405e"
+ },
+ "Ninja_m": {
+  "files": [
+   "Ninja_m.dat",
+   "Ninja_m00.dat",
+   "Ninja_m01.dat",
+   "Ninja_m02.dat",
+   "Ninja_m03.dat",
+   "Ninja_m04.dat",
+   "Ninja_m05.dat",
+   "Ninja_m06.dat",
+   "Ninja_m08.dat",
+   "Ninja_m09.dat",
+   "Ninja_m13.dat"
+  ],
+  "input": "5b50d92b0906b05bd3f0fb28c14d3f10a470873f148679ca72068c2125b8e99b",
+  "length": 1057920,
+  "output": "a88a31bb3d1c5c81ef530a8f95fb9b7459ef06c07adcfbe0daa408f3f53947b2"
+ },
+ "Nybbas": {
+  "files": [
+   "Nybbas.dat",
+   "Nybbas00.dat"
+  ],
+  "input": "b01248e65929503b62f93f9b399dcf0a2679732bc5b64ac4347f7d0fb5c62859",
+  "length": 1052160,
+  "output": "c9c8fe45e5bf53243177d46ceb07c78567ddabf808990d97e2b5b0dc1c6666ff"
+ },
+ "Octopus": {
+  "files": [
+   "Octopus.dat",
+   "Octopus00.dat",
+   "Octopus01.dat",
+   "Octopus02.dat",
+   "Octopus03.dat",
+   "Octopus04.dat",
+   "Octopus05.dat",
+   "Octopus06.dat",
+   "Octopus08.dat",
+   "Octopus09.dat",
+   "Octopus13.dat"
+  ],
+  "input": "bea5c7afd79012d82169ec3ac24fe1d9166e6cbdaf66a23655b28e266112c761",
+  "length": 1072768,
+  "output": "aac1832514f452762448e8a36413de92aa940cb0c91885bb85e80598d5a1b3c8"
+ },
+ "Olivia": {
+  "files": [
+   "Olivia.dat",
+   "Olivia00.dat"
+  ],
+  "input": "f0d6a789a38ef50022484a21035627c0ea9df9451b9832fb9103a7d884d0fc1f",
+  "length": 1051104,
+  "output": "03be666361e15a08cc45930cf14f523f072f6f363c30d27cee7773385bb335c9"
+ },
+ "Orc": {
+  "files": [
+   "Orc.dat",
+   "Orc00.dat",
+   "Orc01.dat",
+   "Orc02.dat",
+   "Orc03.dat",
+   "Orc04.dat",
+   "Orc05.dat",
+   "Orc06.dat",
+   "Orc08.dat",
+   "Orc09.dat",
+   "Orc13.dat"
+  ],
+  "input": "9a0eb1861d2cf8177abfda81048f99f82d7e28f5a9131800ce77426f7d26856e",
+  "length": 1060480,
+  "output": "554a3d0b1891b79be56d9ac5293cd24ae4e08c581bba0495b231082716c6231b"
+ },
+ "Orias": {
+  "files": [
+   "Orias.dat",
+   "Orias00.dat"
+  ],
+  "input": "1cc94260f5fe332cf71fb34296ca46f5adc377da29477a0d7b2cbade933e3ea4",
+  "length": 1060128,
+  "output": "114272015f3d291bec33d02a6492c18dfdd11c00d9b24f24e49731c346854603"
+ },
+ "Oz": {
+  "files": [
+   "Oz.dat",
+   "Oz00.dat"
+  ],
+  "input": "1570c19a92af29fec5e9a2a0cab97859f6514d0de8e94b7a32353e1b87a429b6",
+  "length": 1060288,
+  "output": "5bf1a417cc335b8a426e2df337f7429251f4a4993a22b46bf13d5f5f87ba82de"
+ },
+ "Ozma": {
+  "files": [
+   "Ozma.dat",
+   "Ozma00.dat"
+  ],
+  "input": "0f81124f29966349945138ed60cd00b9d867d5b57d38c9a2a7467994fd6e71f0",
+  "length": 1060192,
+  "output": "1531895b907f40ed98970eccf886ddf7fd60168c2750948fc5e4553e1878d932"
+ },
+ "Prancet": {
+  "files": [
+   "Prancet.dat",
+   "Prancet00.dat"
+  ],
+  "input": "9c5ef162c2884592a2f5e6724b6db89938510da412d942f5ffb471bfaee8bb49",
+  "length": 993968,
+  "output": "bc1ea9d0afbe08be9edce6705a9ddedb62459050a6f695c88a76bed822ca83bf"
+ },
+ "Pumpkin": {
+  "files": [
+   "Pumpkin.dat",
+   "Pumpkin00.dat",
+   "Pumpkin01.dat",
+   "Pumpkin02.dat",
+   "Pumpkin03.dat",
+   "Pumpkin04.dat",
+   "Pumpkin05.dat",
+   "Pumpkin06.dat",
+   "Pumpkin07.dat",
+   "Pumpkin08.dat",
+   "Pumpkin09.dat",
+   "Pumpkin13.dat"
+  ],
+  "input": "2e9a67d2761553fcd7d59fe72b4a2433c7fb95213c73007c653b2fcd5977654b",
+  "length": 1050928,
+  "output": "c74b75da81142f88100f6632320c1a33966e3300b2033731a3cdef75905fb493"
+ },
+ "Ravness": {
+  "files": [
+   "Ravness.dat",
+   "Ravness00.dat"
+  ],
+  "input": "7332428971a60f76a13c7bc5157dcb9ebe521b1375328acb8c990dccacd5f5e6",
+  "length": 1059264,
+  "output": "349230d0237680ed4026aa680db5f04d810a08d2063e6cd49d461666024f1ad7"
+ },
+ "Rodrick": {
+  "files": [
+   "Rodrick.dat",
+   "Rodrick00.dat"
+  ],
+  "input": "9e5f72beee7accc3360660957844f4261ba475fc40faf213b151c8b50791da04",
+  "length": 1040096,
+  "output": "986f8dd7b3eb3a11af853825f851f70145a1292fa14b0576f54a88d5d349a93b"
+ },
+ "Ronwey": {
+  "files": [
+   "Ronwey.dat",
+   "Ronwey00.dat"
+  ],
+  "input": "0f9a51f682d21d10b149b61acf186be737ac0872d0d58edb01e4d41567226236",
+  "length": 1052832,
+  "output": "8fce9534973e5b30773c871c5aa94417b21da8a6b71b3478ea3a2be6a1dff0f2"
+ },
+ "Rouge_f": {
+  "files": [
+   "Rouge_f.dat",
+   "Rouge_f00.dat",
+   "Rouge_f01.dat",
+   "Rouge_f02.dat",
+   "Rouge_f03.dat",
+   "Rouge_f04.dat",
+   "Rouge_f05.dat",
+   "Rouge_f06.dat",
+   "Rouge_f08.dat",
+   "Rouge_f09.dat",
+   "Rouge_f13.dat"
+  ],
+  "input": "34f2230e86ff3cfad6d3dedc7440e379d682b403bcb94a8d49c71023b6844eda",
+  "length": 1056064,
+  "output": "4a9099ad49826932202c13145ff0b13ed7879096a8a55efb9f9886c2249ef297"
+ },
+ "Rouge_m": {
+  "files": [
+   "Rouge_m.dat",
+   "Rouge_m00.dat",
+   "Rouge_m01.dat",
+   "Rouge_m02.dat",
+   "Rouge_m03.dat",
+   "Rouge_m04.dat",
+   "Rouge_m05.dat",
+   "Rouge_m06.dat",
+   "Rouge_m08.dat",
+   "Rouge_m09.dat",
+   "Rouge_m13.dat"
+  ],
+  "input": "ebc700eae5e5e2158740f2ee26bcde5ab282704ddce1b8d631c369c78121ce31",
+  "length": 1055584,
+  "output": "a720dc9e6e759297b8808cb514deee626c92672e7192bca4ba2524726a016136"
+ },
+ "Selye": {
+  "files": [
+   "Selye.dat",
+   "Selye00.dat"
+  ],
+  "input": "7d3ae1afc49b2ba59fc48e48c8bf8ce71c8819d3ec4b0d0bb1e48064551120af",
+  "length": 1058304,
+  "output": "d958d09d7fe96b0cc2edac0f7603f41998688a020210d3964bbf51ba2f48d8a4"
+ },
+ "Shelley": {
+  "files": [
+   "Shelley.dat",
+   "Shelley00.dat"
+  ],
+  "input": "56f8f2fefb3947599df3deff566beaec5c9cff34a5b778c2f4207c3a792a77a2",
+  "length": 1051312,
+  "output": "1a15412a13b86ea45f9ad93dabf6f8889840183b07805118122d78d4616bceb8"
+ },
+ "Sisteena": {
+  "files": [
+   "Sisteena.dat",
+   "Sisteena00.dat"
+  ],
+  "input": "79d31b68dc6bc6329a1abf9a318cf372df7e0f0c519389303b9a92adea8007c9",
+  "length": 1051728,
+  "output": "e002941537ad3c9f090fba82f80322208c91e317d4adccec6800a736789790e2"
+ },
+ "Skeleton": {
+  "files": [
+   "Skeleton.dat",
+   "Skeleton00.dat",
+   "Skeleton01.dat",
+   "Skeleton02.dat",
+   "Skeleton03.dat",
+   "Skeleton04.dat",
+   "Skeleton05.dat",
+   "Skeleton06.dat",
+   "Skeleton08.dat",
+   "Skeleton09.dat",
+   "Skeleton13.dat"
+  ],
+  "input": "503a65362013420d4c9906fe19f38bf56d58f99c529f364f4ebeb71bd875a6ca",
+  "length": 1050512,
+  "output": "ad52cab7b445d7d113abefcca16e91d09b4e1456b433c5fbcfc252d421273e39"
+ },
+ "Sorcerer_f": {
+  "files": [
+   "Sorcerer_f.dat",
+   "Sorcerer_f00.dat",
+   "Sorcerer_f01.dat",
+   "Sorcerer_f02.dat",
+   "Sorcerer_f03.dat",
+   "Sorcerer_f04.dat",
+   "Sorcerer_f05.dat",
+   "Sorcerer_f06.dat",
+   "Sorcerer_f08.dat",
+   "Sorcerer_f09.dat",
+   "Sorcerer_f13.dat"
+  ],
+  "input": "e2074fbc600c7153823579932490a716206d9fa627fd38cc9e9d54437f019beb",
+  "length": 1062144,
+  "output": "d925ee20fa03f5aaa33c885f4565e87beb07a3f65905a720dfa860979a235a54"
+ },
+ "Sorcerer_m": {
+  "files": [
+   "Sorcerer_m.dat",
+   "Sorcerer_m00.dat",
+   "Sorcerer_m01.dat",
+   "Sorcerer_m02.dat",
+   "Sorcerer_m03.dat",
+   "Sorcerer_m04.dat",
+   "Sorcerer_m05.dat",
+   "Sorcerer_m06.dat",
+   "Sorcerer_m08.dat",
+   "Sorcerer_m09.dat",
+   "Sorcerer_m13.dat"
+  ],
+  "input": "07dce7e525b2e3dcdb132aecee7b68e20761a9397b8adbe63db712c921876e82",
+  "length": 1061216,
+  "output": "26970d58c88f6e8b34809b933d7b6ada2f99cdcead3ef1e6acc418972ac297c9"
+ },
+ "Swordmaster_f": {
+  "files": [
+   "Swordmaster_f.dat",
+   "SwordMaster_f00.dat",
+   "SwordMaster_f01.dat",
+   "SwordMaster_f02.dat",
+   "SwordMaster_f03.dat",
+   "SwordMaster_f04.dat",
+   "SwordMaster_f05.dat",
+   "SwordMaster_f06.dat",
+   "SwordMaster_f08.dat",
+   "SwordMaster_f09.dat",
+   "SwordMaster_f13.dat"
+  ],
+  "input": "e5ebcdd638d6c1af0fbcff0682adce49ef655f26f55e8b83906b4b078169e64a",
+  "length": 1051504,
+  "output": "0c3e7ea5367532a2b22b33bfe3a620bf95ffe04482f12410a6a7045dc2debad6"
+ },
+ "Swordmaster_m": {
+  "files": [
+   "Swordmaster_m.dat",
+   "SwordMaster_m00.dat",
+   "SwordMaster_m01.dat",
+   "SwordMaster_m02.dat",
+   "SwordMaster_m03.dat",
+   "SwordMaster_m04.dat",
+   "SwordMaster_m05.dat",
+   "SwordMaster_m06.dat",
+   "SwordMaster_m08.dat",
+   "SwordMaster_m09.dat",
+   "SwordMaster_m13.dat"
+  ],
+  "input": "a20466391e2fdc01fc8665f5ba429c7c84596ab4a42badb50ca126b868335265",
+  "length": 1059168,
+  "output": "b89b9079c2832df715476afcb81c883f2bbf514b5f2fe5ede515d4daee393f5a"
+ },
+ "TerrorKnight_f": {
+  "files": [
+   "TerrorKnight_f.dat",
+   "TerrorKnight_f00.dat",
+   "TerrorKnight_f01.dat",
+   "TerrorKnight_f02.dat",
+   "TerrorKnight_f03.dat",
+   "TerrorKnight_f04.dat",
+   "TerrorKnight_f05.dat",
+   "TerrorKnight_f06.dat",
+   "TerrorKnight_f08.dat",
+   "TerrorKnight_f09.dat",
+   "TerrorKnight_f13.dat"
+  ],
+  "input": "bbbaea354a10e9c1be384c92da839905e4612492ed0eb96e8abc90ff09cb13b2",
+  "length": 1056560,
+  "output": "e133650fa68838a873296a81c2e1fd068b7a249318a4095a5c9b42c2437a6c6d"
+ },
+ "TerrorKnight_m": {
+  "files": [
+   "TerrorKnight_m.dat",
+   "TerrorKnight_m00.dat",
+   "TerrorKnight_m01.dat",
+   "TerrorKnight_m02.dat",
+   "TerrorKnight_m03.dat",
+   "TerrorKnight_m04.dat",
+   "TerrorKnight_m05.dat",
+   "TerrorKnight_m06.dat",
+   "TerrorKnight_m08.dat",
+   "TerrorKnight_m09.dat",
+   "TerrorKnight_m13.dat"
+  ],
+  "input": "6321b9163e4950358c63271a14196f639632af9b94d74561bb93e7e071ae72ff",
+  "length": 1058304,
+  "output": "f9a190a9871793ee9440ae24ddc21d86130500798b9f2d2ece12014ba418a3eb"
+ },
+ "Valkyrie_f": {
+  "files": [
+   "Valkyrie_f.dat",
+   "Valkyrie_f00.dat",
+   "Valkyrie_f01.dat",
+   "Valkyrie_f02.dat",
+   "Valkyrie_f03.dat",
+   "Valkyrie_f04.dat",
+   "Valkyrie_f05.dat",
+   "Valkyrie_f06.dat",
+   "Valkyrie_f08.dat",
+   "Valkyrie_f09.dat",
+   "Valkyrie_f13.dat"
+  ],
+  "input": "09583a4d6c056354fc2da6fbbc81079edfec9f2a9f1b75146663c61801a35f04",
+  "length": 1061152,
+  "output": "67ac4de49763fe3581b6b7b85dbc8fcf8f031d5a3d8ecf2c68947dbb09815456"
+ },
+ "Valkyrie_m": {
+  "files": [
+   "Valkyrie_m.dat",
+   "Valkyrie_m00.dat",
+   "Valkyrie_m01.dat",
+   "Valkyrie_m02.dat",
+   "Valkyrie_m03.dat",
+   "Valkyrie_m04.dat",
+   "Valkyrie_m05.dat",
+   "Valkyrie_m06.dat",
+   "Valkyrie_m08.dat",
+   "Valkyrie_m09.dat",
+   "Valkyrie_m13.dat"
+  ],
+  "input": "a981c48dcdf7aba02c203d70d47e32f41892f53da3adde7ea9fd8852feb56b1b",
+  "length": 1059664,
+  "output": "879f795ba57b103cf25aef22592cff349bfa02fc06c149e129101c8f64c45ecb"
+ },
+ "Vice": {
+  "files": [
+   "Vice.dat",
+   "Vice00.dat"
+  ],
+  "input": "eb4f51c7d170fdaabc22dae69eaf894855f77504ec189dd85912d83aff4f6637",
+  "length": 1058480,
+  "output": "659339a1236baaaa7eb05a451f848c4d39cc88b7373b3efb7739080ec83616fb"
+ },
+ "Volac": {
+  "files": [
+   "Volac.dat",
+   "Volac00.dat"
+  ],
+  "input": "d7f298812b8390db751d9aac0d647e0d003017db993d3f686a9c2504eae9b9b0",
+  "length": 1059712,
+  "output": "95ca507fe5504ae42de14dd3e2d73d32cfe948c966193bf6919726f65a393994"
+ },
+ "Volac_overcoat": {
+  "files": [
+   "Volac_overcoat.dat"
+  ],
+  "input": "b1ad670717237326128bd28a839671c63d29570273890bc9051977b98119a587",
+  "length": 993984,
+  "output": "fcb67bd43f155e29cc7b1c8fc27cac1653c73c658cdbf8387c7fec81d12a1e7a"
+ },
+ "Warren": {
+  "files": [
+   "Warren.dat",
+   "Warren00.dat"
+  ],
+  "input": "3b4edd095887b5fe0e2d1a3975c784814bf005a40ba34b38b0966a12e69f9321",
+  "length": 1053760,
+  "output": "244fb5742fc9fc4c0a98e665c2b22240c972f927b5816f323a6b7afc1d4f1a50"
+ },
+ "Warrior_f": {
+  "files": [
+   "Warrior_f.dat",
+   "Warrior_f00.dat",
+   "Warrior_f01.dat",
+   "Warrior_f02.dat",
+   "Warrior_f03.dat",
+   "Warrior_f04.dat",
+   "Warrior_f05.dat",
+   "Warrior_f06.dat",
+   "Warrior_f08.dat",
+   "Warrior_f09.dat",
+   "Warrior_f13.dat"
+  ],
+  "input": "a915cfc85d0e1a55d93c3265be7b6221d61070034892738a6edf72c86fd0d07f",
+  "length": 1059344,
+  "output": "a14c8739a7843b806a7e77e9ed441f50f3e16d44cb3c539db23b1fbafc4a9f28"
+ },
+ "Warrior_m": {
+  "files": [
+   "Warrior_m.dat",
+   "Warrior_m00.dat",
+   "Warrior_m01.dat",
+   "Warrior_m02.dat",
+   "Warrior_m03.dat",
+   "Warrior_m04.dat",
+   "Warrior_m05.dat",
+   "Warrior_m06.dat",
+   "Warrior_m08.dat",
+   "Warrior_m09.dat",
+   "Warrior_m13.dat"
+  ],
+  "input": "34116e45143604459903e6133310af90dcc489829cc866447497bfe5d64c7e77",
+  "length": 1050560,
+  "output": "b598f9005461062f38e1c0ce03fed9b496b49082cf7e3826785372eb93d2047a"
+ },
+ "Wizard_f": {
+  "files": [
+   "Wizard_f.dat",
+   "Wizard_f00.dat",
+   "Wizard_f01.dat",
+   "Wizard_f02.dat",
+   "Wizard_f03.dat",
+   "Wizard_f04.dat",
+   "Wizard_f05.dat",
+   "Wizard_f06.dat",
+   "Wizard_f08.dat",
+   "Wizard_f09.dat",
+   "Wizard_f13.dat"
+  ],
+  "input": "1b3e8229fd80612f00d20109ef8d75d7ecb8d2d8561014cdfa71e4a5f2f365b0",
+  "length": 1062880,
+  "output": "a534fdd7fcaf3f35de9da579f0b3f0bc8d16f34cde9b3f5b8e53218965fda097"
+ },
+ "Wizard_m": {
+  "files": [
+   "Wizard_m.dat",
+   "Wizard_m00.dat",
+   "Wizard_m01.dat",
+   "Wizard_m02.dat",
+   "Wizard_m03.dat",
+   "Wizard_m04.dat",
+   "Wizard_m05.dat",
+   "Wizard_m06.dat",
+   "Wizard_m08.dat",
+   "Wizard_m09.dat",
+   "Wizard_m13.dat"
+  ],
+  "input": "e2d859a545092adce7ed80969e589265f82c8905bef83ff82e89f2347cb73bba",
+  "length": 1062048,
+  "output": "21472345d7c9bc19d246dffefab629f0414f27ce812fd569612185cd6eb30707"
+ },
+ "Young_f": {
+  "files": [
+   "Young_f.dat",
+   "Young_f00.dat"
+  ],
+  "input": "76af64ada886e233f06f43fca0796bf4b844c41528a362d8b0431695f77a1169",
+  "length": 1026208,
+  "output": "aec29d211a156edcd7864c1ae7159aa45c7296b55197f38e2604db511332b6d4"
+ },
+ "Young_m": {
+  "files": [
+   "Young_m.dat",
+   "Young_m00.dat"
+  ],
+  "input": "64099c254f38bf4e975aa22f6061123868963a4c8cf9d93e3504ac0f61e89660",
+  "length": 1026880,
+  "output": "8c4dd21ed4c70fef72702d2450ef95b4f554eb97c88a31b16d10826266f88fa3"
+ },
+ "Yulia": {
+  "files": [
+   "Yulia.dat",
+   "Yulia00.dat",
+   "Yulia05.dat"
+  ],
+  "input": "fd2bc1790f4932357efb837edae3fc1b07b5450d9a1e6c5db21fadbebf355b4e",
+  "length": 1068704,
+  "output": "8bbd8d32429dc0b97ea03566beb05af4e198bb6f11e76cef240b7eb30187eda1"
+ },
+ "Zaebos": {
+  "files": [
+   "Zaebos.dat",
+   "Zaebos00.dat"
+  ],
+  "input": "7e775f48ca06fef2370411bbd27d8caa92c4863e309877cd9e67028453bc294e",
+  "length": 1062032,
+  "output": "555f183d0753329920cd3044044a9a583fab8fa1ba60bcb58449895ede6e473b"
+ },
+ "boy_a": {
+  "files": [
+   "boy_a.dat"
+  ],
+  "input": "ceaff7303236928c0c7b7453d7d490ac8209296a980a47c29e374840f1e0f1aa",
+  "length": 993952,
+  "output": "9953d5ccdcb3b31fa3746a634b66e9b4cf212389a4f55f1b80d9a831769c0f6f"
+ },
+ "boy_b": {
+  "files": [
+   "boy_b.dat"
+  ],
+  "input": "b91caca7ee6505f91c49b395ae96dfc496437d85c41cb02df82e922485390d6a",
+  "length": 993952,
+  "output": "1ec6e184d868fcf78b79e34cb0fd7d7f847adc7c712d61c1cfb55eec19e954a4"
+ },
+ "boy_c": {
+  "files": [
+   "boy_c.dat"
+  ],
+  "input": "e30db41183f0b21af54edcb4a4a78270b48273e8a3dbbac4626bf3abd2712b78",
+  "length": 993952,
+  "output": "0d49b52b797fafff51355b340116731de8460083992806370ae36dce63f54d89"
+ },
+ "girl": {
+  "files": [
+   "girl.dat"
+  ],
+  "input": "e8bedf1c8f2e6e4c0eceff2b2ea2efb9a36910edd320a2261e2dfda5a495f9ec",
+  "length": 993952,
+  "output": "a69b218edc99583510c932e4076e921548962b3fc3a5ff630bfe4467bdc069f6"
+ },
+ "kachuadark": {
+  "files": [
+   "kachuadark.dat",
+   "Kachuadark00.dat"
+  ],
+  "input": "bb6f2e2316ce278a0e92eab71dac5c496e70d5107ef4450b4cf31bd3f65d9c9e",
+  "length": 1049808,
+  "output": "565b700e1da2c62e5c6666e515e450aadfcce776d8c5859355bc8276bb93c417"
+ },
+ "kachuaprincess": {
+  "files": [
+   "kachuaprincess.dat",
+   "Kachuaprincess00.dat"
+  ],
+  "input": "664058c12e563ce25619814979249d62a0fd60089c8261703626728f1ec660af",
+  "length": 1060400,
+  "output": "da464501162790f85bd63a03feb9c776f3a3670f1257351a55b28cf690c67efd"
+ },
+ "klaire": {
+  "files": [
+   "klaire.dat",
+   "Klaire00.dat"
+  ],
+  "input": "3d028f34829325e1cc82cad64c7a3c8f424ab350ae483f8911c6daaedb48684e",
+  "length": 993952,
+  "output": "df77d8ca8907c2cbfc7ba78d45943f3cf6bdc7b8be25a23daed1f621725eb17c"
+ },
+ "mannaflora": {
+  "files": [
+   "mannaflora.dat",
+   "Mannaflora00.dat"
+  ],
+  "input": "b3dfc984306d6504a21b55c0600cf95a88815dac0c7afe1c72dbdce270725790",
+  "length": 993968,
+  "output": "ce02030d58cdf48944829fa4b67b61faecbe7508e4b39c44725a7e7e076355cd"
+ },
+ "middle_f": {
+  "files": [
+   "middle_f.dat"
+  ],
+  "input": "51723cb888d602add2411d1fe15a9e6310115093991781c4358a900f23ad3b96",
+  "length": 993968,
+  "output": "28b348e9f8f52ed33feb59bf215fecb3fee3a135ee822b345e7bf8280412546a"
+ },
+ "middle_m": {
+  "files": [
+   "middle_m.dat"
+  ],
+  "input": "e9500b27cd6e11943504c1a3ba31f26fdde6b570ca7d3ab9c3d1f08a38d4d3eb",
+  "length": 993968,
+  "output": "8fec5a73d29fd95ea7bf0e940bdc2c28d630fe20917f3c118153c850a67d294a"
+ },
+ "mreuva": {
+  "files": [
+   "mreuva.dat",
+   "Mreuva00.dat"
+  ],
+  "input": "f62159f707dc518c6f5879fe749f4ba1e0288a06ecbd6be65c2b368ff77c912b",
+  "length": 993952,
+  "output": "4c794fb87662ea48e305a797f79223ed9630876c1ffb1a32eb48d4582ac7d432"
+ },
+ "rodrickchild": {
+  "files": [
+   "rodrickchild.dat"
+  ],
+  "input": "3dfe82bae82caf3fed4bd1ff8c73e80a58b1e1be158f3fe7b8b571e0b227c6af",
+  "length": 993968,
+  "output": "a081c98951f4d8136950c397568e16993ecc35c66deab929077feb0abc08d7f1"
+ },
+ "vernotta": {
+  "files": [
+   "vernotta.dat",
+   "Vernotta00.dat"
+  ],
+  "input": "d2d63b5de3fedcead31ee571b0ff0e964fb6f57650633b3d3138875f920dac67",
+  "length": 993968,
+  "output": "dca4be3c9750bd85bf84a7e02247a6044c87183574bcfb44d76b9aedf2383e15"
+ },
+ "vicedaddy": {
+  "files": [
+   "vicedaddy.dat"
+  ],
+  "input": "037a5df6a178ea7d92842ba941df7a692cfd662ffc64314c713f615c0ebfa7b1",
+  "length": 993968,
+  "output": "ca49891ad37825586d6054af667f470e5f904db6813af63d9ca9cd9c6130df76"
+ },
+ "ygirl": {
+  "files": [
+   "ygirl.dat"
+  ],
+  "input": "a63e180ae2ca8d91396723128b01ce3dedfb45c00bb367d21a7edbed8b44b8f0",
+  "length": 993952,
+  "output": "e854c01af0d49a9307d0be1d49d7b34f99f349ebe5e5f5e3c9a0127bcfedf30d"
+ }
+}

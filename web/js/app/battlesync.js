@@ -322,7 +322,8 @@ export class BattleSync {
     // another event is removed. Keep the ending available on either branch.
     this.track((async()=>{
       const {cs,scene} = await this.sceneFor(p.file);
-      const chapter = await loadChapter(scene.chapter);
+      // A scene read fresh (the project was reopened) has no chapter yet; toggleVictoryLine needs it.
+      const chapter = scene.chapterFile = await loadChapter(scene.chapter);
       toggleVictoryLine(scene,join.ids,present);
       for (const id of join.ids) {
         const record = chapter.allRecords().find(r=>r.scene===id);
