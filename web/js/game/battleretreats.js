@@ -1,3 +1,4 @@
+import {speakerFor} from './unitspeakers.js';
 import {parseXlce, view} from '../lib/pakd.js';
 import {addEventPart, buildTimeline, COMMANDS, insertBefore} from './cutscene.js';
 import {parseSceneTriggers} from './scenetriggers.js';
@@ -49,11 +50,13 @@ export function existingRetreat(scene, record, name, template) {
   const msg = chapter.rows.find(r => new TextDecoder().decode(r.key) === key)?.msg;
   if (msg === undefined) return null;
   // The authored line and activation rule must belong to the same part.
+  // Earlier editor versions checked the name number (see eventrepair.js).
+  const own = c => c.op === 0x38 && (c.args[2] === template || c.args[2] === name);
   for (const r of chapter.allRecords().filter(r => r.stage === record.stage)) {
-    const t = chapter.triggers.entries.get(r.invk)?.find(t => t.group === 2 && t.conditions.some(c => c.op === 0x38 && c.args[2] === name));
+    const t = chapter.triggers.entries.get(r.invk)?.find(t => t.group === 2 && t.conditions.some(own));
     if (!t) continue;
     const part = scene.parts.find(p => p.entryId === r.scene);
-    if (part && partHasMessage(part, msg)) return {chapter, scene, key, msg, record:r, part, trigger:t, hp:t.conditions.find(c => c.op === 0x38 && c.args[2] === name).args[0]};
+    if (part && partHasMessage(part, msg)) return {chapter, scene, key, msg, record:r, part, trigger:t, hp:t.conditions.find(own).args[0]};
   }
   return null;
 }
@@ -68,12 +71,12 @@ export async function createRetreat(scene, record, {name, template, hp=10, guest
   const style = localize.get(STYLE_LINE);
   if (!style) throw new Error('The battle dialogue text table is unavailable.');
   const bytes = encodeFromEdit(DEFAULT_LINE[localize.lang] ?? DEFAULT_LINE['en-us'], decodeForEdit(style).info);
-  const ev = chapter.addBattleEvent(record, {group:2, character:name, hp, guestParty});
+  const ev = chapter.addBattleEvent(record, {group:2, character:template, hp, guestParty});
   let part, msg;
   try {
     const playback = chapter.allRecords().find(r => r.scene === ev.scene);
     part = await addEventPart(scene, {...playback, battleStage:record.battleStage});
-    msg = chapter.addMessage(name, [key]);
+    msg = chapter.addMessage(speakerFor(name), [key]);
     insertBefore(scene, part, null, [COMMANDS.talk(template, msg, 28), COMMANDS.closeDialogue(),
       {native:224,args:[template]}, COMMANDS.wait(30)]);
     if (!localize.has(key)) localize.add(key, bytes, prefix);

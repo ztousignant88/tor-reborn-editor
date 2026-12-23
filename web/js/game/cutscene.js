@@ -16,9 +16,9 @@
 
 import { buildPakdWithIds, isXlce, parseXlce, view } from '../lib/pakd.js';
 import { ChapterFile } from './chapter.js';
-import { encodeDat, loadDat } from './datfile.js';
+import { decodeDat, encodeDat, loadDat } from './datfile.js';
 import { NATIVES } from './natives.js';
-import { encodeCall, functionOps, isScript, parseScriptFile, spliceCode, blankScriptFromTemplate } from './script.js';
+import { compactScript, encodeCall, functionOps, isScript, parseScriptFile, spliceCode, blankScriptFromTemplate } from './script.js';
 import {projectCharacters,customCastLook} from './customcharacters.js';
 import { source } from './source.js';
 import { movementFacing } from './actorposes.js';
@@ -113,8 +113,42 @@ export function loadCastIndex() {
   return castIndex;
 }
 
+/**
+ * What a scene file holds before the project's changes: its cast rows, entry ids and
+ * script parts. Cast rows after the game's own are characters the editor added, in this
+ * session or in an earlier one.
+ */
+function describeGameScene(entries) {
+  const cast = entries.find((e) => !isScript(e.data) && isXlce(e.data) && parseXlce(e.data).rowSize === CAST_ROW);
+  const table = cast ? parseXlce(cast.data) : null;
+  return {
+    castRows: table ? Array.from({ length: table.count }, (_, i) => table.row(i).slice()) : [],
+    ids: new Set(entries.map((e) => e.id)),
+    parts: new Map(entries.filter((e) => isScript(e.data)).map((e) => [e.id, e.data.slice()])),
+  };
+}
+
+/** The game's own version of a scene (parts and cast, to compare with), in the shape of a loaded one. */
+export function gameScene(scene) {
+  const parts = [...scene.game.parts].map(([entryId, data]) => {
+    const file = parseScriptFile(data), like = scene.parts.find((p) => p.entryId === entryId) ?? scene.parts[0];
+    return { entryId, data, file, name: file.scripts[0]?.name ?? `entry ${entryId}`, bodyDurations: like?.bodyDurations, castActions: like?.castActions, weaponDurations: like?.weaponDurations };
+  });
+  const own = { fileName: scene.fileName, chapter: scene.chapter, chapterFile: scene.chapterFile, parts, castEntry: scene.castEntry,
+    castRows: scene.game.castRows, cast: scene.game.castRows.map(readCastRow), animations: scene.animations, game: scene.game };
+  for (const part of parts) part.castActors = own.cast.map((_, i) => slotActor(own, i));
+  return own;
+}
+
+async function gameEntries(path) {
+  const bytes = await source.readBase(path);
+  if (!bytes) return null;
+  try { return (await decodeDat(path, { bytes })).pakd.entries; } catch { return null; }
+}
+
 export async function loadCutscene(fileName) {
-  const dat = await loadDat(`event/scene/${fileName}`);
+  const path = `event/scene/${fileName}`;
+  const [dat, before] = await Promise.all([loadDat(path), gameEntries(path)]);
   const entries = dat.pakd.entries.map((e) => ({ id: e.id, data: e.data, offset: e.offset }));
   const parts = [];
   let castEntry = null;
@@ -130,8 +164,11 @@ export async function loadCutscene(fileName) {
   const scene = {
     fileName, chapter: chapterOf(fileName), dat, parts, castEntry, entries,
     originalPack: dat.pack.slice(),
-    added: new Set(), // entry ids copied in from other scenes
-    remaps: new Map(), // cast slot -> script values changed when its character was swapped
+    added: new Set(), // entry ids copied in from other scenes since the scene was loaded
+    released: new Set(), // portrait and sprite ids of characters taken out since then
+    ends: new Map(), // added character -> part id -> where that part leaves them (carryAddedActor)
+    game: describeGameScene(before ?? entries),
+    compared: !!before, // false: the file is the game's own version already, or only the project has it
     copyOriginals: new Map(), // unit file copies changed (unitcopies.js): entry id -> data as loaded, null if added
   };
   readCast(scene);
@@ -142,6 +179,8 @@ export async function loadCutscene(fileName) {
   // not the end of its particles; share the effect viewer's compiled lifetime.
   await refreshEffectDurations(scene);
   scene.original = scene.castRows.map((r) => r.slice());
+  if (scene.game.castRows.length > scene.castRows.length) scene.game.castRows = scene.original.map((r) => r.slice());
+  trackEnds(scene);
   return scene;
 }
 
@@ -165,11 +204,16 @@ function readCast(scene) {
 }
 
 export const hasEntry = (scene, id) => scene.entries.some((e) => e.id === id);
-export const isAddedSlot = (scene, slot) => slot >= scene.original.length;
-export const castChanged = (scene, slot) => isAddedSlot(scene, slot) || scene.castRows[slot].some((b, i) => b !== scene.original[slot][i]);
+const sameBytes = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+/** A cast row the editor added (in this session or before the scene was last saved). */
+export const isAddedSlot = (scene, slot) => slot >= scene.game.castRows.length;
+/** A cast row that differs from the game's own scene: Remove or Revert applies to it. */
+export const castEdited = (scene, slot) => isAddedSlot(scene, slot) || !sameBytes(scene.game.castRows[slot], scene.castRows[slot]);
+/** A cast row changed since the scene was loaded: there is something to save. */
+export const castChanged = (scene, slot) => !sameBytes(scene.original[slot], scene.castRows[slot]);
 export const partChanged = (scene, part) => !!part.isNew || part.data.length !== part.origLength
   || part.data.some((b, i) => b !== scene.originalPack[part.offset + i]);
-export const sceneDirty = (scene) => scene.added.size > 0 || scene.castRows.length !== scene.original.length || !!scene.partsRemoved
+export const sceneDirty = (scene) => scene.added.size > 0 || !!scene.artUpdated || scene.castRows.length !== scene.original.length || !!scene.partsRemoved
   || scene.castRows.some((_, i) => castChanged(scene, i)) || scene.parts.some((p) => partChanged(scene, p)) || copiesChanged(scene);
 
 // ---- battle file copies (what joins read: see unitcopies.js) ----------------
@@ -235,6 +279,43 @@ async function ensureResources(scene, look) {
   scene.entries.sort((a, b) => a.id - b.id);
 }
 
+// ---- created characters' pictures --------------------------------------------
+// A scene carries its own copy of each cast member's portrait and sprites, made when they were
+// added. After their art is changed, the scenes that already have them need the new pictures.
+const characterArt = new Map(); // object file -> its entries (the page reloads after an art import)
+
+/** Created characters in this cast whose pictures differ from their art now: [{ name, slot, entries, palette }]. */
+export async function outdatedArt(scene) {
+  const out = [];
+  for (const character of await projectCharacters()) {
+    const slot = scene.cast.findIndex((c) => c.character === character.template && c.portrait === character.appearance && c.sprite === character.actor);
+    if (slot < 0) continue;
+    const path = `object/${character.stem}00.dat`;
+    if (!characterArt.has(path)) characterArt.set(path, loadDat(path).then((dat) => dat.pakd.entries).catch(() => null));
+    const art = await characterArt.get(path);
+    if (!art) { characterArt.delete(path); continue; }
+    const entries = [[PORTRAIT_BASE + character.appearance, 0x10000 + character.appearance], [SPRITE_BASE + character.actor, character.actor]]
+      .map(([id, from]) => ({ id, data: art.find((e) => e.id === from)?.data }))
+      .filter((e) => e.data && !sameBytes(e.data, scene.entries.find((x) => x.id === e.id)?.data));
+    const palette = Number.isInteger(character.palette) && scene.castRows[slot][8] !== character.palette ? character.palette : null;
+    if (entries.length || palette !== null) out.push({ name: character.name, slot, entries, palette });
+  }
+  return out;
+}
+
+/** Put the pictures outdatedArt() found into the scene. */
+export function updateArt(scene, outdated) {
+  for (const { slot, entries, palette } of outdated) {
+    for (const { id, data } of entries) {
+      const entry = scene.entries.find((x) => x.id === id);
+      if (entry) entry.data = data.slice();
+      else { scene.entries.push({ id, data: data.slice() }); scene.entries.sort((a, b) => a.id - b.id); }
+    }
+    if (palette !== null) { scene.castRows[slot][8] = palette; scene.cast[slot] = readCastRow(scene.castRows[slot]); }
+  }
+  if (outdated.length) scene.artUpdated = true;
+}
+
 async function lookPalette(look){
   if(Number.isInteger(look.palette))return look.palette;
   for(const name of look.donors??[]){
@@ -257,6 +338,19 @@ async function lookPalette(look){
 const ACTOR_FIRST = new Set([105, 106, 161, 165, 175, 125]);
 const takesActor = (native, name) => ACTOR_FIRST.has(native) || name.startsWith('actor_')
   || (native >= 27 && native <= 32) || (native >= 288 && native <= 293);
+
+/** Actors the game's own version of this scene commands. */
+function gameActors(scene) {
+  if (scene.game.actors) return scene.game.actors;
+  const out = new Set();
+  for (const data of scene.game.parts.values()) {
+    const file = parseScriptFile(data);
+    for (const s of file.scripts) for (const fn of s.functions) for (const op of functionOps(file, s, fn)) {
+      if (op.type === 'call' && takesActor(op.native, op.name) && typeof op.args[0]?.value === 'number') out.add(op.args[0].value);
+    }
+  }
+  return scene.game.actors = out;
+}
 
 /** Every immediate actor argument equal to `actor`, across all parts. */
 function actorRefs(scene, actor) {
@@ -284,43 +378,50 @@ export async function setCastLook(scene, slot, look) {
   if (scene.cast.some((c, i) => i !== slot && isNamed(c) && c.character === look.character)) {
     throw new Error('that character is already in this scene’s cast');
   }
+  const palette = await lookPalette(look);
   await ensureResources(scene, look);
-  const previous = scene.remaps.get(slot);
-  undoRemap(scene, slot);
-  // what the scripts call this slot: its character id, or row + 1 for a generic unit
-  const before = scene.cast[slot];
-  const from = previous ? previous.from : isNamed(before) ? before.character : slot + 1;
-  const ambiguous = !isNamed(before) && scene.cast.some((c) => isNamed(c) && c.character === from);
-  const r = view(scene.castRows[slot]);
+  const own = scene.game.castRows[slot], ownLook = own && readCastRow(own);
+  if (ownLook && ownLook.character === look.character && ownLook.portrait === look.portrait && ownLook.sprite === look.sprite) {
+    replaceCastRow(scene, slot, own);
+    return;
+  }
+  const row = scene.castRows[slot].slice(), r = view(row);
   r.setUint16(0, look.character, true);
   r.setUint16(2, look.portrait, true);
   r.setUint16(4, 0, true);
   r.setUint16(6, look.sprite, true);
-  scene.castRows[slot][8]=await lookPalette(look);
-  if (from !== look.character && !ambiguous) {
-    const refs = actorRefs(scene, from);
-    for (const ref of refs) view(ref.part.data).setInt16(ref.at + 1, look.character, true);
-    scene.remaps.set(slot, { refs, from });
+  row[8] = palette;
+  replaceCastRow(scene, slot, row);
+}
+
+/** Change a cast row, and what the scripts call that slot: its character id, or row + 1 for a generic unit. */
+function replaceCastRow(scene, slot, row) {
+  const shared = () => !isNamed(scene.cast[slot]) && scene.cast.some((c) => isNamed(c) && c.character === slot + 1);
+  const from = slotActor(scene, slot), wasShared = shared();
+  releaseLook(scene, slot);
+  scene.castRows[slot].set(row);
+  scene.cast[slot] = readCastRow(scene.castRows[slot]);
+  const to = slotActor(scene, slot);
+  // A generic unit whose row number is also a named cast member's id shares that number: leave it.
+  if (from !== to && !wasShared && !shared()) {
+    for (const ref of actorRefs(scene, from)) view(ref.part.data).setInt16(ref.at + 1, to, true);
     reparse(scene);
   }
-  scene.cast[slot] = readCastRow(scene.castRows[slot]);
   for(const part of scene.parts)part.castActors=scene.cast.map((_,i)=>slotActor(scene,i));
+  trackEnds(scene);
 }
 
-function undoRemap(scene, slot) {
-  const m = scene.remaps.get(slot);
-  if (!m) return;
-  for (const ref of m.refs) view(ref.part.data).setInt16(ref.at + 1, m.from, true);
-  scene.remaps.delete(slot);
-  reparse(scene);
+/** Put a cast row back to the game's own character, or take an added character out. */
+export function revertCastSlot(scene, slot, options) {
+  if (isAddedSlot(scene, slot)) removeAddedActor(scene, slotActor(scene, slot), options);
+  else replaceCastRow(scene, slot, scene.game.castRows[slot]);
 }
 
-export function revertCastSlot(scene, slot) {
-  if (isAddedSlot(scene, slot)) { removeCastRow(scene, slot); return; }
-  undoRemap(scene, slot);
-  scene.castRows[slot].set(scene.original[slot]);
-  scene.cast[slot] = readCastRow(scene.castRows[slot]);
-  for(const part of scene.parts)part.castActors=scene.cast.map((_,i)=>slotActor(scene,i));
+/** The portrait and sprites of this slot may no longer be needed: encodeScene drops them if nothing uses them. */
+function releaseLook(scene, slot) {
+  const c = scene.cast[slot];
+  if (c?.portrait) scene.released.add(PORTRAIT_BASE + c.portrait);
+  if (c?.sprite) scene.released.add(SPRITE_BASE + c.sprite);
 }
 
 function writeCastTable(scene, rows) {
@@ -356,6 +457,7 @@ export function setCastStart(scene, slot, start) {
 
 export function removeCastRow(scene, slot) {
   if (!isAddedSlot(scene, slot)) throw new Error('only added cast rows can be removed');
+  releaseLook(scene, slot);
   writeCastTable(scene, scene.castRows.filter((_, i) => i !== slot).map((r) => r.slice()));
 }
 
@@ -492,8 +594,37 @@ export function insertAfter(scene, part, step, commands) {
 }
 
 export function deleteStep(scene, part, step) {
-  const [start, count] = stepRange(part, step);
+  const [start, count] = fadeCommands(part, step)?.range ?? stepRange(part, step);
   setPartData(scene, part, spliceCode(part.data, step.script, start, count));
+}
+
+const FADE_PAIR = new Map([[163, 159], [159, 163]]);
+
+/** One script's commands in code order: { native, args, at, start, count }. */
+function scriptCalls(part, si) {
+  const script = part.file.scripts[si];
+  return script.functions.flatMap((fn) => functionOps(part.file, script, fn)).filter((op) => op.type === 'call')
+    .map((op) => { const [start, count] = stepRange(part, { script: si, at: op.at, refs: op.args }); return { ...op, start, count }; })
+    .sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The commands of one fade: the game fades a character with 163 and 159 together, and 122
+ * waits for the fades before it. `range` covers the pair, and the wait when no other fade
+ * shares it; `pair` is the other command of the two. Null when the step is not a fade.
+ */
+function fadeCommands(part, step) {
+  if (!FADE_PAIR.has(step.native)) return null;
+  const calls = scriptCalls(part, step.script), k = calls.findIndex((c) => c.at === step.at);
+  if (k < 0) return null;
+  const follows = (i) => i > 0 && i < calls.length && calls[i - 1].start + calls[i - 1].count === calls[i].start;
+  const isPair = (c) => c?.native === FADE_PAIR.get(step.native) && c.args[0]?.value === calls[k].args[0]?.value && c.args[1]?.value === calls[k].args[1]?.value;
+  let first = k, last = k, pair = null;
+  if (follows(k + 1) && isPair(calls[k + 1])) { pair = calls[k + 1]; last = k + 1; }
+  else if (follows(k) && isPair(calls[k - 1])) { pair = calls[k - 1]; first = k - 1; }
+  const shared = follows(first) && FADE_PAIR.has(calls[first - 1].native);
+  if (follows(last + 1) && calls[last + 1].native === 122 && !shared) last++;
+  return { pair, range: [calls[first].start, calls[last].start + calls[last].count - calls[first].start] };
 }
 
 // ---- pieces of a step, and undo -------------------------------------------------
@@ -513,24 +644,49 @@ export function addWaypoint(scene, part, move, x, y, index = null) {
 /** Remove one via point (a waypoint step) from its walk. */
 export function removeWaypoint(scene, part, waypoint) { deleteStep(scene, part, waypoint); }
 
-/** Every part's script bytes and the cast rows, to put back with restoreScripts (undo). */
+const isLook = (id) => (id >= PORTRAIT_BASE && id < PORTRAIT_BASE + 0x1000) || (id >= SPRITE_BASE && id < SPRITE_BASE + 0x10000);
+
+/** Every part's script bytes, the cast and its portraits and sprites, to put back with restoreScripts (undo). */
 export function snapshotScripts(scene) {
-  return { parts: scene.parts.map((p) => ({ id: p.entryId, data: p.data.slice() })), cast: scene.castRows.map((r) => r.slice()) };
+  return {
+    parts: scene.parts.map((p) => ({ id: p.entryId, data: p.data.slice() })),
+    cast: scene.castEntry?.data.slice() ?? null,
+    looks: scene.entries.filter((e) => isLook(e.id)).map((e) => ({ id: e.id, data: e.data })),
+    added: new Set(scene.added), released: new Set(scene.released),
+  };
 }
 
-/** Put back a snapshotScripts() state. Returns false when the scene's parts or cast changed shape since. */
+/** Put back a snapshotScripts() state. Returns false when the scene gained or lost a part since. */
 export function restoreScripts(scene, snap) {
-  if (snap.parts.length !== scene.parts.length || snap.cast.length !== scene.castRows.length
-    || snap.parts.some((s, i) => scene.parts[i].entryId !== s.id)) return false;
+  if (snap.parts.length !== scene.parts.length || snap.parts.some((s, i) => scene.parts[i].entryId !== s.id)) return false;
   snap.parts.forEach((s, i) => setPartData(scene, scene.parts[i], s.data.slice()));
-  snap.cast.forEach((r, i) => { scene.castRows[i].set(r); scene.cast[i] = readCastRow(scene.castRows[i]); });
+  if (scene.castEntry) scene.castEntry.data = snap.cast.slice();
+  scene.entries = [...scene.entries.filter((e) => !isLook(e.id)), ...snap.looks.map((e) => ({ ...e }))].sort((a, b) => a.id - b.id);
+  scene.added = new Set(snap.added);
+  scene.released = new Set(snap.released);
+  readCast(scene);
+  trackEnds(scene);
   return true;
+}
+
+/** True when the scripts and cast are byte for byte those of a snapshot. */
+export function matchesSnapshot(scene, snap) {
+  return snap.parts.length === scene.parts.length && snap.parts.every((s, i) => scene.parts[i].entryId === s.id && sameBytes(s.data, scene.parts[i].data))
+    && (snap.cast ? sameBytes(snap.cast, scene.castEntry?.data) : !scene.castEntry);
 }
 
 export function revertPart(scene, part) {
   if(part.isNew){scene.entries=scene.entries.filter(e=>e.id!==part.entryId&&!(part.addedIndex&&e.id===0x8000+part.entryId));scene.parts=scene.parts.filter(p=>p!==part);return;}
   const original = scene.originalPack.slice(part.offset, part.offset + part.origLength);
   setPartData(scene, part, original);
+  // A character added since the scene was loaded has no start here any more: as the part before leaves them.
+  scene.cast.forEach((_, slot) => {
+    const actor = slotActor(scene, slot);
+    if (!isAddedSlot(scene, slot) || actorSetup(part, actor) || duringBattle(scene, part)) return;
+    const before = partBefore(scene, part);
+    insertBefore(scene, part, null, setupCommands(actor, before && addedActorEnd(scene, before, actor)));
+  });
+  trackEnds(scene);
 }
 
 /**
@@ -548,8 +704,12 @@ export function removeSavedPart(scene, part) {
 export async function encodeScene(scene) {
   const used = new Set();
   for (const c of scene.cast) { used.add(PORTRAIT_BASE + c.portrait); used.add(SPRITE_BASE + c.sprite); }
-  // drop copied-in resources no slot uses any more (reverted or swapped again)
-  const entries = scene.entries.filter((e) => !scene.added.has(e.id) || used.has(e.id));
+  // drop copied-in resources no slot uses any more (reverted, removed or swapped again)
+  const copied = (id) => scene.added.has(id) || (scene.released.has(id) && !scene.game.ids.has(id));
+  const scripts = new Set(scene.parts.map((p) => p.entryId));
+  const entries = scene.entries.filter((e) => !copied(e.id) || used.has(e.id))
+    // and the code copies earlier edits left behind, in the parts the project changed
+    .map((e) => (scripts.has(e.id) && !sameBytes(e.data, scene.game.parts.get(e.id)) ? { ...e, data: compactScript(e.data) } : e));
   return encodeDat(buildPakdWithIds(entries), scene.dat.entryName);
 }
 
@@ -583,22 +743,45 @@ export const TALK_BOXES = {
 // ---- characters added to a scene stay in its later parts ---------------------
 // An added character starts every part hidden (addCharacter puts hideNow at the
 // start of each part). Once placed or shown in one part, each later part starts
-// with them where the previous part left them: placed there and shown at once,
-// or hidden. The setup sits at the very start of the part's main function.
+// with them where the part before it in the story left them: placed there and
+// shown at once, or hidden. The setup sits at the very start of the part's main
+// function. A later part whose start was changed by hand keeps that start.
+// Parts that play during a battle get no setup: there the character is a unit of
+// the battle, wherever the battle has it. The game's own scenes only ever have
+// such cast members speak in those parts; placing them would move the unit.
 
-const SETUP = new Set([143, 163, 159]);
+/** Is `op` a command with literal values, naming `actor` when one is given? */
+const literal = (op, native, actor = null) => op?.type === 'call' && op.native === native
+  && op.args.every((a) => typeof a?.value === 'number') && (actor === null || op.args[0].value === actor);
 
-/** The setup steps for `actor` at the start of a part (hide-now or a carried place/show). */
-function setupSteps(part, actor) {
+/**
+ * The setup groups at the very start of a part's main function: per actor an
+ * optional place, then show-at-once or hide-at-once. [{ actor, ops, pos, shown }]
+ */
+function setupGroups(part) {
   const main = part.file.scripts[0];
   const fn = main.functions[main.events[0] >= 0 ? main.events[0] : 0];
-  const ats = new Set();
-  for (const op of functionOps(part.file, main, fn)) {
-    if (op.type !== 'call' || !SETUP.has(op.native) || typeof op.args[0]?.value !== 'number') break;
-    if (op.args[0].value === actor) ats.add(op.at);
+  const ops = functionOps(part.file, main, fn), out = [];
+  for (let k = 0; k < ops.length;) {
+    const place = literal(ops[k], 143) ? ops[k] : null;
+    const show = ops[place ? k + 1 : k], pair = ops[place ? k + 2 : k + 1];
+    const actor = (place ?? show)?.args?.[0]?.value;
+    if (!literal(show, 163, actor) || !literal(pair, 159, actor) || show.args[1].value !== pair.args[1].value || show.args[2].value || pair.args[2].value) break;
+    out.push({ actor, ops: place ? [place, show, pair] : [show, pair], shown: show.args[1].value > 0,
+      pos: place && { x: place.args[1].value, y: place.args[2].value, dir: place.args[3].value } });
+    k += place ? 3 : 2;
   }
-  return buildTimeline(part).filter((s) => s.script === 0 && ats.has(s.at));
+  return out;
 }
+
+/** The setup of `actor` at the start of a part: { pos, shown, ops }, or null. */
+export const actorSetup = (part, actor) => setupGroups(part).find((g) => g.actor === actor) ?? null;
+
+/** The setup that starts a part with an actor as `end` ({ x, y, dir, shown }, or null: hidden, no position). */
+const setupCommands = (actor, end) => [
+  ...(end ? [COMMANDS.place(actor, end.x, end.y, end.dir)] : []),
+  ...(end?.shown ? COMMANDS.showNow(actor) : COMMANDS.hideNow(actor)),
+];
 
 /** Where an added character is at the end of a part: { x, y, dir, shown } or null if never placed. */
 export function addedActorEnd(scene, part, actor) {
@@ -614,22 +797,104 @@ export function addedActorEnd(scene, part, actor) {
   return { x: pos.x, y: pos.y, dir: pos.dir ?? 0, shown };
 }
 
-/** Carry an added character from `fromPart` through every later part of the scene. */
-export function carryAddedActor(scene, fromPart, actor) {
-  const parts = scene.parts;
-  for (let k = parts.indexOf(fromPart) + 1; k > 0 && k < parts.length; k++) {
-    const end = addedActorEnd(scene, parts[k - 1], actor);
-    const part = parts[k];
-    for (let guard = 0; guard < 8; guard++) {
-      const [s] = setupSteps(part, actor);
-      if (!s) break;
-      deleteStep(scene, part, s);
-    }
-    const cmds = [];
-    if (end) cmds.push(COMMANDS.place(actor, end.x, end.y, end.dir));
-    cmds.push(...(end?.shown ? COMMANDS.showNow(actor) : COMMANDS.hideNow(actor)));
-    insertBefore(scene, part, null, cmds);
+/** One text for "where they stand": a hidden character's position doesn't matter. */
+const standing = (at) => (at?.shown ? `${at.x},${at.y},${at.dir}` : 'hidden');
+
+const BATTLE_GROUPS = new Set([1, 2, 5]); // turn start, action end, turn end (scenetriggers.js)
+
+/**
+ * Does this part play over a running battle? Its story record starts it on a turn or action, or
+ * it goes on from a part that does. A part that opens the screen itself (native 2) is a scene of
+ * its own, such as the one after a victory.
+ */
+export function duringBattle(scene, part, seen = new Set()) {
+  if (!part || !scene.chapterFile || seen.has(part)) return false;
+  seen.add(part);
+  if (buildTimeline(part).some((s) => s.native === 2)) return false;
+  const record = sceneRecord(scene, part);
+  if (!record) return false;
+  const groups = (scene.chapterFile.triggers.entries.get(record.invk) ?? []).map((t) => t.group);
+  if (groups.length) return groups.some((g) => BATTLE_GROUPS.has(g));
+  return scene.chapterFile.allRecords().some((r) => r.stage === record.stage && r.nextScene === record.scene
+    && duringBattle(scene, scene.parts.find((p) => p.entryId === r.scene), seen));
+}
+
+/** Start every part with a newly added character hidden, until they are placed. */
+export function hideInParts(scene, actor) {
+  for (const part of scene.parts) if (!duringBattle(scene, part)) insertBefore(scene, part, null, COMMANDS.hideNow(actor));
+}
+
+/** The part that comes before `part` in the story, leaving out what plays during a battle (null for the first). */
+export function partBefore(scene, part) {
+  const seen = new Set([part]);
+  let before = linkedBefore(scene, part);
+  while (before && !seen.has(before) && duringBattle(scene, before)) { seen.add(before); before = linkedBefore(scene, before); }
+  return seen.has(before) ? null : before;
+}
+
+/** The part whose story record leads to `part`, else the one before it in the file. */
+function linkedBefore(scene, part) {
+  const index = scene.parts.indexOf(part);
+  const stage = Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
+  const records = scene.chapterFile?.allRecords().filter((r) => r.stage === stage && r.nextScene) ?? [];
+  const seen = new Set([part.entryId]);
+  let from = [part.entryId];
+  while (from.length) { // steps without a script (a join, a reward) can sit between two parts
+    const back = [...new Set(records.filter((r) => from.includes(r.nextScene)).map((r) => r.scene))].filter((id) => !seen.has(id));
+    const parts = back.map((id) => scene.parts.findIndex((p) => p.entryId === id)).filter((k) => k >= 0 && k < index);
+    if (parts.length) return scene.parts[Math.max(...parts)];
+    back.forEach((id) => seen.add(id));
+    from = back.filter((id) => !scene.parts.some((p) => p.entryId === id));
   }
+  return scene.parts[index - 1] ?? null;
+}
+
+/** Does this part start with an added character where the part before it leaves them? */
+export function followsPartBefore(scene, part, actor) {
+  const setup = actorSetup(part, actor), before = partBefore(scene, part);
+  return !!setup && !!before && standing(setup.shown ? { ...setup.pos, shown: !!setup.pos } : null) === standing(addedActorEnd(scene, before, actor));
+}
+
+/** Remember where each part leaves the added characters: carryAddedActor compares later parts with it. */
+function trackEnds(scene, only = null) {
+  if (only === null) scene.ends.clear();
+  scene.cast.forEach((_, slot) => {
+    const actor = slotActor(scene, slot);
+    if (isAddedSlot(scene, slot) && (only === null || only === actor)) {
+      scene.ends.set(actor, new Map(scene.parts.map((p) => [p.entryId, standing(addedActorEnd(scene, p, actor))])));
+    }
+  });
+}
+
+/**
+ * Carry an added character from `fromPart` through the later parts of the scene, along the
+ * story's own order. A part that didn't start where the part before it left them (its start was
+ * changed by hand) stays as it is, unless `force` names it.
+ */
+export function carryAddedActor(scene, fromPart, actor, { force = null } = {}) {
+  const parts = scene.parts, moved = new Set([fromPart]), was = scene.ends.get(actor);
+  for (let k = parts.indexOf(fromPart) + 1; k > 0 && k < parts.length; k++) {
+    const part = parts[k];
+    if (duringBattle(scene, part)) { clearActorStart(scene, part, actor); continue; } // written by an older editor
+    const before = partBefore(scene, part);
+    if (!moved.has(before)) continue;
+    const setup = actorSetup(part, actor);
+    const start = standing(setup?.shown ? { ...setup.pos, shown: !!setup.pos } : null);
+    if (part !== force && start !== (was?.get(before.entryId) ?? 'hidden')) continue;
+    if (!setup && was?.has(part.entryId) && part !== force) continue; // its start was taken out by hand
+    moved.add(part);
+    const end = addedActorEnd(scene, before, actor);
+    if (setup && setup.shown === !!end?.shown && !!setup.pos === !!end && (!end || ['x', 'y', 'dir'].every((f) => setup.pos[f] === end[f]))) continue;
+    clearActorStart(scene, part, actor);
+    insertBefore(scene, part, null, setupCommands(actor, end));
+  }
+  trackEnds(scene, actor);
+}
+
+/** Start `part` with an added character where the part before it leaves them, and carry that on. */
+export function followPartBefore(scene, part, actor) {
+  const before = partBefore(scene, part);
+  if (before) carryAddedActor(scene, before, actor, { force: part });
 }
 
 /**
@@ -640,32 +905,107 @@ export function carryAddedActor(scene, fromPart, actor) {
  */
 export function setActorStart(scene, part, actor, pos, { carry = true } = {}) {
   clearActorStart(scene, part, actor);
-  const cmds = pos ? [COMMANDS.place(actor, pos.x, pos.y, pos.dir), ...COMMANDS.showNow(actor)] : COMMANDS.hideNow(actor);
-  insertBefore(scene, part, null, cmds);
+  insertBefore(scene, part, null, setupCommands(actor, pos && { ...pos, shown: true }));
+  if (carry) carryAddedActor(scene, part, actor);
+}
+
+/**
+ * Have an added character end part `part` at `pos` ({ x, y, dir }): the last place or walk
+ * that moves them goes there. Without one, they stand there from the part's start.
+ */
+export function setActorEnd(scene, part, actor, pos, { carry = true } = {}) {
+  const setup = new Set(actorSetup(part, actor)?.ops.map((op) => op.at));
+  const own = () => buildTimeline(part).filter((s) => s.actor === actor);
+  const last = own().filter((s) => s.kind === 'place' || s.kind === 'move').at(-1);
+  if (!last || (last.script === 0 && setup.has(last.at)) || fieldLock(last, 'x') || fieldLock(last, 'y')) {
+    setActorStart(scene, part, actor, pos, { carry });
+    return;
+  }
+  setStepField(part, last, 'x', pos.x);
+  setStepField(part, last, 'y', pos.y);
+  if (addedActorEnd(scene, part, actor)?.dir !== pos.dir) {
+    const steps = own(), at = steps.findIndex((s) => s.script === last.script && s.at === last.at);
+    const turn = steps.slice(at + 1).filter((s) => s.kind === 'face').at(-1);
+    if (turn && !fieldLock(turn, 'dir')) setStepField(part, turn, 'dir', pos.dir);
+    else if (last.kind === 'place' && last.dir !== undefined && !fieldLock(last, 'dir')) setStepField(part, last, 'dir', pos.dir);
+    else {
+      const wait = buildTimeline(part).find((s) => s.script === last.script && s.at > last.at && s.native === WAIT_MOVE && s.args[0] === actor);
+      insertAfter(scene, part, wait ?? last, [COMMANDS.face(actor, pos.dir)]);
+    }
+  }
   if (carry) carryAddedActor(scene, part, actor);
 }
 
 /** Remove the place / show / hide steps for `actor` at the very start of a part. */
 export function clearActorStart(scene, part, actor) {
-  for (let guard = 0; guard < 8; guard++) {
-    const [s] = setupSteps(part, actor);
-    if (!s) break;
-    deleteStep(scene, part, s);
+  const setup = actorSetup(part, actor);
+  if (!setup) return;
+  const first = stepRange(part, { script: 0, at: setup.ops[0].at, refs: setup.ops[0].args })[0];
+  const [at, count] = stepRange(part, { script: 0, at: setup.ops.at(-1).at, refs: setup.ops.at(-1).args });
+  setPartData(scene, part, spliceCode(part.data, 0, first, at + count - first));
+}
+
+/** Insert at the start of a part's main script, after the setup of the added characters. Returns the instruction index. */
+export function insertAtStart(scene, part, commands) {
+  const main = part.file.scripts[0], last = setupGroups(part).at(-1)?.ops.at(-1);
+  const index = last ? stepRange(part, { script: 0, at: last.at, refs: last.args }).reduce((a, b) => a + b)
+    : main.functions[main.events[0] >= 0 ? main.events[0] : 0].start;
+  insertCommands(scene, part, 0, index, commands);
+  return index;
+}
+
+/** Delete every command of a part that names `actor`: steps, shows and hides, and waits for them. */
+function deleteActorCommands(scene, part, actor) {
+  for (let guard = 0; guard < 2000; guard++) {
+    let found = null, close = null;
+    part.file.scripts.some((_, si) => {
+      const calls = scriptCalls(part, si), k = calls.findIndex((c) => takesActor(c.native, c.name) && c.args[0]?.value === actor);
+      if (k < 0) return false;
+      const step = (c) => ({ script: si, at: c.at, native: c.native, refs: c.args });
+      const next = calls[k + 1], talks = (c) => !!c && !!(TALK[c.native] || TALK[c.native - 261]);
+      found = step(calls[k]);
+      // the box closed right after their line, unless a line before it left it open
+      if (talks(calls[k]) && next?.native === 44 && next.start === calls[k].start + calls[k].count && !talks(calls[k - 1])) close = step(next);
+      return true;
+    });
+    if (!found) return;
+    if (close) deleteStep(scene, part, close); // first: it comes after the line, so the line stays where it is
+    deleteStep(scene, part, close ? { ...found, at: scriptCalls(part, found.script).find((c) => takesActor(c.native, c.name) && c.args[0]?.value === actor).at } : found);
   }
 }
 
-/** Take an added character out of the scene: every command that names them, then their cast row. */
-export function removeAddedActor(scene, actor) {
+/** Does the game's own version of this scene command `actor`? */
+export const inGameScript = (scene, actor) => gameActors(scene).has(actor);
+
+/**
+ * Take the steps and lines of a unit that was added to a battle-map scene out of its parts.
+ * Parts the editor made (battle events) have their own Remove and stay; a unit the game's
+ * scene commands too only loses the start the editor gave it.
+ */
+export function removeSceneUnit(scene, actor, startPart = null) {
+  const own = inGameScript(scene, actor);
+  for (const part of scene.parts) {
+    if (!own && scene.game.parts.has(part.entryId)) deleteActorCommands(scene, part, actor);
+    else if (part === startPart) clearActorStart(scene, part, actor);
+  }
+}
+
+/**
+ * Take an added character out of the scene: every command that names them, then their cast row.
+ * With `stillInBattle` their lines during the battle stay: those are the battle unit's. The
+ * editor's own battle events have their own Remove.
+ */
+export function removeAddedActor(scene, actor, { stillInBattle = false } = {}) {
   const slot = scene.cast.findIndex((c, i) => isAddedSlot(scene, i) && slotActor(scene, i) === actor);
   if (slot < 0) return false;
+  const own = inGameScript(scene, actor);
   for (const part of scene.parts) {
-    for (let guard = 0; guard < 500; guard++) {
-      const s = buildTimeline(part).find((x) => x.actor === actor);
-      if (!s) break;
-      deleteStep(scene, part, s);
-    }
+    const inGame = scene.game.parts.has(part.entryId);
+    if ((own && inGame) || (duringBattle(scene, part) && (stillInBattle || !inGame))) clearActorStart(scene, part, actor);
+    else deleteActorCommands(scene, part, actor);
   }
   removeCastRow(scene, slot);
+  scene.ends.delete(actor);
   return true;
 }
 
@@ -704,6 +1044,9 @@ export function setStepField(part,step,field,value){
   const why=fieldLock(step,field);if(why)throw new Error(why);
   const n=Number(value);if(!Number.isInteger(n)||n< -32768||n>32767)throw new Error('Enter a whole number from -32768 to 32767');
   const v=view(part.data);
+  // Both commands of a fade take the same character and opacity: change them together.
+  const twin=step.kind==='fade'?fadeCommands(part,step)?.pair?.args[stepFields(step)[field]]:null;
+  if(twin&&['imm','int','float'].includes(twin.kind)&&twin.at!=null){part.data[twin.at]=79;v.setInt16(twin.at+1,n,true);}
   if(field==='box'){
     if(!TALK[n])throw new Error('Choose a dialogue box position');
     v.setInt16(step.at+1,n+(step.native>=288?261:0),true);

@@ -155,6 +155,18 @@
     </form>
   </dialog>
 
+  <dialog id="scene-check" class="project-dialog scene-check" aria-labelledby="sc-title">
+    <form method="dialog">
+      <h2 id="sc-title">Check scenes</h2>
+      <p id="sc-hint" class="hint"></p>
+      <div id="sc-list" class="sc-list"></div>
+      <div class="pd-actions">
+        <button id="sc-close" value="cancel" class="ghost">Close</button>
+        <button id="sc-apply" value="apply" class="primary" hidden>Apply anyway</button>
+      </div>
+    </form>
+  </dialog>
+
   <main class="layout" id="battles-layout">
     <aside class="sidebar">
       <div class="sidebar-head">
@@ -238,6 +250,7 @@
     <aside class="sidebar">
       <div class="sidebar-head">
         <h2>Cutscenes <span id="cs-count" class="count"></span></h2>
+        <button id="cs-check" class="ghost" type="button" title="Lists likely mistakes in the scenes this project changed: people who aren't there, walks the map doesn't allow, places that don't match the battle">Check scenes</button>
         <input id="cs-search" type="search" placeholder="Filter by file name…">
       </div>
       <div id="cs-list" class="battle-list"></div>

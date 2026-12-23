@@ -2,6 +2,7 @@ import {authoredSceneFloor} from './chapter.js';
 import {view,parseXlce} from '../lib/pakd.js';
 import {appendRow} from './unitcopies.js';
 import {recruitmentRow,recruitTemplateId} from './recruitment.js';
+import {endsBattle} from './battleendings.js';
 
 // Never replace an embedded donor another story step may already recruit.
 export function survivorDonor(table, unit, levelLimit) {
@@ -33,8 +34,8 @@ export function addSurvivorJoin(chapter, scope, name, donor, scriptResources) {
     if(free+3*count>0x8000)throw new Error('The chapter has no free scene numbers for recruitment dialogue.');
   }
   if (free+scope.ends.length*3 > 65535) throw new Error('The chapter has no free scene numbers for recruitment.');
-  const targets = scope.ends.map(r=>chapter.records[r.i]);
-  if (targets.some(r=>!r || (!scope.beforeContinuation && ![1,2].includes(r[0x24])))) throw new Error('The battle ending changed. Select it again.');
+  const targets = scope.ends.map(r=>chapter.records[r.i]), now = chapter.allRecords();
+  if (scope.ends.some(r=>!now[r.i] || (!scope.beforeContinuation && !endsBattle(chapter,now[r.i],now)))) throw new Error('The battle ending changed. Select it again.');
   const joins = [];
   bank.add(invk,0,[{op:0x60,args:[1]},{op:0x3c,args:[1,name]}]);
   for (const original of targets) {
@@ -78,7 +79,8 @@ export function survivorBranches(chapter, records) {
 // Recognize the editor's entire gate / offer / resume structure on reopen.
 // A stock branch may also check HP, so an HP condition alone is insufficient.
 export function placedJoin(chapter,record,name,file) {
-  const scope = chapter.allRecords().filter(r=>r.stage===record.stage && r.battleStage===record.battleStage);
+  // A victory step can carry another battle number than its battle, or none.
+  const scope = chapter.allRecords().filter(r=>r.stage===record.stage);
   const branches = survivorBranches(chapter,scope), ids = [];
   let first;
   for(const offer of scope) {

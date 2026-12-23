@@ -1,12 +1,9 @@
+import {isCustomUnitName} from '../game/unitspeakers.js';
 // Battle_data entry 28 has six 256-key blocks. Only the first is fixed.
 // The contiguous unused tail before #223 is blank in all eight stock languages.
 export const NAME_CATEGORY = 7500;
 export const nameKey = id => 'UNITNAME' + (id >> 8) + '_LC_UNITNAME_' + String(id).padStart(4,'0') + '_TEXT';
-const custom = id => id >= 155 && id <= 222;
-// Dialogue speaker rows Apply adds for these names (backend/character_names.py):
-// their own character-name numbers belong to unrelated people.
-export const unitSpeaker = id => custom(id) ? id + 107 : null;
-export const speakerUnitName = speaker => custom(speaker - 107) ? speaker - 107 : null;
+const custom = isCustomUnitName;
 const groups = ['Custom names','Fixed names','Random set 1','Random set 2','Random set 3','Random set 4','Random set 5'];
 const ids = group => Array.from({length:group===0?68:256}, (_,i)=>group===0?155+i:256*(group-1)+i)
   .filter(id=>id && (group!==1 || !custom(id)));

@@ -65,6 +65,14 @@ html:not([lang="en-us"]) .actions { flex-wrap: wrap; }
 .files-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .project-dialog { width: min(460px, calc(100vw - 32px)); padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 12px 40px rgba(0,0,0,0.55); }
 .project-dialog::backdrop { background: rgba(0,0,0,0.5); }
+.project-dialog.scene-check { width: min(720px, calc(100vw - 32px)); }
+.sc-list { display: grid; gap: 12px; max-height: min(60vh, 560px); overflow: auto; }
+.sc-list h3 { margin: 0 0 4px; font-size: 13px; }
+.sc-item { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 10px; margin-bottom: 4px; border: 1px solid var(--line-2); border-left: 3px solid #d9822b; border-radius: var(--radius); }
+.sc-item.note { border-left-color: var(--line-2); }
+.sc-item p { margin: 0; font-size: 12.5px; line-height: 1.45; }
+.sc-item > div { display: flex; gap: 6px; flex: none; }
+#cs-check { width: 100%; margin-bottom: 6px; }
 .project-dialog form { display: grid; gap: 10px; padding: 16px; }
 .project-dialog h2 { font-size: 15px; }
 

@@ -117,9 +117,9 @@ def added_guests(files, read, baseline):
     return guests
 
 
-def condition(party, actor, hp=10):
+def condition(party, template, hp=10):
     return CONDITION.pack(0x60, 3, 0x30, 470 + party, 0, 1, 0x31, 30 + party, 0, 1,
-                          0x38, hp, 0, actor, 0xffff)
+                          0x38, hp, 0, template, 0xffff)
 
 
 def append_rules(bank, groups, additions):
@@ -175,9 +175,10 @@ def build(read, guests):
                 block.append(rows[end])
                 end += 1
         # A native retreat may trigger at another threshold (e.g. 20%).
-        rule = condition(party, actor)
+        # The game compares the character sheet number, not the unit name number.
+        rule = condition(party, template)
         matches = {k for k, data in actions.items() if len(data) == len(rule)
-                   and 0 < data[17] <= 100 and data == condition(party, actor, data[17])}
+                   and 0 < data[17] <= 100 and data == condition(party, template, data[17])}
         retreats = [r for r in block if r[1] in matches and r[3] == 0 and 0 < r[2] < len(keys)]
         text_key = f'D_DIALOGUE_EDITOR_GUEST_{template}_{actor}_ESCAPE_DIALOGUE'
         if any(keys[r[2]] == text_key.encode() for r in retreats):

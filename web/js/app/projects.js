@@ -145,6 +145,10 @@ export class Projects {
         if (!(await this.ctx.save({ quiet: true }))) return stopped('saving the unsaved changes was cancelled or failed. Nothing was applied.');
       }
     }
+    if (pick === this.open && !(await this.ctx.checkScenes(pick))) {
+      this.ctx.setStatus('Apply stopped to look at the cutscenes. Nothing was applied.');
+      return;
+    }
     this.ctx.setStatus(`Preparing to apply "${pick}"…`);
     const request = this.ctx.info().applyProgressVersion ? runProjectApply : body => source.project('apply', body);
     let plan = await request({ name: pick, dryRun: true, revertOthers });

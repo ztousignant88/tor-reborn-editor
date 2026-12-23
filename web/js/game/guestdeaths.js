@@ -1,8 +1,10 @@
+import {speakerFor} from './unitspeakers.js';
 import {view} from '../lib/pakd.js';
 import {addEventPart,buildTimeline,COMMANDS,insertBefore} from './cutscene.js';
 import {encodeTask} from './scenetasks.js';
 import {decodeForEdit,encodeFromEdit} from './textcodec.js';
 import {STYLE_LINE} from './battleretreats.js';
+import {battleFlow} from './battleendings.js';
 
 export const DEATH_LINE = {
   'en-us': "I can't believe I died in a place like this.",
@@ -40,6 +42,26 @@ export function guestDeath(scene,opening,name,actor) {
   return {chapter,key,msg,part,rule,speaks,opening:opening.scene,stage:opening.stage,actor,enabled:!rule.conditions.some(c=>c.op===0x31&&c.args[2]===1)};
 }
 
+// The rows that register the battle's casualties: every branch of the opening step
+// (the game's own openings repeat the task on each). A battle without an opening scene
+// registers on each step that loads it.
+function openingRows(chapter,stage,scene) {
+  const rows=chapter.allRecords().filter(r=>r.stage===stage&&r.scene===scene), open=rows[0];
+  if(!open?.battleStage||rows.some(r=>r.flags&128))return rows;
+  const loads=battleFlow(chapter,open).loads;
+  return loads.some(r=>r.scene===scene)?[...new Map([...rows,...loads].map(r=>[r.i,r])).values()]:rows;
+}
+
+function register(chapter,rows,actor,enabled) {
+  const plans=rows.map(r=>[r,chapter.taskBank.commands(r.task)]).filter(([,c])=>c.some(x=>protects(x,actor))!==enabled);
+  if(enabled&&plans.some(([,c])=>c.filter(x=>x.op===22).length>=30))
+    throw new Error('The opening already registers 30 scripted casualty actors.');
+  for(const [r,c] of plans){
+    const keep=c.filter(x=>!protects(x,actor)).map(x=>x.raw);
+    openingTask(chapter,r,enabled?[...keep,registration(actor)]:keep);
+  }
+}
+
 // The opening's task may be shared. Reuse an identical payload where possible;
 // this also avoids growing the task bank when a placement is undone and redone.
 function openingTask(chapter,opening,commands) {
@@ -53,16 +75,13 @@ function openingTask(chapter,opening,commands) {
 export function setDeathPlacement(event,enabled) {
   if(event.enabled===enabled)return;
   const {chapter,rule,actor}=event;
-  const open=chapter.allRecords().find(r=>r.scene===event.opening&&r.stage===event.stage);
-  const commands=chapter.taskBank.commands(open.task);
+  const open=openingRows(chapter,event.stage,event.opening);
   const checks=rule.conditions.filter(c=>!(c.op===0x31&&c.args[2]===1));
   const flag=checks.find(c=>c.op===0x31).args[0];
   if(!enabled)checks.push({op:0x31,args:[flag,0,1]});
-  if(enabled&&!commands.some(c=>protects(c,actor))&&commands.filter(c=>c.op===22).length>=30)
-    throw new Error('The opening already registers 30 scripted casualty actors.');
+  register(chapter,open,actor,enabled);
   chapter.invocationBank().replaceMirrors(rule.id,rule,[{op:0x60,args:[checks.length]},...checks]);
-  const next=enabled?[...commands.filter(c=>!protects(c,actor)).map(c=>c.raw),registration(actor)]:commands.filter(c=>!protects(c,actor)).map(c=>c.raw);
-  openingTask(chapter,open,next);chapter.refreshTriggers();
+  chapter.refreshTriggers();
   event.rule=chapter.triggers.entries.get(rule.id).find(t=>t.group===2);
   event.enabled=enabled;
 }
@@ -70,11 +89,12 @@ export function setDeathPlacement(event,enabled) {
 export async function createGuestDeath(scene,opening,{name,template:actor},loc) {
   const chapter=scene.chapterFile, existing=guestDeath(scene,opening,name,actor);
   if(existing){setDeathPlacement(existing,true);return existing;}
-  const before=chapter.taskBank.commands(opening.task),key=keyFor(scene,opening,name,actor);
+  const rows=openingRows(chapter,opening.stage,opening.scene),key=keyFor(scene,opening,name,actor);
+  const before=rows.flatMap(r=>chapter.taskBank.commands(r.task));
   const stage=chapter.allRecords().filter(r=>r.stage===opening.stage);
   if(before.some(c=>protects(c,actor))||stage.some(r=>chapter.triggers.entries.get(r.invk)?.some(t=>t.group===2&&t.conditions.some(c=>c.op===0x37&&c.args[1]===actor))))
     throw new Error('This actor already has a scripted casualty in this battle. Edit the existing scene in Dialogue.');
-  if(before.filter(c=>c.op===22).length>=30)throw new Error('The opening already registers 30 scripted casualty actors.');
+  if(rows.some(r=>chapter.taskBank.commands(r.task).filter(c=>c.op===22).length>=30))throw new Error('The opening already registers 30 scripted casualty actors.');
   const style=loc.get(STYLE_LINE);
   if(!style)throw new Error('The battle dialogue text table is unavailable.');
   const bytes=encodeFromEdit(DEATH_LINE[loc.lang]??DEATH_LINE['en-us'],decodeForEdit(style).info);
@@ -86,10 +106,10 @@ export async function createGuestDeath(scene,opening,{name,template:actor},loc) 
   const newText=!loc.has(key);
   try {
     part=await addEventPart(scene,{...opening,scene:ev.scene});
-    msg=kept??chapter.addMessage(name,[key]);
+    msg=kept??chapter.addMessage(speakerFor(name),[key]);
     insertBefore(scene,part,null,[{native:175,args:[actor]},COMMANDS.talk(actor,msg,28),COMMANDS.closeDialogue(),{native:220,args:[actor]}]);
     if(newText)loc.add(key,bytes,`SCENARIO_${scene.chapter.prefix.toUpperCase()}_`);
-    openingTask(chapter,opening,[...before.map(c=>c.raw),registration(actor)]);
+    register(chapter,openingRows(chapter,opening.stage,opening.scene),actor,true);
     scene.messages=chapter.messages();
     return {...guestDeath(scene,opening,name,actor),newText};
   } catch(error) {

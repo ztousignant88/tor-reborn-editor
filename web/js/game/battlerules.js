@@ -5,7 +5,8 @@ export function battleRosterOptions(doc,tables,maxId=65535){
  const units=new Map();for(const slot of doc?.unitSlots()??[]){const u=doc.units[slot],id=view(u.row).getUint16(0,true);if(!id||id===255||id>maxId||units.has(id))continue;units.set(id,{id,name:tables.unitName(id)||`Character ${id}`,look:()=>({actor:u.sprite[0],palette:tables.unitPalette(u.row)})});}return [...units.values()].sort((a,b)=>a.name.localeCompare(b.name));
 }
 export function battleScriptScope(chapter,context){return chapter.allRecords().filter(r=>r.stage===context.storyStage&&(r.battleStage===context.stage||r.battleStage===0));}
-export function outcomeOf(chapter,scope,root){
+// `leaving`: a chain that runs on into another story stage has won the battle.
+export function outcomeOf(chapter,scope,root,leaving=null){
  const byScene=new Map();for(const r of scope){if(!byScene.has(r.scene))byScene.set(r.scene,[]);byScene.get(r.scene).push(r);}
  const walk=(r,seen)=>{
   if(r.nextOther)return new Set([r.nextOther===3?'defeat':[1,2,5].includes(r.nextOther)?'victory':'other']);
@@ -19,7 +20,7 @@ export function outcomeOf(chapter,scope,root){
    if(!matches || (a.nextScene!==b.nextScene && !(offer?.length===1 && !offer[0].invk && !offer[0].nextOther && offer[0].nextScene===b.nextScene)))return new Set(['guarded']);
    if(r===a && r!==root)return new Set(); // The sibling covers the same ending.
   }
-  const next=byScene.get(r.nextScene);if(!r.nextScene||!next?.length)return new Set(['event']);
+  const next=byScene.get(r.nextScene);if(!r.nextScene||!next?.length)return new Set([leaving?.has(r.i)?'victory':'event']);
   return new Set(next.flatMap(n=>n.invk&&n.invk!==root.invk?['guarded']:[...walk(n,set)]));
  };
  const outcomes=walk(root,new Set());return outcomes.size===1&&outcomes.has('victory')?'victory':outcomes.size===1&&outcomes.has('defeat')?'defeat':'event';

@@ -1,7 +1,9 @@
 import { displayLabel, labelHelp } from '../ui/research-label.js';
-import {removeAddedActor} from '../game/cutscene.js';
 import {populateBattleRoles} from '../game/battleroles.js';
-import {FIELD,readField} from '../game/entryunit.js';
+import {customKey} from '../game/customcharacters.js';
+import {FIELD,FIELDS,readField} from '../game/entryunit.js';
+import {clashingLines,moveClashingLines,repairEventCharacters,repairLineSpeakers,repairVictoryBranches} from '../game/eventrepair.js';
+import {placedJoin} from '../game/survivorjoins.js';
 import { sceneCommandLabel } from '../game/scene-command-labels.js';
 // Cutscenes mode: pick a scene, watch it on its map step by step (helper
 // scripts included), edit its dialogue, switch spoken voice off for lines
@@ -10,8 +12,8 @@ import { sceneCommandLabel } from '../game/scene-command-labels.js';
 // who joins the army after the scene.
 
 import {
-  CHAPTERS, COMMANDS, TALK_BOXES, actorSlot, addCastRow, carryAddedActor, castStarts, buildTimeline, castChanged, copyTouched, deleteStep, encodeScene, fieldLock,
-  forgetChapter, insertAfter, insertBefore, isAddedSlot, isStop, listSceneFiles, loadCastIndex, loadChapter, loadCutscene,
+  CHAPTERS, COMMANDS, TALK_BOXES, actorSlot, addCastRow, carryAddedActor, castStarts, buildTimeline, castEdited, copyTouched, deleteStep, duringBattle, encodeScene, fieldLock,
+  forgetChapter, hideInParts, insertAfter, insertAtStart, insertBefore, isAddedSlot, isStop, listSceneFiles, loadCastIndex, loadChapter, loadCutscene, outdatedArt, updateArt,
   addBattleScenePart, battleDraftRecords, sceneRecord, loadMessageTable, partChanged, revertCastSlot, revertPart, revertUnitCopy, sceneDirty, setCastLook, setCastStart, setStepField, setUnitCopy, slotActor,
   stateAt, stepFields, stepRange, unitCopy,refreshEffectDurations,
   addWaypoint, removeWaypoint, snapshotScripts, restoreScripts, addEventPart, insertAtEnd, removeSavedPart,
@@ -25,7 +27,7 @@ import { loadMapTable } from '../game/maptable.js';
 import { LANGUAGES } from '../game/texts.js';
 import { source } from '../game/source.js';
 import { loadDat } from '../game/datfile.js';
-import { appendRow, copyRow, noteCopy } from '../game/unitcopies.js';
+import { appendRow, copyRow, joinRow, noteCopy, recruitSettings } from '../game/unitcopies.js';
 import { loadActorFrame } from '../game/unitsprites.js';
 import { movementFacing } from '../game/actorposes.js';
 import {BODY_ACTION_NAMES} from '../game/battleactions.js';
@@ -40,18 +42,23 @@ import { MapView } from '../ui/mapview.js';
 import { MapView3D } from '../ui/mapview3d.js';
 import { SceneView } from '../ui/scene3d.js';
 import { saveDataFiles } from './savefiles.js';
-import { unitSpeaker, speakerUnitName } from './unitnames.js';
+import { unitSpeaker, speakerUnitName } from '../game/unitspeakers.js';
 import { attachHelp } from './fieldhelp.js';
 import {AfterEventsPanel} from './afterevents.js';
 import {parseXlce} from '../lib/pakd.js';
 import {createRetreat, existingRetreat, setRetreatHP, storyRetreats, DEFAULT_LINE, STYLE_LINE} from '../game/battleretreats.js';
 import {createGuestDeath,guestDeath,setDeathPlacement,DEATH_LINE} from '../game/guestdeaths.js';
+import {openingStep} from '../game/battleendings.js';
 import {recruitmentLines,JOIN_LINE} from '../game/recruitlines.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FACING = ['east', 'south', 'west', 'north'];
 const MUTED_KEY = 'tor-editor:muted-voices:v1';
+// Lines the editor added: numbered from 900 in a part, or a retreat, guest defeat or recruitment line.
+const AUTHORED_LINE = /^SCENARIO_[^_]+_(?:RETREAT|GUEST_DEATH|RECRUIT)_|^SCENARIO_[^_]+_\d+_(?:9\d\d|[1-9]\d{3,})_\d+_TEXT$/;
+/** The character of an "add:" choice: a number, or a created character's key. */
+const addedCharacter = (value) => { const key = value.slice(4); return /^custom:/.test(key) ? key : Number(key); };
 const MISSING_HINT = '(missing in this language) Type the line to add it again';
 
 export class CutsceneEditor {
@@ -132,6 +139,7 @@ export class CutsceneEditor {
     this.ctx.setStatus(`Loading ${file.id}…`);
     try {
       await this.ensureText();
+      const moved = file.chapter ? await this.repairNumbers(file.chapter) : '';
       const scene = this.edited.get(file.name) ?? await loadCutscene(file.name);
       const encounter = this.ctx.catalog.encounterForScene(file.id);
       scene.chapterFile = await loadChapter(scene.chapter);
@@ -142,18 +150,72 @@ export class CutsceneEditor {
         scene.messages = null;
       }
       scene.messages ??= await loadMessageTable(scene.chapter);
+      this.ctx.sync?.linkScene(scene);
       this.scene = scene;
       this.file = file;
+      const repaired = [moved, this.repairEvents(scene), await this.refreshArt(scene)].filter(Boolean).join(' ');
       this.draftRecordIndex=null;
       const main = scene.parts.findIndex((s) => /^cut_scene/.test(s.name));
       await this.selectScript(Math.max(0, main));
       this.renderList();
       const helpers = scene.parts.reduce((n, p) => n + p.helpers.length, 0);
       this.ctx.setStatus(scene.parts.length?`${file.id}: ${scene.parts.length} part(s), ${helpers} helper script(s), ${scene.cast.length} cast slots`:this.storyRecord()?.battleStage?`${file.id}: Battle map loaded. No cutscene yet — use Add cutscene to begin.`:`${file.id}: Empty scene archive — no linked battle or cutscene parts.`);
+      if (repaired) this.ctx.toast(repaired);
     } catch (err) {
       console.error(err);
       this.ctx.setStatus(`${file.id}: ${err.message}`, true);
     }
+  }
+
+  /** Pictures of created characters whose art changed since they were put in this scene. Returns a message, or ''. */
+  async refreshArt(scene) {
+    if (this.ctx.readOnly?.()) return '';
+    try {
+      const outdated = await outdatedArt(scene);
+      if (!outdated.length) return '';
+      updateArt(scene, outdated);
+      this.edited.set(scene.fileName, scene);
+      this.ctx.onChange();
+      return `This scene now shows the current pictures of ${outdated.map((o) => o.name).join(', ')}. Save to keep them.`;
+    } catch (error) { console.error(error); return ''; }
+  }
+
+  /**
+   * Lines that earlier versions added to Chapter 4 took numbers of the game's second line list, so
+   * the game also showed them in other scenes. Give them free numbers in every scene of the project
+   * (clashingLines). Returns a message, or ''.
+   */
+  async repairNumbers(chapterInfo) {
+    if (this.ctx.readOnly?.()) return '';
+    try {
+      const chapter = await loadChapter(chapterInfo), clash = await clashingLines(chapter);
+      if (!clash.size) return '';
+      const paths = await source.changedPaths((await source.info()).project);
+      const names = new Set(paths.filter((p) => /event\/scene\//i.test(p)).map((p) => p.split('/').pop().toLowerCase()));
+      const files = this.files.filter((f) => f.chapter === chapterInfo && names.has(f.name.toLowerCase()));
+      const scenes = await Promise.all(files.map((f) => this.edited.get(f.name) ?? loadCutscene(f.name)));
+      for (const scene of moveClashingLines(chapter, clash, scenes)) this.edited.set(scene.fileName, scene);
+      this.chapterFiles.add(chapter);
+      this.ctx.onChange();
+      const one = clash.size === 1;
+      return `${clash.size} line${one ? '' : 's'} added to ${chapterInfo.label} had ${one ? 'a number' : 'numbers'} the game uses for other lines, so your text also showed in other scenes. ${one ? 'It now has its' : 'They now have their'} own. Save, then apply the project.`;
+    } catch (error) { console.error(error); this.ctx.toast(`Line numbers could not be checked: ${error.message}`, true); return ''; }
+  }
+
+  /** Saved turn events and retreats that check a name number instead of a character sheet, default lines with the wrong speaker, and victories that lost a story branch. Returns a message, or ''. */
+  repairEvents(scene) {
+    if (this.ctx.readOnly?.()) return '';
+    try {
+      const parts = repairEventCharacters(scene, (record) => this.ctx.sync?.scenePreview(scene, record)?.doc);
+      const lines = repairLineSpeakers(scene), branches = repairVictoryBranches(scene);
+      if (!parts.length && !lines && !branches) return '';
+      if (lines) scene.messages = scene.chapterFile.messages();
+      this.chapterFiles.add(scene.chapterFile);
+      this.ctx.onChange();
+      return [parts.length && `Fixed ${parts.length} in-battle event${parts.length > 1 ? 's' : ''} that could not play: ${parts.length > 1 ? 'they' : 'it'} checked the wrong character number.`,
+        branches && 'Fixed a victory that lost one of its story routes when a recruit was added.',
+        lines && `Fixed the speaker name on ${lines} line${lines > 1 ? 's' : ''}.`, 'Save, then apply the project.'].filter(Boolean).join(' ');
+    } catch (error) { console.error(error); this.ctx.toast(`In-battle events could not be checked: ${error.message}`, true); return ''; }
   }
 
   async selectScript(i) {
@@ -177,6 +239,7 @@ export class CutsceneEditor {
     this.afterEvents.render($('#cs-after'));
     this.render();
     this.renderStepEditor();
+    this.ctx.onChange(); // the Undo button follows the open scene
   }
 
   get mapKey() { return { key: `scene:${this.file.id.toLowerCase()}` }; }
@@ -276,27 +339,26 @@ export class CutsceneEditor {
   /**
    * An in-battle event part the editor made (+ Add an in-battle event, or a guest's
    * defeat or retreat scene from Battles), found again after the project is reopened
-   * by its part name and trigger: { record, character, byTemplate } or null.
+   * by its part name and trigger: { record, character } (a character sheet number) or null.
    */
-  editorEvent(part) {
+  editorEvent(part, scene = this.scene) {
     if (!part || part.name !== 'cut_scene_new') return null;
-    const record = this.storyRecord(part);
-    const rule = record && this.scene.chapterFile?.triggers.entries.get(record.invk)?.find((t) => [1, 2, 5].includes(t.group) && t.conditions.some((c) => c.op === 0x31));
+    const record = scene === this.scene ? this.storyRecord(part) : sceneRecord(scene, part);
+    const rule = record && scene.chapterFile?.triggers.entries.get(record.invk)?.find((t) => [1, 2, 5].includes(t.group) && t.conditions.some((c) => c.op === 0x31));
     if (!rule) return null;
     const turn = rule.conditions.find((c) => c.op === 0x33), dead = rule.conditions.find((c) => c.op === 0x37), low = rule.conditions.find((c) => c.op === 0x38);
     const character = turn?.args[1] ?? dead?.args[1] ?? low?.args[2];
-    // Turn and retreat rules name the unit's name number; a defeat rule its character sheet.
-    return character == null ? null : { record, character, byTemplate: !!dead };
+    // `off`: a defeat scene switched off because its guest was taken out of the battle (guestdeaths.js)
+    return character == null ? null : { record, character, off: rule.conditions.some((c) => c.op === 0x31 && c.args[2] === 1) };
   }
 
   /** The character an editor-made event is for is not among this battle's units (e.g. removed in Battles): it can't play. */
-  eventCharacterGone(part) {
-    const ev = this.editorEvent(part);
+  eventCharacterGone(part, scene = this.scene) {
+    const ev = this.editorEvent(part, scene);
     if (!ev) return false;
-    const doc = (ev.record.battleStage && this.ctx.sync?.scenePreview(this.scene, ev.record)?.doc) || this.retreatContext().doc;
+    const doc = (ev.record.battleStage && this.ctx.sync?.scenePreview(scene, ev.record)?.doc) || this.retreatContext(scene).doc;
     if (!doc) return false;
-    const field = ev.byTemplate ? FIELD.template : FIELD.name;
-    return !doc.unitSlots().some((s) => readField(doc.row(s), field) === ev.character);
+    return !doc.unitSlots().some((s) => readField(doc.row(s), FIELD.template) === ev.character);
   }
 
 
@@ -694,14 +756,17 @@ export class CutsceneEditor {
     const doc = this.battlePreview?.doc, tables = this.ctx.tables(), out = new Map();
     for (const slot of doc?.unitSlots() ?? []) {
       const row = doc.row(slot), id = readField(row, FIELD.name);
-      if (!id || id === 255 || out.has(id)) continue;
+      const template = readField(row, FIELD.template), key = `${id}:${template}`; // events check the character sheet
+      if (!id || id === 255 || out.has(key)) continue;
       const team = readField(row, FIELD.team);
       // A guest is an ally the game controls (Battles → Guest), with or without the guest flag.
       const guest = team === 1 && (!!readField(row, FIELD.guest) || !!readField(row, FIELD.ai));
-      out.set(id, { id, name: tables?.unitName(id) || this.characterName(id) || `Character ${id}`, side: team === 1 ? (guest ? 'guest' : 'your side') : team === 2 ? 'enemy' : 'other side',
-        guest, army: !!readField(row, FIELD.useArmyUnit), slot, template: readField(row, FIELD.template) });
+      out.set(key, { id, name: tables?.unitName(id) || this.characterName(id) || `Character ${id}`, side: team === 1 ? (guest ? 'guest' : 'your side') : team === 2 ? 'enemy' : 'other side',
+        guest, army: !!readField(row, FIELD.useArmyUnit), slot, template });
     }
-    return [...out.values()];
+    const all = [...out.values()];
+    for (const c of all) if (all.some((o) => o !== c && o.name === c.name)) c.twin = true; // told apart by slot
+    return all;
   }
 
   renderEventForm(list) {
@@ -721,7 +786,7 @@ export class CutsceneEditor {
     const fill = () => {
       // Not a unit the game may swap for your own army's (a party member): the scene ends the unit.
       const death = group.value === 'death', choices = death ? who.filter((c) => c.guest && !c.army) : who;
-      whoSelect.innerHTML = choices.map((c) => `<option value="${c.id}">${esc(c.name)} · ${c.side}</option>`).join('');
+      whoSelect.innerHTML = choices.map((c) => `<option value="${c.slot}">${esc(c.name)} · ${c.side}${c.twin ? ` · slot ${c.slot}` : ''}</option>`).join('');
       add.disabled = !choices.length;
       note.innerHTML = !death ? 'Plays once per battle, like the game\'s own turn events (it gets its own "already played" flag). The new part starts empty: use <b>Add a new step</b> under the map to add its lines. Not yet tested in game.'
         : choices.length ? 'Plays when this guest drops to 0 HP, the way Canopus\' defeat scene plays at Tynemouth Hill. The new part starts with a default line (also under <b>Guest death dialogue</b>) and ends by taking the guest out of the battle; use <b>Add a new step</b> to add lines before that last step. One per guest per battle. Only guests that always fight as this battle\'s own unit are listed; party members (Use unit from your army) are left out.'
@@ -730,8 +795,8 @@ export class CutsceneEditor {
     group.value = this.eventFormGroup ?? '1';
     group.onchange = () => { this.eventFormGroup = group.value; fill(); };
     fill();
-    add.onclick = () => group.value === 'death' ? this.addDefeatEvent(who.find((c) => c.id === Number(whoSelect.value)))
-      : this.addBattleEvent(Number(group.value), Number(whoSelect.value));
+    add.onclick = () => group.value === 'death' ? this.addDefeatEvent(who.find((c) => c.slot === Number(whoSelect.value)))
+      : this.addBattleEvent(Number(group.value), who.find((c) => c.slot === Number(whoSelect.value)));
     list.append(box);
   }
 
@@ -753,7 +818,7 @@ export class CutsceneEditor {
       const start = this.ctx.sync?.startOf(doc);
       if (!start || start.file !== scene.fileName)
         throw new Error(start ? `This battle starts from ${start.file}. Open that cutscene to add a defeat scene.` : 'This battle has no linked opening part.');
-      const opening = chapter.allRecords().find((r) => r.stage === like.stage && r.scene === start.part && r.battleStage === like.battleStage);
+      const opening = openingStep(chapter, like, start.part);
       if (!opening) throw new Error('This battle\'s opening part was not found.');
       await this.ensureText();
       if (!this.localize) throw new Error('The dialogue text could not be loaded.');
@@ -781,8 +846,9 @@ export class CutsceneEditor {
     } finally { this.addingEvent = false; }
   }
 
-  async addBattleEvent(group, character) {
-    if (!this.guardEdit() || this.addingEvent) return;
+  async addBattleEvent(group, unit) {
+    if (!unit || !this.guardEdit() || this.addingEvent) return;
+    const character = unit.template; // what the game compares, not the name number
     this.addingEvent = true;
     const scene = this.scene, chapter = scene.chapterFile, like = this.storyRecord();
     let ev = null;
@@ -798,12 +864,11 @@ export class CutsceneEditor {
       if (this.scene === scene) {
         await this.selectScript(scene.parts.indexOf(part));
         this.renderList();
-        const actor = this.battlePreview?.doc?.unitSlots().map((s) => this.battlePreview.doc.row(s)).find((row) => readField(row, FIELD.name) === character);
-        Object.assign(this.addForm, { type: 'line', actor: actor ? readField(actor, FIELD.template) : this.addForm.actor });
+        Object.assign(this.addForm, { type: 'line', actor: character });
         this.renderStepEditor();
         document.querySelector('#cs-stepedit .se-insert')?.setAttribute('open', '');
       }
-      this.ctx.setStatus(`New in-battle event: plays the first time ${this.characterName(character) ?? `character ${character}`}'s turn ${group === 1 ? 'starts' : 'ends'} (scene part ${ev.scene}, event flag ${ev.flag}). Add its lines under the map, then save.`);
+      this.ctx.setStatus(`New in-battle event: plays the first time ${unit.name}'s turn ${group === 1 ? 'starts' : 'ends'} (scene part ${ev.scene}, event flag ${ev.flag}). Add its lines under the map, then save.`);
     } catch (error) {
       if (ev) chapter.removeBattleEvent(ev);
       console.error(error);
@@ -921,8 +986,8 @@ export class CutsceneEditor {
     list.append(all);
   }
 
-  retreatContext() {
-    const scene = this.scene, current = this.storyRecord();
+  retreatContext(scene = this.scene) {
+    const current = scene === this.scene ? this.storyRecord() : null;
     if (current?.battleStage && this.battlePreview?.doc) return {record:current, doc:this.battlePreview.doc};
     // Opening a battle scene often selects a story-only part first.
     const stage = Number(/_ST_(\d+)/i.exec(scene.fileName)?.[1]);
@@ -959,8 +1024,8 @@ export class CutsceneEditor {
     this.renderRetreatLines(list);
     this.renderGuestDeaths(list);
     if(!this.localize)return;
-    const lines=recruitmentLines(this.scene);
-    if(!lines.length)return;
+    const lines=recruitmentLines(this.scene),differ=this.recruitDifferences();
+    if(!lines.length&&!differ.length)return;
     const section=document.createElement('section');section.className='pad';
     section.innerHTML='<div class="cs-part-heading">Recruitment dialogue</div>';
     for(const {key,name} of lines){
@@ -972,7 +1037,49 @@ export class CutsceneEditor {
       ta.onchange=()=>{if(this.guardEdit())this.editLine(key,ta.value,info,card);else this.renderLines();};
       card.append(ta);section.append(card);
     }
+    for(const d of differ){
+      const card=document.createElement('div');card.className='line speech-line';card.dataset.recruitDiffers=String(d.name);
+      const who=this.ctx.tables()?.unitName(d.name)||`Character ${d.name}`;
+      const note=document.createElement('div');note.textContent=`${who} joins with settings that differ from the battle unit: ${d.labels.join(', ')}.`;
+      const button=document.createElement('button');button.textContent='Use the battle settings';
+      button.onclick=()=>this.useBattleSettings(d,who);
+      card.append(note,button);section.append(card);
+    }
     list.prepend(section);
+  }
+
+  /** Editor-made recruits of this scene whose copy differs from the saved battle unit. */
+  recruitDifferences() {
+    const scene=this.scene,chapter=scene?.chapterFile,stage=Number(/_ST_(\d+)/i.exec(scene?.fileName??'')?.[1]),out=[],seen=new Set(),docs=new Set();
+    for(const record of chapter?.allRecords()??[]){
+      if(record.stage!==stage||!record.battleStage||seen.has(record.battleStage))continue;
+      seen.add(record.battleStage);
+      const doc=this.ctx.sync?.scenePreview(scene,record)?.doc;
+      if(!doc||!Number.isInteger(doc.number)||docs.has(doc))continue;
+      docs.add(doc);
+      for(const slot of doc.unitSlots()){
+        const unit=doc.units[slot],name=readField(unit.row,FIELD.name);
+        if(!name||name===255||!unit.orig)continue; // a new guest's copy follows on Save
+        const join=placedJoin(chapter,record,readField(unit.row,FIELD.template),doc.number);
+        const row=join&&joinRow(unitCopy(scene,join.file),join);
+        if(!row)continue;
+        const next=recruitSettings(row,unit.row);
+        const labels=[...new Set(FIELDS.filter(f=>readField(row,f)!==readField(next,f)).map(f=>f.label.replace(/ \(.*\)$/,'')))];
+        if(labels.length)out.push({scene,join,unit,name,labels});
+      }
+    }
+    return out;
+  }
+
+  useBattleSettings({scene,join,unit},who) {
+    if(!this.guardEdit())return;
+    if(!confirm(`Give ${who} the battle unit's settings when they join?\n\nThis replaces the recruit's level, equipment, skills, spells, element and other settings with the ones in Battles.`))return;
+    const data=unitCopy(scene,join.file).slice(),row=joinRow(data,join);
+    row.set(recruitSettings(row,unit.row));
+    setUnitCopy(scene,join.file,data);noteCopy(join.file,scene.fileName);
+    this.edited.set(scene.fileName,scene);
+    this.ctx.onChange();this.renderLines();this.renderCast();
+    this.ctx.setStatus(`${who} now joins with the battle unit's settings. Save to keep this.`);
   }
 
   renderGuestDeaths(list) {
@@ -1065,7 +1172,7 @@ export class CutsceneEditor {
       const sheetTable = tables?.tables?.unitTemplate, sheet = template < (sheetTable?.count ?? 0) ? sheetTable.row(template) : null;
       const party = side === 'enemy' ? 0 : sheet?.[0x2f] ?? 0;
       const chapterId = CHAPTERS.findIndex(c => c.file === scene.chapter.file) + 1;
-      const story = party > 0 && party <= 50 ? this.storyRetreatLookup?.(sheet,name,chapterId) : null;
+      const story = party > 0 && party <= 50 ? this.storyRetreatLookup?.(sheet,template,chapterId) : null;
       const joinsStory = u.join || joins.some(r => r.menuP2 === template);
       if (this.storyRetreatLookup && party && party <= 50 && (joinsStory || (story && (!story.chapter || story.chapter === chapterId)))) {
         note(`Story guest · ${story?.hp ?? 10}% HP · applies while this character is in the army as a guest.`);
@@ -1190,6 +1297,7 @@ export class CutsceneEditor {
       await refreshEffectDurations(scene);if(this.scene!==scene||this.part!==part)return;
     }
     this.carryAddedCharacters();
+    this.ctx.sync?.sceneChanged(this.scene);
     this.edited.set(this.scene.fileName, this.scene);
     if (!sceneDirty(this.scene)) this.edited.delete(this.scene.fileName);
     this.rebuildSteps();
@@ -1272,7 +1380,7 @@ export class CutsceneEditor {
         const rowEl = el.closest('.se-row');
         const target = [s, ...(s.waypoints ?? [])].find((x) => String(x.at) === rowEl.dataset.at && String(x.script) === rowEl.dataset.script);
         if (this.ctx.readOnly?.()) { this.ctx.toast('Read-only mode: start the server without --readonly to edit.', true); this.renderStepEditor(); return; }
-        if(el.dataset.field==='actor'&&el.value.startsWith('add:')){this.addActorChoice(Number(el.value.slice(4)),target);return;}
+        if(el.dataset.field==='actor'&&el.value.startsWith('add:')){this.addActorChoice(addedCharacter(el.value),target);return;}
         this.editStep(target, { [el.dataset.field]: el.value });
       };
     }
@@ -1293,9 +1401,8 @@ export class CutsceneEditor {
   }
 
   undoButtonHtml() {
-    const u = this.undoStack.at(-1);
-    return u && u.scene === this.scene && u.part === this.scriptIndex
-      ? `<button id="cs-undo-step" class="ghost" title="Takes back the last change made to this part's steps here: an edited value, an added or deleted step, a via point or a page.">Undo: ${esc(u.label)}</button>` : '';
+    const u = this.canUndo() ? this.undoStack.at(-1) : null;
+    return u ? `<button id="cs-undo-step" class="ghost" title="Takes back the last change made to this scene's steps or characters here: an edited value, an added or deleted step, a via point, a page, or a character added, removed or swapped (Ctrl+Z).">Undo: ${esc(u.label)}</button>` : '';
   }
 
   actorOptions(value){
@@ -1303,23 +1410,27 @@ export class CutsceneEditor {
     for(const a of [...this.steps.map(s=>s.actor),...(this.battlePreview?.candidates.keys()??[])])if(typeof a==='number')actors.set(a,this.speaker(a));
     if(value!==undefined&&!actors.has(Number(value)))actors.set(Number(value),this.speaker(Number(value)));
     const available=new Map();for(const look of this.characterLooks??[])if(this.scene.cast.length&&look.character>0&&!actors.has(look.character))available.set(look.character,this.characterName(look.character)||this.ctx.tables()?.unitName(look.character)||`Character ${look.character}`);
-    if(!this.scene.cast.length)for(const [id,donor] of this.ctx.sync?.characters()??[]){const actor=readField(donor.unit.row,FIELD.template);if(!actors.has(actor))available.set(id,this.ctx.sync.name(id));}
+    if(!this.scene.cast.length){
+      const own=this.ctx.tables()?.customCharacters??[],sheets=new Set(own.map(c=>c.template));
+      for(const [id,donor] of this.ctx.sync?.characters()??[]){const actor=readField(donor.unit.row,FIELD.template);if(!actors.has(actor)&&!sheets.has(actor))available.set(id,this.ctx.sync.name(id));}
+      for(const c of own)if(!actors.has(c.template))available.set(customKey(c),c.name);
+    }
     return `<optgroup label="In this scene">${[...actors].map(([id,name])=>`<option value="${id}" ${Number(value)===id?'selected':''}>${esc(name)} · ${id}</option>`).join('')}</optgroup><optgroup label="Add character to scene">${[...available].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>`<option value="add:${id}">${esc(name)}</option>`).join('')}</optgroup>`;
   }
 
   async addActorChoice(character,step=null){
     if(!this.guardEdit())return;
-    try{
+    try{await this.addWithUndo(`Add ${this.characterName(character)??this.ctx.sync?.name(character)??'a character'}`,async()=>{
       let actor=character;
       const oldScript=step&&this.part.file.scripts[step.script],oldIndex=oldScript?.code.findIndex(op=>op.at===step.at),oldLength=oldScript?.code.length;
       if(this.scene.cast.length){
         const look=this.characterLooks?.find(l=>l.character===character);if(!look)throw new Error('No original appearance is available for that character.');
         actor=await addCastRow(this.scene,look);
-        for(const p of this.scene.parts)insertBefore(this.scene,p,null,COMMANDS.hideNow(actor));
+        hideInParts(this.scene,actor);
       }else{
-        const donor=this.ctx.sync?.characters().get(character);if(!donor)throw new Error('This character has no battle formation to copy.');
+        const own=this.ctx.sync?.projectCharacter(character),donor=own?null:this.ctx.sync?.characters().get(character);if(!own&&!donor)throw new Error('This character has no battle formation to copy.');
         if(!this.battlePreview?.doc)throw new Error('This part has no confirmed battle formation. Add the character in the linked battle first.');
-        actor=readField(donor.unit.row,FIELD.template);
+        actor=own?own.template:readField(donor.unit.row,FIELD.template);
         await this.ctx.sync.sceneCharacterAdded(this.scene,this.part,null,character,'guest');
       }
       if(step){
@@ -1331,7 +1442,8 @@ export class CutsceneEditor {
       this.addForm.actor=actor;this.edited.set(this.scene.fileName,this.scene);
       const oldPos=this.pos;this.afterScriptChange(oldPos);
       if(step){const pos=this.steps.findIndex(s=>s.script===step.script&&s.kind===step.kind&&s.actor===actor&&s.seq>=step.seq);if(pos>=0)this.stepTo(pos);}
-    }catch(error){this.ctx.toast(error.message,true);this.renderStepEditor();}
+    });}catch(error){this.ctx.toast(error.message,true);}
+    this.renderStepEditor();
   }
 
   animationOptions(value) {
@@ -1414,7 +1526,7 @@ export class CutsceneEditor {
       if (el.tagName === 'BUTTON') continue;
       el.onchange = () => {
         const k = el.dataset.add;
-        if(k==='actor'&&el.value.startsWith('add:')){this.addActorChoice(Number(el.value.slice(4)));return;}
+        if(k==='actor'&&el.value.startsWith('add:')){this.addActorChoice(addedCharacter(el.value));return;}
         if (k === 'type') {
           f.type = el.value;
           this.renderStepEditor();
@@ -1444,28 +1556,60 @@ export class CutsceneEditor {
     return true;
   }
 
-  // ---- undo (step edits, added and deleted steps, pieces of a step) -----------
-  /** Remember the scene's scripts, cast rows and the chapter's message rows before a change. */
-  pushUndo(label) {
+  // ---- undo (step edits, added and deleted steps, pieces of a step, cast changes) -----------
+  /** The scene's scripts, cast and the chapter's message rows as they are now. */
+  undoEntry(label) {
     const scene = this.scene, chapter = scene.chapterFile ?? null;
-    this.undoStack.push({ scene, label, part: this.scriptIndex, pos: this.pos, scripts: snapshotScripts(scene), chapter, rows: chapter?.snapshotRows() ?? null, keys: new Set(this.newKeys) });
+    return { scene, label, part: this.scriptIndex, pos: this.pos, scripts: snapshotScripts(scene), chapter, rows: chapter?.snapshotRows() ?? null, keys: new Set(this.newKeys) };
+  }
+
+  /** Remember the scene before a change. */
+  pushUndo(label) { this.keepUndo(this.undoEntry(label)); }
+
+  keepUndo(entry) {
+    this.undoStack.push(entry);
     if (this.undoStack.length > 50) this.undoStack.shift();
   }
 
-  undoLast() {
+  canUndo() { return !!this.scene && this.undoStack.at(-1)?.scene === this.scene; }
+
+  /**
+   * Run `add`, which puts a character in the scene and perhaps in the battle it starts.
+   * Undo takes them out of both. If it fails, the scene is put back as it was.
+   */
+  async addWithUndo(label, add) {
+    const entry = this.undoEntry(label), stack = [...this.undoStack], sync = this.ctx.sync;
+    if (sync) sync.lastAdded = null;
+    try { await add(); }
+    catch (error) { if (this.scene === entry.scene) restoreScripts(entry.scene, entry.scripts); this.undoStack = stack; throw error; }
+    entry.unit = sync?.lastAdded ?? null;
+    this.undoStack = stack;
+    if (this.scene === entry.scene) this.keepUndo(entry);
+    this.ctx.onChange();
+  }
+
+  async undoLast() {
     if (!this.guardEdit()) return;
     const u = this.undoStack.pop();
     if (!u) return;
-    if (u.scene !== this.scene || u.part !== this.scriptIndex || !restoreScripts(u.scene, u.scripts)) {
+    const scene = this.scene;
+    if (u.unit && u.scene === scene) { // the character also went into the battle: take them out there first
+      const rest = [...this.undoStack];
+      await this.ctx.sync.takeOutOfBattle(u.unit.doc, u.unit.unit);
+      if (this.scene !== scene) return;
+      this.undoStack = rest;
+    }
+    if (u.scene !== scene || (!restoreScripts(scene, u.scripts) && !u.unit)) {
       this.undoStack.length = 0;
-      this.ctx.toast('That change can no longer be undone here (the scene or its cast changed since). Use Revert this part instead.', true);
+      this.ctx.toast('That change can no longer be undone here (the scene gained or lost a part since). Use Revert this part instead.', true);
       this.renderStepEditor();
       return;
     }
-    if (u.rows) { u.chapter.restoreRows(u.rows); this.scene.messages = u.chapter.messages(); }
+    if (u.rows) { u.chapter.restoreRows(u.rows); scene.messages = u.chapter.messages(); }
     for (const key of [...this.newKeys]) if (!u.keys.has(key)) { this.newKeys.delete(key); this.localize.remove(key); }
+    if (u.part !== this.scriptIndex && scene.parts[u.part]) await this.selectScript(u.part);
     this.afterScriptChange(u.pos);
-    this.ctx.setStatus(`Undone: ${u.label}`);
+    this.ctx.setStatus(`Undone: ${u.label}${u.unit ? ` (also taken out of ${u.unit.doc.fileName})` : ''}`);
   }
 
   // ---- pieces of a step: via points of a walk, pages of a line -----------------
@@ -1570,7 +1714,7 @@ export class CutsceneEditor {
     const f = this.addForm;
     const a = f.actor;
     let insertionStep = step;
-    let cmds;
+    let cmds, startIndex = null;
     this.pushUndo(`Add a step (${f.type})`);
     const undo = this.undoStack.at(-1);
     try {
@@ -1626,7 +1770,8 @@ export class CutsceneEditor {
         }
         insertAfter(this.scene, this.part, insertionStep, cmds);
       }
-      else insertBefore(this.scene, this.part, step ?? null, cmds);
+      else if (step) insertBefore(this.scene, this.part, step, cmds);
+      else startIndex = insertAtStart(this.scene, this.part, cmds); // after the added characters' own start
     } catch (err) {
       console.error(err);
       if (this.undoStack.at(-1) === undo) this.undoStack.pop();
@@ -1637,7 +1782,9 @@ export class CutsceneEditor {
       const scene=this.scene,part=this.part;this.edited.set(scene.fileName,scene);this.ctx.onChange();
       await refreshEffectDurations(scene);if(this.scene!==scene||this.part!==part)return;
     }
-    const at = where === 'after' ? this.steps.indexOf(insertionStep) + 1 : Math.max(0, this.pos);
+    const from = startIndex === null ? null : this.part.file.scripts[0].code[startIndex].at;
+    const at = from !== null ? buildTimeline(this.part).findIndex((s) => s.script === 0 && s.at >= from)
+      : where === 'after' ? this.steps.indexOf(insertionStep) + 1 : Math.max(0, this.pos);
     this.afterScriptChange(at);
     this.ctx.setStatus(`Added: ${this.describe(this.steps[this.pos])}`);
   }
@@ -1658,11 +1805,14 @@ export class CutsceneEditor {
 
   /**
    * Characters added to this scene stay in its later parts: each later part
-   * starts with them where this one leaves them (placed and shown, or hidden).
+   * starts with them where the part before it leaves them (placed and shown, or
+   * hidden). A later part whose start was changed by hand keeps it.
    */
   carryAddedCharacters() {
     const { scene } = this;
-    for (let slot = scene.original.length; slot < scene.cast.length; slot++) {
+    if (!this.part) return;
+    for (let slot = 0; slot < scene.cast.length; slot++) {
+      if (!isAddedSlot(scene, slot)) continue;
       try {
         carryAddedActor(scene, this.part, slotActor(scene, slot));
       } catch (err) {
@@ -1684,6 +1834,16 @@ export class CutsceneEditor {
     this.renderList();
     this.render();
     this.renderStepEditor();
+  }
+
+  /** A fix from Check scenes on the open part, with undo. `run(scene, part)` changes the scene. */
+  async repair(label, run) {
+    if (!this.part || !this.guardEdit()) return;
+    const entry = this.undoEntry(label);
+    await run(this.scene, this.part);
+    this.keepUndo(entry);
+    this.afterScriptChange(this.pos);
+    this.ctx.setStatus(`${label}: done. Save to keep it.`);
   }
 
   afterScriptChange(pos) {
@@ -1880,15 +2040,20 @@ export class CutsceneEditor {
       populateBattleRoles(box.querySelector('[data-side]'));
       box.querySelector('button').onclick = async () => {
         if (!this.guardEdit()) return;
+        const who = box.querySelector('[data-who]').value, side = box.querySelector('[data-side]').value;
+        const character = /^(form|custom):/.test(who) ? who : Number(who);
         try {
-          const note = await this.ctx.sync.sceneCharacterAdded(scene, this.part, null, (/^(form|custom):/.test(box.querySelector('[data-who]').value)?box.querySelector('[data-who]').value:Number(box.querySelector('[data-who]').value)), box.querySelector('[data-side]').value);
-          this.ctx.toast(note);
-          this.ctx.setStatus(note);
+          await this.addWithUndo(`Add ${this.ctx.sync.name(character)}`, async () => {
+            const note = await this.ctx.sync.sceneCharacterAdded(scene, this.part, null, character, side);
+            this.ctx.toast(note);
+            this.ctx.setStatus(note);
+            this.edited.set(scene.fileName, scene);
+            this.refreshScene(scene);
+          });
         } catch (err) {
           this.ctx.toast(err.message, true);
         }
-        this.edited.set(scene.fileName, scene);
-        this.refreshScene(scene);
+        if (this.scene === scene) this.renderStepEditor();
         this.ctx.onChange();
       };
       return;
@@ -1901,7 +2066,7 @@ export class CutsceneEditor {
     box.innerHTML = '';
     scene.cast.forEach((c, slot) => {
       const card = document.createElement('div');
-      const changed = castChanged(scene, slot);
+      const changed = castEdited(scene, slot);
       card.className = `cast-slot${changed ? ' edited' : ''}${used.has(slot) ? '' : ' unused'}`;
       const name = this.characterName(c.character);
       const generic = !c.portrait || !c.sprite;
@@ -1946,18 +2111,19 @@ export class CutsceneEditor {
 
   async addCharacter(look, side='guest') {
     if (!look || !this.guardEdit()) return;
-    let actor;
+    const name = this.characterName(look.character) ?? look.label ?? 'a character';
     try {
-      actor = await addCastRow(this.scene, look);
-      for (const part of this.scene.parts) insertBefore(this.scene, part, null, COMMANDS.hideNow(actor));
-      this.addForm.actor = actor;
-      this.edited.set(this.scene.fileName, this.scene);
-      // on the part that starts a battle, they go into the battle too (app/battlesync.js)
-      const note = await this.ctx.sync?.sceneCharacterAdded(this.scene, this.part, actor, look.character, side);
-      if (note) this.ctx.toast(note);
-      this.ctx.setStatus(note ?? `${this.characterName(look.character)} added to the cast (hidden until placed)`);
+      await this.addWithUndo(`Add ${name}`, async () => {
+        const actor = await addCastRow(this.scene, look);
+        hideInParts(this.scene, actor);
+        this.addForm.actor = actor;
+        this.edited.set(this.scene.fileName, this.scene);
+        // on the part that starts a battle, they go into the battle too (app/battlesync.js)
+        const note = await this.ctx.sync?.sceneCharacterAdded(this.scene, this.part, actor, look.character, side);
+        if (note) this.ctx.toast(note);
+        this.ctx.setStatus(note ?? `${name} added to the cast (hidden until placed)`);
+      });
     } catch (err) {
-      if(actor != null) removeAddedActor(this.scene,actor);
       this.ctx.toast(err.message, true);
     }
     this.afterScriptChange(this.pos);
@@ -2107,8 +2273,10 @@ export class CutsceneEditor {
     if (!look) return;
     const scene = this.scene;
     this.ctx.setStatus(`Copying ${this.characterName(look.character) ?? 'character'} into ${this.file.id}…`);
+    const before = this.undoEntry(`Change slot ${slot + 1}'s character`);
     try {
       await setCastLook(scene, slot, look);
+      this.keepUndo(before);
       this.edited.set(scene.fileName, scene);
       this.ctx.setStatus(`Slot ${slot + 1} is now ${this.characterName(look.character) ?? look.character}`);
     } catch (err) {
@@ -2119,19 +2287,31 @@ export class CutsceneEditor {
   }
 
   revertCast(slot) {
-    revertCastSlot(this.scene, slot);
+    if (!this.guardEdit()) return;
+    const scene = this.scene, added = isAddedSlot(scene, slot), actor = slotActor(scene, slot), name = this.speaker(actor);
+    this.ctx.sync?.linkScene(scene);
+    const link = added && this.ctx.sync?.pairs.find((p) => p.file === scene.fileName && p.actor === actor && p.sceneAdded && p.doc.units.includes(p.unit));
+    // lines during the battle are the unit's while they still fight there
+    const lines = scene.parts.filter((part) => !(link && duringBattle(scene, part))).reduce((n, part) => n + buildTimeline(part).filter((s) => s.kind === 'talk' && s.actor === actor).length, 0);
+    if (added && lines && !confirm(`Take ${name} out of this scene?\n\nTheir steps and ${lines} line${lines === 1 ? '' : 's'} go with them. Undo puts them back.`)) return;
+    this.pushUndo(added ? `Remove ${name}` : `Revert slot ${slot + 1}`);
+    revertCastSlot(scene, slot, { stillInBattle: !!link });
+    this.edited.set(scene.fileName, scene);
+    this.ctx.setStatus(added ? `${name} is no longer in this scene.${link ? ` They are still in the battle (${link.doc.fileName}): remove them there too if they shouldn't fight.` : ''}` : `Slot ${slot + 1} is the game's own character again.`);
     this.afterCastChange();
   }
 
   afterCastChange() {
-    this.undoStack.length = 0;
     if (!sceneDirty(this.scene)) this.edited.delete(this.scene.fileName);
+    this.rebuildSteps();
+    this.pos = Math.min(this.pos, this.steps.length - 1);
     this.ctx.onChange();
     this.renderHeader();
     this.renderCast();
     this.renderLines();
     this.renderList();
     this.render();
+    this.renderStepEditor();
   }
 
   showPanel(name) {
@@ -2159,9 +2339,16 @@ export class CutsceneEditor {
     return out;
   }
 
-  /** New lines go into every language's text file, so no language is missing them. */
-  async otherLanguageFiles() {
-    if (!this.newKeys.size && !this.repairedKeys.size) return [];
+  /**
+   * New lines go into every language's text file, so no language is missing them. A line of
+   * the project's own that was reworded since (`before`: key -> its bytes in the saved file)
+   * is reworded in the languages that still have the earlier wording; a translation typed
+   * for a language stays.
+   */
+  async otherLanguageFiles(before = new Map()) {
+    const reworded = [...(this.localize?.changes ?? [])].filter(([key, change]) => change && before.get(key) && !this.newKeys.has(key) && AUTHORED_LINE.test(key)
+      && decodeForEdit(before.get(key)).text !== decodeForEdit(change.bytes).text);
+    if (!this.newKeys.size && !this.repairedKeys.size && !reworded.length) return [];
     const have = new Set((await source.list('localize')).map((f) => f.name));
     const out = [];
     for (const lang of LANGUAGES) {
@@ -2169,10 +2356,17 @@ export class CutsceneEditor {
       const file = await LocalizeFile.load(lang);
       // A line typed again after it went missing here: other languages keep their own text.
       const keys = [...this.newKeys, ...[...this.repairedKeys].filter((key) => !this.newKeys.has(key) && !file.has(key))];
-      if (!keys.length) continue;
+      const defaultLines = (key) => ({RETREAT:DEFAULT_LINE,GUEST_DEATH:DEATH_LINE,RECRUIT:JOIN_LINE})[/^SCENARIO_[^_]+_(RETREAT|GUEST_DEATH|RECRUIT)_/.exec(key)?.[1]];
+      const stale = reworded.filter(([key]) => {
+        if (!file.has(key)) return false;
+        const old = decodeForEdit(before.get(key)).text, own = decodeForEdit(file.get(key)).text, defaults = defaultLines(key);
+        return own === old || (defaults && old === defaults[this.localize.lang] && own === (defaults[lang] ?? defaults['en-us']));
+      });
+      if (!keys.length && !stale.length) continue;
+      for (const [key, change] of stale) file.set(key, change.bytes);
       for (const key of keys) {
         const retreat = /^(SCENARIO_[^_]+_)(RETREAT|GUEST_DEATH|RECRUIT)_/.exec(key);
-        const defaults = {RETREAT:DEFAULT_LINE,GUEST_DEATH:DEATH_LINE,RECRUIT:JOIN_LINE}[retreat?.[2]];
+        const defaults = defaultLines(key);
         let bytes = this.localize.get(key);
         if (retreat && decodeForEdit(bytes).text === defaults[this.localize.lang])
           bytes = encodeFromEdit(defaults[lang] ?? defaults['en-us'], decodeForEdit(file.get(STYLE_LINE)).info);
@@ -2192,9 +2386,11 @@ export class CutsceneEditor {
     const files = [];
     // Stats & Values keeps its own copy of this text file (names) and may have saved since
     // this one was loaded: write only this page's edits on top of the file as it is now.
-    const text = this.localize?.dirty ? this.localize.applyTo(await LocalizeFile.load(this.localize.lang)) : null;
+    const disk = this.localize?.dirty ? await LocalizeFile.load(this.localize.lang) : null;
+    const before = new Map(disk ? [...this.localize.changes.keys()].filter((key) => disk.has(key)).map((key) => [key, disk.get(key)]) : []);
+    const text = disk && this.localize.applyTo(disk);
     const dirty = this.dirtyFiles().map((f) => (f === this.localize ? text : f));
-    for (const f of [...dirty, ...await this.otherLanguageFiles()]) files.push({ path: f.path, bytes: await f.encode(), originalSize: f.dat.originalSize, dat:f.dat });
+    for (const f of [...dirty, ...await this.otherLanguageFiles(before)]) files.push({ path: f.path, bytes: await f.encode(), originalSize: f.dat.originalSize, dat:f.dat });
     const saved = await saveDataFiles(files);
     this.undoStack.length = 0;
     for (const c of this.chapterFiles) forgetChapter(c.chapter);
@@ -2214,6 +2410,7 @@ export class CutsceneEditor {
     for (const l of VOICE_LANGS) if (this.voices.get(l)?.dirty) this.voices.set(l, await VoiceIndex.load(l));
     const reopen = this.scene && this.edited.has(this.scene.fileName);
     this.edited.clear();
+    this.ctx.sync?.scenesSaved();
     if (reopen) await this.openScene(this.file);
     else if (this.scene) { this.renderLines(); this.render();this.afterEvents.render($('#cs-after')); }
     return saved;

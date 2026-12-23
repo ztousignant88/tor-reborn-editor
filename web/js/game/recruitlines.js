@@ -1,5 +1,7 @@
+import {speakerFor,speakerUnitName} from './unitspeakers.js';
 import {outcomeOf} from './battlerules.js';
-import {addVictoryLines} from './victorylines.js';
+import {battleFlow} from './battleendings.js';
+import {addVictoryLines,silentVictories} from './victorylines.js';
 import {addEventPart, buildTimeline, COMMANDS, insertBefore} from './cutscene.js';
 import {addSurvivorJoin} from './survivorjoins.js';
 import {STYLE_LINE} from './battleretreats.js';
@@ -33,7 +35,7 @@ export async function addJoinLines(scene, ids, name, actor, loc) {
   if(!style)throw new Error('The battle dialogue text table is unavailable.');
   const bytes=encodeFromEdit(JOIN_LINE[loc.lang]??JOIN_LINE['en-us'],decodeForEdit(style).info);
   const added=new Set(ids.flatMap(id=>[id,0x8000+id]));
-  const newText=!loc.has(key), msg=chapter.addMessage(name,[key]);
+  const newText=!loc.has(key), msg=chapter.addMessage(speakerFor(name),[key]);
   try {
     for(const r of records){
       const part=await addEventPart(scene,r);
@@ -51,13 +53,27 @@ export async function addJoinLines(scene, ids, name, actor, loc) {
   }
 }
 
-export async function addSpeakingJoin(scene,scope,name,actor,donor,loc,enemy=false){
-  const chapter=scene.chapterFile, bank=chapter.invocationBank();
-  if(enemy && scope.ends.length){
-    const stage=scope.ends[0],records=chapter.allRecords().filter(r=>r.stage===stage.stage&&r.battleStage===stage.battleStage);
-    const roots=records.filter(r=>chapter.triggers.entries.get(r.invk)?.some(t=>t.group===2)&&outcomeOf(chapter,records,r)==='victory');
-    if(roots.length)scope={...scope,ends:roots,beforeContinuation:true};
+// A defeated enemy may have left the field by the end of the story chain, so their
+// offer directly follows the victory step. Endings no such step leads to keep theirs.
+function enemyEnds(chapter,scope){
+  const {live,ends}=battleFlow(chapter,scope.battle),records=chapter.allRecords().filter(r=>r.stage===scope.battle.stage);
+  const leaving=new Set(ends.map(r=>r.i)), silent=silentVictories(chapter,scope.battle.stage);
+  const won=new Set(records.filter(r=>live.has(r.i)&&!silent.has(r.scene)&&chapter.triggers.entries.get(r.invk)?.some(t=>t.group===2)&&
+    outcomeOf(chapter,records,r,leaving)==='victory').map(r=>r.scene));
+  const roots=records.filter(r=>won.has(r.scene)&&r.nextOther!==3); // with every branch of the step
+  if(!roots.length)return scope;
+  const reached=new Set(),queue=[...roots];
+  while(queue.length){
+    const r=queue.pop();if(reached.has(r.i))continue;reached.add(r.i);
+    if(r.nextScene&&!r.nextOther)queue.push(...records.filter(n=>n.scene===r.nextScene));
   }
+  return {...scope,ends:[...roots,...scope.ends.filter(r=>!reached.has(r.i))],beforeContinuation:true};
+}
+
+/** `linked`: scene parts that battles are linked to (battle_links.json). They keep their numbers. */
+export async function addSpeakingJoin(scene,scope,name,actor,donor,loc,enemy=false,linked=new Set()){
+  const chapter=scene.chapterFile, bank=chapter.invocationBank();
+  if(enemy && scope.ends.length)scope=enemyEnds(chapter,scope);
   const original=scope.ends.map(r=>[r.i,chapter.records[r.i].slice()]);
   const count=chapter.records.length, invocation=bank.nextId(), dirty=bank.dirty, edited=chapter.edited;
   const resources=new Set(scene.entries.map(e=>e.id));
@@ -66,10 +82,10 @@ export async function addSpeakingJoin(scene,scope,name,actor,donor,loc,enemy=fal
   try {
     const style=loc.get(STYLE_LINE);
     if(!style)throw new Error('The battle dialogue text table is unavailable.');
-    const record=scope.ends[0],key=joinKey(scene,record.stage,ids[0],name);
+    const record=scope.battle,key=joinKey(scene,record.stage,ids[0],name);
     const bytes=encodeFromEdit(JOIN_LINE[loc.lang]??JOIN_LINE['en-us'],decodeForEdit(style).info);
-    msg=chapter.addMessage(name,[key]);
-    const result=addVictoryLines(scene,record,actor,msg,ids,enemy);
+    msg=chapter.addMessage(speakerFor(name),[key]);
+    const result=addVictoryLines(scene,record,actor,msg,ids,enemy,linked);
     if(!result.covered){
       chapter.removeMessage(msg);
       return {ids,warning:'Recruitment offer added. This battle has no supported action-end victory script for a spoken line.'};
@@ -105,14 +121,12 @@ export function recruitmentLines(scene){
   const prefix=`SCENARIO_${scene.chapter.prefix.toUpperCase()}_RECRUIT_${stage}_`, messages=new Map();
   for(const row of chapter.rows){
     const key=new TextDecoder().decode(row.key);
-    if(key.startsWith(prefix))messages.set(row.msg,{key,name:row.speaker});
+    if(key.startsWith(prefix))messages.set(row.msg,{key,name:speakerUnitName(row.speaker)??row.speaker});
   }
   if(!messages.size)return [];
-  const active=new Set(chapter.allRecords().filter(r=>{
-    if(r.stage!==stage||!(r.flags&128))return false;
-    const rule=chapter.triggers.entries.get(r.invk)?.find(t=>t.group===2);
-    return !rule?.conditions.some(c=>c.op===0x37&&rule.conditions.some(a=>a.op===0x3c&&a.args[1]===c.args[1]));
-  }).map(r=>r.scene));
+  // By scene: a branched step holds its rule on one of its rows.
+  const off=silentVictories(chapter,stage);
+  const active=new Set(chapter.allRecords().filter(r=>r.stage===stage&&(r.flags&128)&&!off.has(r.scene)).map(r=>r.scene));
   const used=new Set();
   for(const part of scene.parts){
     if(active.has(part.entryId))for(const msg of spokenMessages(part)){

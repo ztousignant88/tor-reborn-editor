@@ -31,6 +31,7 @@ import {genericRoster,makeGeneric} from './game/genericroster.js';
 import {installCharacterPickers} from './ui/characterpickers.js';
 import {loadCastIndex,actorSlot} from './game/cutscene.js';
 import {installVersus, versusSettings} from './app/versus.js';
+import {SceneCheck} from './app/scenecheck.js';
 const RELOAD_HINT = /\b[Rr]eload\b|[Rr]ebuild (?:the preview|before)/; // see offerReload
 
 const $ = (sel) => document.querySelector(sel);
@@ -791,7 +792,7 @@ async function addCharacter(character) {
     state.slot = slot;
     const start = sync.startOf(doc);
     const scene = start && sync.pairs.find((p) => p.doc === doc && p.unit === doc.units[slot])?.sceneAdded;
-    toast(`${sync.name(character)} added as slot ${slot} (${SIDES[side].label.toLowerCase()}), on the field${scene ? `, and standing there in ${start.file.replace('.dat', '')} (the scene before the battle)` : ''}. The battle's ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count went up by 1.`);
+    toast(`${sync.name(character)} added as slot ${slot} (${SIDES[side].label.toLowerCase()}), on the field${scene ? `, and standing there in ${start.file.replace('.dat', '')} (the scene before the battle)` : ''}. The battle's ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count went up by 1.${sync.setupNote()}`);
   } catch (err) {
     toast(err.message, true);
   }
@@ -824,7 +825,7 @@ async function addGeneric(key){
   const doc=state.doc;
   try{
     await renderGenericPicker();const group=genericChoices.find(g=>g.key===key),side=SIDES[$('#add-side').value];
-    if(side.recruit || side.retreat)throw new Error('This battle role needs a named character. Use Add special character, or select a regular role for a generic.');
+    if(side.recruit || side.retreat || side.army)throw new Error('This battle role needs a named character. Use Add special character, or select a regular role for a generic.');
     const units=doc.unitSlots().map(s=>doc.row(s)),near=units.find(r=>readField(r,FIELD.team)===side.team)||units[0];
     const [x,y]=freeTileNear(near?readField(near,FIELD.x):0,near?readField(near,FIELD.z):0);
     if(state.grid&&(!state.grid.tileAt(x,y)||state.grid.tileAt(x,y).object))throw new Error('No free tile found on this map.');
@@ -1040,7 +1041,7 @@ function ensureCutscenes() {
 
 // Battles and the cutscenes that start them, kept in step (app/battlesync.js)
 const sync = new BattleSync({
-  catalog, history, battles: () => state.battles ?? [], cutscenes: async () => ensureCutscenes(), tables: () => state.tables,
+  catalog, history, battles: () => state.battles ?? [], cutscenes: async () => ensureCutscenes(), openCutscenes: () => cutscenes, tables: () => state.tables,
   freeTile: (doc, x, y) => freeTileIn(doc, x, y), toast, setStatus, onChange: updateToolbar,
   // A project character's own unit name (Others → Unit names), reused when it already exists. 0 if it can't be made.
   characterUnitName: async name => {
@@ -1050,6 +1051,18 @@ const sync = new BattleSync({
     catch (error) { toast(`${name} keeps the copied unit name: ${error.message}`, true); return 0; }
   },
 });
+
+// Likely mistakes in the changed cutscenes: the Check scenes button and Apply project
+const sceneCheck = new SceneCheck({
+  sync, catalog, battles: () => state.battles ?? [], tables: () => state.tables, info: () => state.info, toast, setStatus,
+  cutscenes: async ({ show = false } = {}) => {
+    ensureCutscenes();
+    if (show && state.mode !== 'cutscenes') await $('#modes button[data-mode="cutscenes"]').onclick();
+    else await cutscenes.open();
+    return cutscenes;
+  },
+});
+$('#cs-check').onclick = () => sceneCheck.open().catch((err) => { console.error(err); setStatus(`Check scenes: ${err.message}`, true); });
 
 const modeButtons = document.querySelectorAll('#modes button[data-mode], #integrated-mods-btn');
 function highlightMode(mode) {
@@ -1215,7 +1228,7 @@ function updateToolbar() {
     : uiText('Save to the game (Ctrl+S)');
   const dataHistory = state.mode === 'data';
   const battleHistory = state.mode === 'battles';
-  $('#undo').disabled = !(dataHistory ? dataEditor?.dataUndo.length : battleHistory && history.done.length);
+  $('#undo').disabled = !(dataHistory ? dataEditor?.dataUndo.length : state.mode === 'cutscenes' ? cutscenes?.canUndo() : battleHistory && history.done.length);
   $('#redo').disabled = !(dataHistory ? dataEditor?.dataRedo.length : battleHistory && history.undone.length);
 }
 
@@ -1241,6 +1254,7 @@ function save(options) {
 async function savePending({ quiet = false } = {}) {
   try {
     await sync.finishPending();
+    await sync.syncNewJoins();
     for (const doc of state.battles.filter((doc) => doc.dirty)) await sync.ensureAddedUnitsLoad(doc, battleLimit());
   } catch (err) {
     toast(`Save failed: ${err.message}`, true);
@@ -1346,6 +1360,8 @@ const projects = new Projects({
   },
   pending: () => pendingChanges(),
   save, finishSave: () => saveInProgress, restore,
+  // A check that fails must not keep anyone from applying.
+  checkScenes: (project) => sceneCheck.beforeApply(project).catch((err) => { console.error(err); return true; }),
   leave: () => { leaving = true; },
   closeMenu: () => showMenu('files', false),
   toast, setStatus,
@@ -1361,6 +1377,7 @@ $('#remove-unit').onclick = () => removeUnit(state.slot);
 $('#save').onclick = () => save();
 function undoOrRedo(redo = false) {
   if (state.mode === 'data') dataEditor?.stepDataHistory(redo);
+  if (state.mode === 'cutscenes' && !redo) cutscenes?.undoLast().catch((err) => toast(err.message, true));
   if (state.mode === 'battles') {
     afterHistory(redo ? history.redo() : history.undo());
     renderAll();
@@ -1465,7 +1482,7 @@ document.addEventListener('keydown', (e) => {
   const typing = !!document.activeElement?.closest('input, select, textarea, [contenteditable]:not([contenteditable="false"])');
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (!typing && mod && (key === 'z' || key === 'y') && (state.mode === 'battles' || state.mode === 'data')) {
+  if (!typing && mod && (key === 'z' || key === 'y') && ['battles', 'data', 'cutscenes'].includes(state.mode)) {
     e.preventDefault();
     undoOrRedo(key === 'y' || e.shiftKey);
     return;

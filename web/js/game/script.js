@@ -77,7 +77,8 @@ export function parseScriptFile(d) {
 // file (header TotalSize grows), so no other section moves and no other
 // offset needs fixing. Inside the script, function starts after the edit and
 // jump-table targets at or after it shift with the code; the old copy of the
-// code is left unused.
+// code is left unused. Code already at the end is rewritten where it is, and
+// compactScript drops the unused copies when the scene is saved.
 
 /** Bytes for `native(args...)`: each argument pushed as an i16 immediate, then CallAndPopA. */
 export function encodeCall(native, args) {
@@ -123,13 +124,14 @@ export function spliceCode(d, si, index, deleteCount, insert = new Uint8Array(0)
   code.set(d.subarray(codeOffset, codeOffset + start), 0);
   code.set(insert, start);
   code.set(d.subarray(codeOffset + end, codeOffset + o), start + insert.length);
-  const newTotal = total + code.length;
+  const base = codeOffset + o === total && codeOffset > v.getUint32(0x4c, true) ? codeOffset : total;
+  const newTotal = base + code.length;
   const out = new Uint8Array((newTotal + 1 + 15) & ~15);
-  out.set(d.subarray(0, total), 0);
-  out.set(code, total);
+  out.set(d.subarray(0, base), 0);
+  out.set(code, base);
   const w = view(out);
   w.setUint32(0x04, newTotal, true);
-  w.setUint32(h + 8, total, true);
+  w.setUint32(h + 8, base, true);
   w.setInt32(h + 12, codeCount - deleteCount + instructionCount(insert), true);
   const move = (x) => (x >= end ? x + shift : x >= start ? start : x);
   const fnTable = w.getUint32(h + 16, true);
@@ -144,6 +146,48 @@ export function spliceCode(d, si, index, deleteCount, insert = new Uint8Array(0)
     const j = w.getUint32(p, true);
     if (j >= start) w.setUint32(p, j === start && deleteCount === 0 ? j + shift : move(j), true); // jumps (e.g. "skip scene") pass over new code
   }
+  return out;
+}
+
+/**
+ * The same script file without the unused code copies earlier edits left behind.
+ * The game's files keep all code before the strings; what follows them is code
+ * spliceCode wrote. Returns `d` itself when there is nothing to drop, or when
+ * anything else sits after the strings.
+ */
+export function compactScript(d) {
+  const v = view(d), u32 = (o) => v.getUint32(o, true);
+  const total = u32(0x04), table = u32(0x18), strings = u32(0x4c), count = v.getInt32(table, true);
+  let end = strings;
+  const string = (o) => { let e = strings + o; while (e < total && d[e]) e++; end = Math.max(end, e + 1); };
+  const heads = Array.from({ length: count }, (_, k) => table + 4 + k * 48);
+  for (const h of heads) {
+    string(u32(h));
+    const functions = u32(h + 16);
+    for (let k = 0; k < v.getInt32(functions, true); k++) string(u32(functions + 4 + k * 8));
+  }
+  const after = (o) => o >= end && o < total;
+  for (let o = 0x08; o < 0x64; o += 4) if (o !== 0x50 && after(u32(o))) return d;
+  for (const h of heads) for (let o = 16; o < 48; o += 4) if (after(u32(h + o))) return d;
+  const codes = heads.filter((h) => u32(h + 8) >= end).map((h) => {
+    const at = u32(h + 8), n = v.getInt32(h + 12, true);
+    let o = at;
+    for (let k = 0; k < n; k++) o += hasImmediate(d[o]) ? 3 : 1;
+    return { h, at, length: o - at };
+  }).sort((a, b) => a.at - b.at);
+  if (!codes.length || codes.some((c, i) => i && c.at < codes[i - 1].at + codes[i - 1].length)) return d;
+  const base = Math.min(codes[0].at, (end + 15) & ~15);
+  const newTotal = codes.reduce((n, c) => n + c.length, base);
+  if (newTotal >= total) return d;
+  const out = new Uint8Array((newTotal + 1 + 15) & ~15), w = view(out);
+  out.set(d.subarray(0, base), 0);
+  let to = base;
+  for (const c of codes) {
+    out.set(d.subarray(c.at, c.at + c.length), to);
+    w.setUint32(c.h + 8, to, true);
+    to += c.length;
+  }
+  w.setUint32(0x04, newTotal, true);
   return out;
 }
 

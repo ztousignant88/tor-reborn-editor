@@ -3,6 +3,7 @@
 import {view} from '../lib/pakd.js';
 import {encodeTask,rewardTask} from './scenetasks.js';
 import {survivorBranches} from './survivorjoins.js';
+import {battleFlow} from './battleendings.js';
 export function afterScope(chapter,record,mode='scene'){
   if(!record)return {records:[],ends:[],reason:'This selection has no chapter story record.'};
   const all=chapter.allRecords(),same=all.filter(r=>r.stage===record.stage),seen=new Set(),records=[],ends=[];
@@ -25,15 +26,17 @@ export function afterScope(chapter,record,mode='scene'){
     if(!next.length){ends.push(r);return;}for(const n of next)walk(n);
   };
   if(mode==='battle'){
-    const exits=same.filter(r=>r.battleStage===record.battleStage&&[1,2].includes(r.nextOther));
-    if(!record.battleStage||!exits.length)return {records:[],ends:[],reason:'No recorded battle return to the world map or dungeon map was found for this selection.'};
+    if(!record.battleStage)return {records:[],ends:[],reason:'This part of the story does not start a battle.'};
+    let exits=battleFlow(chapter,record).ends;
+    if(!exits.length)exits=same.filter(r=>r.battleStage===record.battleStage&&[1,2].includes(r.nextOther));
+    if(!exits.length)return {records:[],ends:[],reason:'The story has no victory step for this battle: the game ends it by itself. Nobody can join and nothing can be given at its end.'};
     // Show the existing closing tasks/joins, without treating opening guests
     // and turn-triggered dialogue as post-battle recruitment.
     const back=r=>{if(seen.has(r.i))return;seen.add(r.i);records.push(r);if((r.flags&128)&&!dialogueOffers.has(r.scene))return;for(const p of same.filter(p=>p.nextScene===r.scene&&!p.nextOther))back(p);};
     for(const r of exits){ends.push(r);back(r);}
   }else for(const r of same.filter(r=>r.scene===record.scene))walk(r);
   const unique=[...new Map(ends.map(r=>[r.i,r])).values()];
-  return {records,ends:unique,dialogueOffers,reason:unique.length?'':'The linked sequence has no terminal step (a loop or unsupported link).'};
+  return {records,ends:unique,dialogueOffers,battle:mode==='battle'?record:null,reason:unique.length?'':'The linked sequence has no terminal step (a loop or unsupported link).'};
 }
 export function endingEvents(chapter,scope){
   const out=[];

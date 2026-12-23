@@ -388,6 +388,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._list()
             if route == "/api/file":
                 return self._read_file()
+            if route == "/api/file-base":
+                return self._read_file_base()
             if route == "/api/file-batch":
                 return self._read_file_batch()
             if route == "/api/maps":
@@ -798,6 +800,33 @@ class Handler(SimpleHTTPRequestHandler):
         if tracked:
             self.send_header("X-TOR-File-Scope", scope)
             self.send_header("X-TOR-File-Revision", token)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_file_base(self):
+        """The game's own version of a file the open project changed (204 when the file shown is that already).
+
+        The cutscene editor compares a saved scene with it to know which characters the project added.
+        """
+        path = self.config.resolve(self._query().get("path", ""))
+        rel, name, data = self.config.rel(path), self.config.open_project(), None
+        backup = self.config.backup_root / rel
+        if name:
+            if (self.config.project_dir(name) / "files" / rel).is_file():
+                entry = self.config.project(name).get("files", {}).get(rel) or {}
+                data = project_merge.find_base(self.config, rel, entry.get("base"))
+                if data is None and entry.get("base") is not None:
+                    data = backup.read_bytes() if backup.is_file() else None
+        elif backup.is_file():
+            data = backup.read_bytes()
+        if data is None:
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 

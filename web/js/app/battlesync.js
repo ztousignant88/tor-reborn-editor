@@ -25,18 +25,20 @@ import { previewWeapons } from '../game/weaponactions.js';
 import { ALLY_TEAM, STAGE_SIDES, changeStageCount, stageCounts } from '../game/battledata.js';
 import { parsePakd } from '../lib/pakd.js';
 import {
-  COMMANDS, addCastRow, addedActorEnd, clearActorStart, insertBefore, isAddedSlot, loadCastIndex, loadCutscene, removeAddedActor, setActorStart, setCastStart,
-  slotActor, sceneRecord, loadChapter,
+  actorSetup, addCastRow, addedActorEnd, hideInParts, isAddedSlot, loadCastIndex, loadCutscene, matchesSnapshot, removeAddedActor,
+  removeSceneUnit, restoreScripts, setActorEnd, setActorStart, setCastStart, slotActor, sceneRecord, loadChapter, snapshotScripts,
 } from '../game/cutscene.js';
 import {SIDES} from '../game/battleroles.js';
 import {afterScope} from '../game/afterevents.js';
 import {placedJoin,survivorDonor} from '../game/survivorjoins.js';
 import {addSpeakingJoin,hasJoinLine} from '../game/recruitlines.js';
 import {unitCopy,setUnitCopy} from '../game/cutscene.js';
-import {noteCopy} from '../game/unitcopies.js';
+import {joinRow,noteCopy,recruitSettings} from '../game/unitcopies.js';
 import {view} from '../lib/pakd.js';
 import {existingRetreat, setRetreatHP} from '../game/battleretreats.js';
 import {guestDeath,setDeathPlacement} from '../game/guestdeaths.js';
+import {openingStep,opensBattle} from '../game/battleendings.js';
+import { source } from '../game/source.js';
 import { newUnit } from './battles.js';
 import { sceneBattleUses, battleStartActors } from '../game/battlepreview.js';
 
@@ -59,6 +61,8 @@ export class BattleSync {
     // { catalog, history, battles(), cutscenes() (async, creates the editor), tables(), freeTile(doc, x, y), toast, setStatus, onChange }
     this.ctx = ctx;
     this.pairs = []; // { doc, unit, file, part, actor, sceneAdded }
+    this.linked = new WeakSet(); // scenes whose saved links were read (linkScene)
+    this.ownScenes = new Map(); // scene file -> does the project hold its own copy
     this.characterRows = null;
     this.pending = new Set();
   }
@@ -138,6 +142,59 @@ export class BattleSync {
     for (const change of changes) await changeStageCount(...change);
   }
 
+  // ---- links found again after a save or in a reopened project ----------------
+  /**
+   * Characters this project added both to a battle and to the cutscene that starts it, read
+   * back from the saved files: the scene has them as an added cast member, or its start part
+   * begins with the place-and-show the editor writes for an added unit.
+   */
+  linkScene(scene) {
+    if (this.linked.has(scene)) return;
+    this.linked.add(scene);
+    // links to an earlier copy of this scene carry on with this one; only their positions are read again
+    for (const part of scene.parts) {
+      const setups = scene.castEntry ? null : actorSetup;
+      if (setups && scene.game.parts.has(part.entryId) && scene.game.parts.get(part.entryId).length === part.data.length) continue; // as in the game
+      const docs = this.ctx.battles().filter((d) => this.startsOf(d).some((s) => s.file === scene.fileName && s.part === part.entryId));
+      for (const doc of docs) for (const slot of doc.unitSlots()) {
+        const unit = doc.units[slot], actor = this.sceneActor(scene, unit);
+        if (actor === null || this.pairs.some((p) => p.unit === unit && p.file === scene.fileName && p.part === part.entryId)) continue;
+        if (setups && !setups(part, actor)?.shown) continue;
+        const end = addedActorEnd(scene, part, actor);
+        if (!end?.shown) continue;
+        this.pairs.push({ doc, unit, file: scene.fileName, part: part.entryId, actor, sceneAdded: true, noCast: !scene.castEntry, saved: true, end: JSON.stringify(end) });
+      }
+    }
+  }
+
+  /** The actor number an added battle unit has in this scene, or null when the scene has not been given them. */
+  sceneActor(scene, unit) {
+    const sheet = readField(unit.row, FIELD.template);
+    if (!scene.castEntry) return sheet || null;
+    const character = this.projectCharacter(sheet)?.template ?? readField(unit.row, FIELD.name);
+    const slot = character ? scene.cast.findIndex((c, i) => isAddedSlot(scene, i) && c.character === character && c.portrait) : -1;
+    return slot < 0 ? null : slotActor(scene, slot);
+  }
+
+  /** The link between a battle unit and the scene that starts the battle, or null. */
+  async linkOf(doc, unit) {
+    const known = () => this.pairs.find((x) => x.doc === doc && x.unit === unit && x.sceneAdded) ?? null;
+    if (known()) return known();
+    const start = this.startOf(doc);
+    if (!start) return null;
+    if (!this.ownScenes.has(start.file)) {
+      const cs = this.ctx.openCutscenes?.();
+      const own = cs?.edited.has(start.file) || !!(await source.readBase(`event/scene/${start.file}`));
+      this.ownScenes.set(start.file, own);
+    }
+    if (!this.ownScenes.get(start.file)) return null; // the project never changed that scene
+    this.linkScene((await this.sceneFor(start.file)).scene);
+    return known();
+  }
+
+  /** Scene files were saved or reloaded: ask again which ones the project holds. */
+  scenesSaved() { this.ownScenes.clear(); }
+
   // ---- characters -----------------------------------------------------------
   /** character -> { doc, unit }: the character's row in the lowest-numbered battle file that has one. */
   characters() {
@@ -173,6 +230,9 @@ export class BattleSync {
 
   projectCharacter(key){return this.ctx.tables()?.customCharacters.find(c=>key===customKey(c)||Number(key)===c.template)??null;}
 
+  /** " Their class, gear and skills are as in …" for a created character's new unit, else ''. */
+  setupNote() { return this.setupFrom ? ` Class, gear and skills are as in ${this.setupFrom.fileName}.` : ''; }
+
   name(character) {
     const form=this.specialForms().get(character);if(form)return form.label;
     const name=this.ctx.tables()?.unitName(character)||`Character ${character}`,src=this.characters().get(character),template=src&&readField(src.unit.row,FIELD.template);
@@ -185,7 +245,9 @@ export class BattleSync {
   /** A row for `character` in battle `doc` on `side` (see SIDES and the top of this file). */
   makeUnit(doc, character, pos, side = 'guest') {
     const want = SIDES[side] ?? SIDES.guest;
-    const src = this.characters().get(character)??this.specialForms().get(character);
+    const created = this.projectCharacter(character);
+    const src = created ? characterDonor(created, this.ctx.battles(), doc) : this.characters().get(character)??this.specialForms().get(character);
+    this.setupFrom = src?.setup ?? null; // the battle a created character's class and gear were copied from
     if (!src) throw new Error(`${this.name(character)} has no unit in any battle file to copy`);
     const row = src.unit.row.slice();
     const set = (fd, v) => row.set(encodeField(fd, v), fd.offset);
@@ -201,7 +263,8 @@ export class BattleSync {
     const ai = readField(src.unit.row,FIELD.ai) || readField(like?.row ?? row,FIELD.ai)
       || units.map(u=>readField(u.row,FIELD.ai)).find(Boolean) || 1;
     set(FIELD.ai, want.ai ? ai : 0);
-    row[0x19] = 0; // Battle placement uses the selected sheet, including its control profile.
+    // The selected sheet, including its control profile, or the army's own unit of that sheet.
+    set(FIELD.useArmyUnit, !!want.army);
     const levels = units.filter((u) => readField(u.row, FIELD.team) !== ALLY_TEAM).map((u) => readField(u.row, FIELD.levelBase)).filter((l) => l > 0);
     if (levels.length) set(FIELD.levelBase, Math.max(1, Math.round(levels.reduce((a, b) => a + b, 0) / levels.length)));
     const ally = units.find((u) => readField(u.row, FIELD.team) === want.team) ?? units[0];
@@ -253,9 +316,11 @@ export class BattleSync {
       if (!first && p?.autoDeath) this.updateDeathPlacement(p,forward);
       if (first || !p?.sceneAdded) return;
       // undo / redo also takes them out of, or puts them back in, the cutscene
-      this.track((forward ? this.placeInScene(p) : this.takeOutOfScene(p)).catch((err) => this.ctx.toast(err.message, true)));
+      this.track((forward ? this.putBackInScene(p) : this.takeOutOfScene(p)).catch((err) => this.ctx.toast(err.message, true)));
     });
     first = false;
+    this.lastAdded = { doc, unit };
+    if (p?.autoJoin) p.autoJoin.base = unit.row.slice();
     if (p && !pair) await this.track(this.placeInScene(p).catch((err) => {
       this.ctx.toast(`Added to battle. Could not place the character in ${p.file}: ${err.message}`, true);
     }));
@@ -287,7 +352,7 @@ export class BattleSync {
       }
       return;
     }
-    const opening=role.deathLine && chapter.allRecords().find(r=>r.stage===record.stage&&r.scene===p.part&&r.battleStage===record.battleStage);
+    const opening=role.deathLine && openingStep(chapter,record,p.part);
     if(role.deathLine&&!opening)throw new Error('Choose the opening of the linked story battle for guest dialogue.');
     const scope = role.recruit && afterScope(chapter,record,'battle');
     if (role.recruit&&!scope.ends.length) throw new Error(scope.reason);
@@ -301,8 +366,9 @@ export class BattleSync {
       p.autoDeath={name,template,opening:opening.scene,stage:opening.stage};
     }
     if(!role.recruit)return;
+    const linked=new Set(this.ctx.battles().flatMap(d=>this.startsOf(d)).filter(s=>s.file===p.file).map(s=>s.part));
     let dialogue;
-    try { dialogue=await addSpeakingJoin(scene,scope,name,template,{file,...donor},cs.localize,role.team===2); }
+    try { dialogue=await addSpeakingJoin(scene,scope,name,template,{file,...donor},cs.localize,role.team===2,linked); }
     catch(error){
       if(p.autoDeath)setDeathPlacement(guestDeath(scene,opening,name,template),false);
       throw error;
@@ -314,6 +380,27 @@ export class BattleSync {
     cs.edited.set(scene.fileName,scene); cs.chapterFiles.add(chapter);
     if(cs.scene===scene){cs.renderLines();cs.renderList();}
     this.ctx.onChange();
+  }
+
+  /**
+   * Before Save: a guest added since the last one was copied for its recruitment
+   * when it was placed. Bring what was edited in Battles after that into the copy.
+   * (Later edits are carried over by unitcopies.js syncCopies.)
+   */
+  async syncNewJoins() {
+    for (const p of this.pairs) {
+      const join = p.autoJoin;
+      if (!join?.base || p.unit.orig || !p.doc.units.includes(p.unit)) continue;
+      const {cs,scene} = await this.sceneFor(p.file), data = unitCopy(scene,join.file)?.slice();
+      const row = joinRow(data,join);
+      if (!row) continue;
+      const next = recruitSettings(row,p.unit.row,join.base);
+      join.base = p.unit.row.slice();
+      if (next.every((b,i) => b === row[i])) continue;
+      row.set(next);
+      setUnitCopy(scene,join.file,data); noteCopy(join.file,scene.fileName);
+      cs.edited.set(scene.fileName,scene);
+    }
   }
 
   updateJoinPlacement(p,present) {
@@ -369,6 +456,8 @@ export class BattleSync {
   async sceneFor(file) {
     const cs = await this.ctx.cutscenes();
     const scene = cs.edited.get(file) ?? (cs.scene?.fileName === file ? cs.scene : await loadCutscene(file));
+    scene.chapterFile ??= await loadChapter(scene.chapter); // the order of its parts in the story
+    this.linkScene(scene); // before any edit: who stands where they do in the battle
     return { cs, scene };
   }
 
@@ -378,6 +467,12 @@ export class BattleSync {
   /** Put a pair's character in its start part, on their battle tile. */
   async placeInScene(p) {
     const { cs, scene } = await this.sceneFor(p.file);
+    // Some battles have no opening scene; the part linked to them is their closing scene.
+    const use = this.ctx.catalog.battleContexts(p.doc).find((c) => c.start?.part === p.part && `${c.scene}.dat` === p.file);
+    if (use && !opensBattle(scene.chapterFile, { stage: use.storyStage, battleStage: use.stage }, p.part)) {
+      this.ctx.setStatus(`${this.name(readField(p.unit.row, FIELD.name))} was added to the battle only: it has no opening scene.`);
+      return false;
+    }
     const character = this.projectCharacter(readField(p.unit.row,FIELD.template))?.template??readField(p.unit.row, FIELD.name);
     if (!scene.castEntry) { // a battle-map scene: the unit is already one of its actors
       const part = scene.parts.find((x) => x.entryId === p.part);
@@ -402,7 +497,7 @@ export class BattleSync {
       const look = (await loadCastIndex()).find((l) => l.character === character);
       if (!look) { this.ctx.toast(`${this.name(character)} has no cutscene look to copy: added to the battle only.`, true); return false; }
       p.actor = await addCastRow(scene, look);
-      for (const x of scene.parts) insertBefore(scene, x, null, COMMANDS.hideNow(p.actor));
+      hideInParts(scene, p.actor);
       slot = scene.cast.length - 1;
     } else {
       p.actor = slotActor(scene, slot);
@@ -419,83 +514,105 @@ export class BattleSync {
 
   async takeOutOfScene(p) {
     const { cs, scene } = await this.sceneFor(p.file);
+    const before = snapshotScripts(scene);
     if (p.noCast) {
-      const part = scene.parts.find((x) => x.entryId === p.part);
-      if (part && p.actor != null) clearActorStart(scene, part, p.actor);
-      cs.edited.set(scene.fileName, scene);
-      cs.refreshScene(scene);
-      this.ctx.onChange();
+      if (p.actor == null) return;
+      removeSceneUnit(scene, p.actor, scene.parts.find((x) => x.entryId === p.part));
+    } else if (p.actor == null || !removeAddedActor(scene, p.actor)) return;
+    p.takenOut = { scene, before, after: snapshotScripts(scene) };
+    cs.edited.set(scene.fileName, scene);
+    cs.refreshScene(scene);
+    this.ctx.onChange();
+  }
+
+  /** Undo of takeOutOfScene: their steps and lines as they were, or only their start tile when the scene changed since. */
+  async putBackInScene(p) {
+    const { cs, scene } = await this.sceneFor(p.file), out = p.takenOut ?? null;
+    p.takenOut = null;
+    if (out?.scene !== scene || !matchesSnapshot(scene, out.after) || !restoreScripts(scene, out.before)) {
+      await this.placeInScene(p);
       return;
     }
-    if (p.actor != null && removeAddedActor(scene, p.actor)) {
-      cs.edited.set(scene.fileName, scene);
-      cs.refreshScene(scene);
-      this.ctx.onChange();
-    }
+    cs.edited.set(scene.fileName, scene);
+    cs.refreshScene(scene);
+    this.ctx.onChange();
   }
 
   /** A battle unit was moved or turned (Battles mode): its cutscene start follows. */
   async unitMoved(doc, unit) {
-    const p = this.pairs.find((x) => x.doc === doc && x.unit === unit && x.sceneAdded);
-    if (!p) return;
-    await this.track(this.moveSceneUnit(p));
+    await this.track((async () => {
+      const p = await this.linkOf(doc, unit);
+      if (p) await this.moveSceneUnit(p);
+    })());
   }
 
   async moveSceneUnit(p) {
     const { cs, scene } = await this.sceneFor(p.file);
     const part = scene.parts.find((x) => x.entryId === p.part);
     if (!part) return;
-    const pos = this.posOf(p.unit);
+    const pos = this.posOf(p.unit), end = addedActorEnd(scene, part, p.actor);
+    if (end?.shown && end.x === pos.x && end.y === pos.y && end.dir === pos.dir) return; // the scene moved them
     if (p.noCast) {
-      setActorStart(scene, part, p.actor, pos, { carry: false });
+      setActorEnd(scene, part, p.actor, pos, { carry: false });
     } else {
       const slot = scene.cast.findIndex((c, i) => isAddedSlot(scene, i) && slotActor(scene, i) === p.actor);
       if (slot < 0) return;
-      setActorStart(scene, part, p.actor, pos);
+      setActorEnd(scene, part, p.actor, pos);
       setCastStart(scene, slot, pos);
     }
+    p.end = JSON.stringify(addedActorEnd(scene, part, p.actor));
     cs.edited.set(scene.fileName, scene);
     cs.refreshScene(scene);
   }
 
-  /** A battle unit was taken out: so is its cutscene character (undo puts both back). */
+  /**
+   * A battle unit was taken out: so are its cutscene character with their steps and lines,
+   * and its battle events (undo puts them back).
+   */
   removed(doc, unit) {
-    let p = this.pairs.find((x) => x.doc === doc && x.unit === unit && (x.sceneAdded || x.autoRetreat || x.autoJoin || x.autoDeath));
     const start = this.startOf(doc), name = readField(unit.row,FIELD.name);
-    let restored;
     const counts = this.countChange(doc, unit.row, -1);
+    const pair = this.pairs.find((x) => x.doc === doc && x.unit === unit && (x.sceneAdded || x.autoRetreat || x.autoJoin || x.autoDeath));
+    // A pair made in this session knows its events. Otherwise read them back from the story record.
+    const events = async () => {
+      if (pair && !pair.saved) return pair;
+      if (!start || !name || name === 255) return null;
+      const {scene} = await this.sceneFor(start.file);
+      const chapter = scene.chapterFile;
+      const context = this.ctx.catalog.battleLink(doc);
+      const record = chapter.allRecords().find(r=>r.stage===context?.storyStage && r.battleStage===context.stage);
+      if (!record) return null;
+      const template = readField(unit.row,FIELD.template);
+      const autoJoin = placedJoin(chapter,record,template,doc.number) ??
+        (name!==template && placedJoin(chapter,record,name,doc.number));
+      const retreat = existingRetreat(scene,record,name,template);
+      const open=openingStep(chapter,record,start.part);
+      const death=open&&guestDeath(scene,open,name,template);
+      const autoDeath=death?.enabled?{name,template,opening:open.scene,stage:open.stage}:null;
+      return {doc,unit,...start,autoJoin,autoDeath,autoRetreat:retreat?.hp ? {name,template,record,hp:retreat.hp} : null};
+    };
+    let known, last = Promise.resolve();
     return (forward) => {
       counts(forward);
-      if (!p && start && name && name!==255) {
-        restored ??= (async()=>{
-          const {scene} = await this.sceneFor(start.file);
-          const chapter = scene.chapterFile ??= await loadChapter(scene.chapter);
-          const context = this.ctx.catalog.battleLink(doc);
-          const record = chapter.allRecords().find(r=>r.stage===context?.storyStage && r.battleStage===context.stage);
-          if (!record) return null;
-          const template = readField(unit.row,FIELD.template);
-          const autoJoin = placedJoin(chapter,record,template,doc.number) ??
-            (name!==template && placedJoin(chapter,record,name,doc.number));
-          const retreat = existingRetreat(scene,record,name,template);
-          const open=chapter.allRecords().find(r=>r.stage===record.stage&&r.scene===start.part);
-          const death=open&&guestDeath(scene,open,name,template);
-          const autoDeath=death?.enabled?{name,template,opening:open.scene,stage:open.stage}:null;
-          return {doc,unit,...start,autoJoin,autoDeath,autoRetreat:retreat?.hp ? {name,template,record,hp:retreat.hp} : null};
-        })();
-        this.track(restored.then(saved=>{
-          if (saved?.autoJoin) this.updateJoinPlacement(saved,!forward);
-          if (saved?.autoRetreat) this.updateRetreatPlacement(saved,!forward);
-          if (saved?.autoDeath) this.updateDeathPlacement(saved,!forward);
-        }).catch(e=>this.ctx.toast(e.message,true)));
-        return;
-      }
-      if (!p) return;
-      if (p.autoRetreat) this.updateRetreatPlacement(p, !forward);
-      if (p.autoJoin) this.updateJoinPlacement(p,!forward);
-      if (p.autoDeath) this.updateDeathPlacement(p,!forward);
-      if (!p.sceneAdded) return;
-      this.track((forward ? this.takeOutOfScene(p) : this.placeInScene(p)).catch((err) => this.ctx.toast(err.message, true)));
+      // one after another: an undo waits for the removal it takes back
+      last = last.then(async () => {
+        known ??= Promise.all([pair?.sceneAdded ? pair : this.linkOf(doc, unit), events()]);
+        const [link, own] = await known;
+        if (own?.autoRetreat) this.updateRetreatPlacement(own,!forward);
+        if (own?.autoJoin) this.updateJoinPlacement(own,!forward);
+        if (own?.autoDeath) this.updateDeathPlacement(own,!forward);
+        if (link?.sceneAdded) await (forward ? this.takeOutOfScene(link) : this.putBackInScene(link));
+      }).catch((err) => this.ctx.toast(err.message, true));
+      this.track(last);
     };
+  }
+
+  /** Take a unit out of a battle for the Cutscenes page's undo, with its scene character and events. */
+  async takeOutOfBattle(doc, unit) {
+    const slot = doc.units.indexOf(unit);
+    if (slot < 0) return;
+    this.ctx.history.remove(doc, slot, 'Undo adding a unit', this.removed(doc, unit));
+    await this.finishPending();
   }
 
   // ---- cutscene -> battle ---------------------------------------------------
@@ -517,7 +634,7 @@ export class BattleSync {
       const slot = await this.addToBattle(doc, character, { pair, side });
       await this.placeInScene(pair);
       const unit = doc.units[slot];
-      return `${this.name(character)} added to ${doc.fileName} (slot ${slot}, level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}, ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count +1) and standing on their tile in this part. Move them in either mode and the other follows.`;
+      return `${this.name(character)} added to ${doc.fileName} (slot ${slot}, level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}, ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count +1) and standing on their tile in this part. Move them in either mode and the other follows.${this.setupNote()}`;
     }
     let unit = doc.unitSlots().map((s) => doc.units[s]).find((u) => matches(u.row) && readField(u.row, FIELD.appears) === ON_FIELD);
     const pair = { doc, unit: null, file: scene.fileName, part: part.entryId, actor, sceneAdded: true };
@@ -530,13 +647,13 @@ export class BattleSync {
     } else {
       await this.addToBattle(doc, character, { pair, side });
       unit = pair.unit;
-      note = `also added to ${doc.fileName} (level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}) and to its ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count`;
+      note = `also added to ${doc.fileName} (level ${readField(unit.row, FIELD.levelBase)}, ${SIDES[side].label.toLowerCase()}) and to its ${SIDES[side].team === 2 ? 'enemy' : 'ally'} count.${this.setupNote()}`;
     }
     const slot = scene.cast.findIndex((c, i) => isAddedSlot(scene, i) && slotActor(scene, i) === actor);
     const pos = this.posOf(unit);
     setActorStart(scene, part, actor, pos);
     if (slot >= 0) setCastStart(scene, slot, pos);
-    return `${this.name(character)}: ${note}. Move them in either mode and the other follows.`;
+    return `${this.name(character)}: ${note.replace(/\.$/, '')}. Move them in either mode and the other follows.`;
   }
 
   /** Formation appearance and identity; unit/template and name IDs are separate. */
@@ -591,11 +708,13 @@ export class BattleSync {
 
   /** A cutscene was edited: characters paired with a battle unit take their place at the end of the start part. */
   sceneChanged(scene) {
+    this.linkScene(scene);
     for (const p of this.pairs) {
       if (p.file !== scene.fileName || !p.sceneAdded) continue;
       const part = scene.parts.find((x) => x.entryId === p.part);
       const end = part && addedActorEnd(scene, part, p.actor);
-      if (!end?.shown) continue;
+      if (!end?.shown || p.end === JSON.stringify(end)) continue; // they stand where they did: keep the battle tile
+      p.end = JSON.stringify(end);
       const now = this.posOf(p.unit);
       if (now.x === end.x && now.y === end.y && now.dir === end.dir) continue;
       const slot = p.doc.units.indexOf(p.unit);

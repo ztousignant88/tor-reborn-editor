@@ -39,6 +39,31 @@ const unitRows = (data) => {
 };
 const character = (row) => view(row).getUint16(0, true);
 
+const LEVEL = 0x08, CONTROL = new Set([0x11, 0x19, 0x94]); // guest, army unit, AI
+// Battle-only bytes of a recruit's copy: sheet, script ID, level bonus, tile,
+// appearance, missing HP, team, guest, leader and target marks, army unit,
+// skill rating marks, AI and AI script.
+const RECRUIT_KEEPS = new Set([2, 3, 4, 9, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x19, 0x1a, 0x1f, 0x20, 0x21, 0x94, 0x96, 0x97, 0x9b, 0xb1]);
+
+/**
+ * Give a recruit's row the battle unit's settings: all of them, or only what
+ * changed since `before`. Returns the new row.
+ */
+export function recruitSettings(recruit, unit, before = null) {
+  const out = recruit.slice();
+  for (let k = 0; k < UNIT_ROW; k++) {
+    if (RECRUIT_KEEPS.has(k) || (before && before[k] === unit[k])) continue;
+    out[k] = k === LEVEL ? unit[k] || 1 : unit[k];
+  }
+  return out;
+}
+
+/** The row a join task reads: type 3 names a 1-based row, type 2 a character sheet. */
+export function joinRow(data, { type, character: id }) {
+  const rows = data && unitRows(data);
+  return rows ? (type === 3 ? rows[id - 1] : rows.find((r) => view(r).getUint16(2, true) === id)) ?? null : null;
+}
+
 /** The copy's row for `char` (a view into `data`), or null. */
 export function copyRow(data, char) {
   return unitRows(data)?.find((r) => character(r) === char) ?? null;
@@ -70,7 +95,13 @@ export function mergeCopy(copy, oldTable, newTable) {
   const out = copy.slice();
   const c = unitRows(out), o = unitRows(oldTable), n = unitRows(newTable);
   if (!c || !o || !n) return null;
-  const carry = (cr, or, nr) => { for (let k = 0; k < UNIT_ROW; k++) if (or[k] !== nr[k]) cr[k] = nr[k]; };
+  const carry = (cr, or, nr) => {
+    for (let k = 0; k < UNIT_ROW; k++) {
+      if (or[k] === nr[k]) continue;
+      if (CONTROL.has(k) && cr[k] !== or[k]) continue; // a recruit's own control settings stay
+      cr[k] = k === LEVEL && !nr[k] && cr[k] ? 1 : nr[k]; // a joining unit needs a fixed level
+    }
+  };
   if (c.length === o.length && o.length === n.length) {
     c.forEach((cr, i) => carry(cr, o[i], n[i]));
   } else {

@@ -69,6 +69,7 @@ export async function loadMapGrid(path) {
       height: v.getUint16(o + 0x46, true),
       surface: scene[o + 0x48],
       object: v.getUint16(o + 0x4A, true) === 0xFFFF ? null : scene[o + 0x4A],
+      kind: v.getUint16(o + 0x42, true),
     });
     o += size;
   }
@@ -82,6 +83,15 @@ export async function loadMapGrid(path) {
     tiles,
     tileAt: (x, y) => (x >= 0 && y >= 0 && x < h.width && y < h.depth ? tiles[y * h.width + x] : null),
   };
+}
+
+/** Terrain kind of each of the map's 32 surface codes (section 5, see mapfile.js). */
+export async function loadMapKinds(path) {
+  const head = await readPackPrefix(path, 0x200, 8 * 1024);
+  const { sceneOffset } = sceneHeader(head);
+  const start = view(head.subarray(sceneOffset)).getUint32(0x24 + 5 * 4, true) + 0x10;
+  const v = view((await readPackPrefix(path, sceneOffset + start + 32 * 32)).subarray(sceneOffset + start));
+  return Array.from({ length: 32 }, (_, code) => v.getUint16(code * 32, true));
 }
 
 /** Height the game shows in its tile info panel. */
