@@ -120,6 +120,8 @@ static const uint8_t *psl_lookup(void *resources,unsigned kind,unsigned id,unsig
     return prior?prior:body;
 }
 
+#include "psp_scene.h"
+
 static void psl_install(const wchar_t *config) {
     static const unsigned calls[]={0x2eefd4,0x2efc5d,0x2f057a,0x31f041,0x320d2f,0x323880,0x2e5211,0x33ec60};
     enum { COUNT=ARRAYSIZE(calls), STORE=0x2e4bf0, LOOKUP=0x350380, DRAW=0x2e5220 };
@@ -150,6 +152,7 @@ static void psl_install(const wchar_t *config) {
                 char line[112];
                 snprintf(line,sizeof line,"Live PSP sprites: on demand, %d stock bodies. No disk cache.\r\n",PSL_COUNT);
                 mm_log(line);
+                psa_install();
                 return;
             }
             while (n) {--n;mm_write(mm_base+calls[n],backup[n],5);}

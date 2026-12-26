@@ -204,7 +204,7 @@ static unsigned throw_part_target(struct ThrowVisual *v){
     if(ammo_finisher(v->result)==419&&throw_target_unit){
         int id=(int16_t)ammo_word(record,2);
         void *battle=ammo_pointer(v->actor,0x728);
-        if(id>=0&&id<30&&battle){
+        if(id>=0&&id<62&&battle){
             void *unit=throw_target_unit(id,battle);
             if(ammo_readable(unit,0x18))memcpy(&target,(unsigned char*)unit+0x14,sizeof(target));
         }

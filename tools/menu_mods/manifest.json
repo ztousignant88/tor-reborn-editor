@@ -57,6 +57,7 @@
     "1625930a15416d2ce5f06c7e8bf0ff5a65589a61f1efc8afc25b63c9bd65d5c6",
     "1646a1b2e61ac2eb0b98cce9871a12638e0eaf6fab68a27528213fed8de9c55e",
     "16681018a4269b3a8c87f3c172e3a7cb0b7338e3e687cdd2baa205ffd168e54b",
+    "16b736a0138a4eaf4b9f4206915f23a925b14f47bbdcf33848bc862d036b9a98",
     "16cd142094f1a5c093f8298ccba1d7c54607c6cbbfb0250d0793fa8078db84e3",
     "16ede8028674a449fa14afe1baedfd39075263779d9ea9793500127a13c2e69a",
     "17b46c2406c0fddfff7f6de38076bf8cf98c1d262b7fbdf7fa64ac24a5f3f454",
@@ -253,6 +254,7 @@
     "7b2251f94a0511ce8352cdbcc6850e22e2cb086c0c5bddcd0dbbdb4c4c10bb51",
     "7b84bf354725dbea1794e44b2b7c8c233fafbe2708bdf6ee84e5eca75ae4639f",
     "7bca1c3ee0b1d5b0dd2deda9106d786db0345f32bbdfbdafcecff0e314bab69f",
+    "7d78ccdd2063ec0087dae592a6a1da1071db69e8fa9cb29983c247efe0471415",
     "7e50d2354e8d4b2c9045804fdd2e1956030a88dba93189b1aa803fce4e376a82",
     "7e8bbd8744355fb396850f4670bdc1dee7c3c81cd2dc80d40f6ff431144ea055",
     "7ed6592f633afffec825d80b06428dc9809b27ad76f113ca07f6154e803e0d5f",
@@ -272,6 +274,7 @@
     "8644b7a78fb7c2f2acd179b77412e1f6a06a4fb75b9645fb9b663702211d65b0",
     "86ac6cec95d096d446c9250165254fc84152f02f8796c1d212aba9dff12d1b86",
     "86bb534ba1c90da9ca8fbc1ad1499452a1b112b7ad4a5bef81f588f3a7b6c0c3",
+    "870b58c7fb499dd96f7977db41d599fcc39f185d0d2426effe1650f5ae3a6e9c",
     "871f613d560964aca1a78c2e83d2c1f75bab175d4b1473a0675c19eefc2de695",
     "87b073bace1b271e1dc85002ba12c55ef0bb49366e12e870f91abfb96b43d2e1",
     "87c8612301b85d0febb89eba8bb6e40d7d84f671bd20c16ab270095da53fa34c",
@@ -526,7 +529,7 @@
     "da6504e9079ca6901569cb0fa4d0bc6eac72f6769996a8146e8be6581d9650dc": {
       "label": "Steam 1.0.8.0",
       "loader": "steam-1.0.8.dll",
-      "dllSHA256": "7d78ccdd2063ec0087dae592a6a1da1071db69e8fa9cb29983c247efe0471415",
+      "dllSHA256": "75be4e07200039cc863e4faa67138dc449418777f017bf0653c4c6067d7ad74c",
       "settings": [
         "expandedBattleLimit",
         "finalShowdown",
@@ -614,7 +617,8 @@
         "randomEncounters",
         "multiplayer",
         "liftThrow",
-        "pspSpriteFilter"
+        "pspSpriteFilter",
+        "rushMode"
       ]
     }
   },

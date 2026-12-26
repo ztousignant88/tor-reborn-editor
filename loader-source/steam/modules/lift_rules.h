@@ -1,5 +1,6 @@
 /* Steam 1.0.8. A lift is a reversible change to occupancy, not a walk.
  * The native movement snapshot must survive an entire pickup / put-down. */
+#include <math.h>
 static int lt_may_act(uint8_t *u) {
     if (!((uint8_t (*)(void *))LT_ENGINE(0x33e020))(u)) return 0;
     static const uint8_t locks[]={4,11,13,14}; /* sleep, petrify, shackle, stop */
@@ -14,6 +15,12 @@ static int lt_anchored(uint8_t *target) {
     uint8_t *ref=((uint8_t *(*)(void *,void *))LT_ENGINE(0x3418c0))(target,tmp);
     return ref && !ref[8] && rv_ptr(ref) &&
         ((int (*)(void *,unsigned))LT_ENGINE(0x333730))(rv_ptr(ref),191);
+}
+/* Within reach of the arms: at most one step up or down. */
+static int lt_level(uint32_t a,uint32_t b) {
+    int (*height)(int,int)=(int (*)(int,int))LT_ENGINE(0x2dc3e0);
+    int d=height(a&31,a>>16)-height(b&31,b>>16);
+    return d>=-1 && d<=1;
 }
 static int lt_after_walk(const LiftPair *p) {
     return !p->prior_move && lt_pos(p->carrier)!=p->picked_at &&
@@ -64,7 +71,76 @@ static int lt_forecast(LiftPair *p,uint32_t pos,LiftLanding *out) {
     if (lt_terrain(pos)==LT_PIT) return out->kind==LT_PIT || out->kind==LT_RETURN;
     return out->kind==LT_SAFE || out->kind==LT_FALL;
 }
-static void lt_land(LiftOrder *q) {
+/* Whoever flies or teleports is not lost in a pit. The game has a way back
+ * for them after a blow that pushes them over the edge, reaction 5 (454bf0,
+ * 4554b0): they sink, turn round and fly up in the pose their body moves
+ * in, or vanish and appear on the ground. It takes them back to the tile
+ * they are registered on, so they get the open one nearest to the pit. */
+enum {LT_REACTION=3, LT_ESCAPE_MS=9000};
+#define LT_LAST_LEG 0.95f
+static int lt_escape(LiftOrder *q,LiftPair *p) {
+    uint8_t *v=p->rider;
+    uint32_t pit=p->home,spot=~0u;
+    int best=INT32_MAX;
+    lt_clear(v);
+    for (unsigned i=0;i<1024;i++) {
+        uint32_t pos=ra_xy(i);
+        if (!lt_ground(v,pos) || lt_terrain(pos)!=LT_SAFE) continue;
+        int x=(int)(pos&31)-(int)(pit&31),y=(int)(pos>>16)-(int)(pit>>16);
+        int away=64*(x*x+y*y)+(int)lt_distance(lt_pos(p->carrier),pos);
+        if (away<best) {best=away;spot=pos;}
+    }
+    LiftEscape e={.unit=v,.key=p->bkey,.start=LT_NOW(),.spot=spot};
+    memcpy(e.from,v+0x20,sizeof e.from);
+    if (spot==~0u || !lt_place(v,spot)) return 0;
+    memcpy(e.to,v+0x20,sizeof e.to);
+    *p=(LiftPair){0};
+    memcpy(v+0x20,e.from,sizeof e.from);
+    _Alignas(16) uint8_t args[0x30]={5};
+    args[8]=(uint8_t)lt_direction(spot,pit);
+    memcpy(args+0x10,&q->actor,8);
+    memcpy(args+0x24,&pit,4);
+    ((void (*)(void *,int,void *))LT_ENGINE(0x343660))(v,LT_REACTION,args);
+    /* It sinks to 3.0 below the edge. A pit can lie deeper than that. */
+    memcpy(&e.low,v+0x324,4);
+    if (e.low>e.from[1]-1.5f) {
+        e.low=e.from[1]-1.5f;
+        memcpy(v+0x324,&e.low,4);
+    }
+    q->escape=e;
+    mm_log("LiftThrow: the unit comes back out of the pit.\r\n");
+    return 1;
+}
+/* 1 while somebody is on the way. The game's flight covers one tile after
+ * the rise. Over a wider pit the rest of the way is made while rising. */
+static int lt_escaping(LiftOrder *q) {
+    LiftEscape *e=&q->escape;
+    uint8_t *v=e->unit;
+    if (!v) return 0;
+    if (!rv_actual(lt.pool,v) || !v[0x10] || coop_key(v)!=e->key) {e->unit=NULL;return 0;}
+    int busy=v[0x310]==1 && rv_u32(v+0x314)==5 && (v[0x6ec]&1);
+    if (busy && LT_NOW()-e->start<LT_ESCAPE_MS) {
+        float x=e->to[0]-e->from[0],z=e->to[2]-e->from[2],away=sqrtf(x*x+z*z),y;
+        if ((v[0x33c]==4 || v[0x33c]==5) && away>LT_LAST_LEG) {
+            memcpy(&y,v+0x24,4);
+            float f=(y-e->low)/(e->to[1]-e->low);
+            f=(f<0?0:f>1?1:f)*(away-LT_LAST_LEG)/away;
+            x=e->from[0]+x*f;z=e->from[2]+z*f;
+            memcpy(v+0x20,&x,4);memcpy(v+0x28,&z,4);
+        }
+        return 1;
+    }
+    if (busy) {
+        v[0x6ec]&=(uint8_t)~1u;
+        v[0x657]=255;
+        ((void (*)(void *,int,void *))LT_ENGINE(0x343660))(v,0,NULL);
+    }
+    ((void (*)(void *,uint32_t))rv_ptr(rv_ptr(v)))(v,e->spot);
+    e->unit=NULL;
+    return 0;
+}
+/* show: there is time for the way back out of a pit. */
+static void lt_land(LiftOrder *q,int show) {
     LiftPair *p=q->clip;
     if (!p) return;
     q->clip=NULL;
@@ -72,8 +148,8 @@ static void lt_land(LiftOrder *q) {
     uint8_t *v=p->rider;
     LiftLanding hit=q->landing;
     if (hit.kind==LT_RETURN) {
-        /* The stock recovery tile is the launch square, still occupied.
-         * Jump back to an open neighbour without taking over that square. */
+        if (show && lt_escape(q,p)) return;
+        /* The turn is over. A short jump to an open neighbour. */
         float from[3];memcpy(from,v+0x20,sizeof from);
         if (lt_drop(p)) {
             LiftLeap *leap=lt.leap+v[VS_UNIT_SLOT];

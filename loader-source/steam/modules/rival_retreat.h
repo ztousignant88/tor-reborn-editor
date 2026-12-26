@@ -930,6 +930,10 @@ static void rv_begin_stance(uint8_t *battle,uint8_t *u){
 }
 static void rv_turn_events(uint8_t *job,void *event){
     rv_called_turn=0;
+    if(rv_rush){
+        uint8_t *battle=rv_ptr(job+0x98),*u=battle?rv_ptr(battle+0x50):NULL;
+        if(u&&rv_rush_real(u)&&rv_ptr(u+0x728)==battle)rv_rush->end(battle,u,job);
+    }
     if(rv_live&&rv_pending.arrived&&!rv_pending.settled){
         uint8_t *battle=rv_ptr(job+0x98);
         if(battle&&battle==rv_ptr(mm_base+0xd6ad30)&&!battle[0x2e4e]){

@@ -163,7 +163,7 @@ static int *rv_score_blow(uint8_t *ctx,int *out,void *record,const uint8_t *effe
     }
     return ret;
 }
-static int *rv_score_target(uint8_t *ctx,int *out,void *record){
+static int *rv_score_rival(uint8_t *ctx,int *out,void *record){
     typedef int *(*Score)(uint8_t *,int *,void *);
     Score native=(Score)(mm_base+0x3c5020);
     if(!rv_live||!rv_pending.arrived||rv_pending.settled)return native(ctx,out,record);
@@ -262,6 +262,24 @@ static int *rv_score_target(uint8_t *ctx,int *out,void *record){
             target[VS_UNIT_SLOT],rv_u16(target+VS_CHARACTER),base,out[0],out[1]);
         mm_log(line);
     }
+    return ret;
+}
+/* A challenge of Rush can make a whole side look for something of its own. */
+static int *rv_score_target(uint8_t *ctx,int *out,void *record){
+    const uint8_t *actor,*target,*cmd;
+    memcpy(&actor,ctx+0x30,sizeof actor);memcpy(&target,ctx+0x38,sizeof target);
+    memcpy(&cmd,ctx+0x28,sizeof cmd);
+    if(!rv_rush||!actor||!target||!cmd||actor==target||rv_u32(ctx+0x40)!=1||!rv_rush->scores(actor))
+        return rv_score_rival(ctx,out,record);
+    RvForecast prediction={.ctx=ctx,.record=record};
+    RvForecast *previous=rv_forecast;
+    rv_forecast=&prediction;
+    int *ret=rv_score_rival(ctx,out,record);
+    rv_forecast=previous;
+    if(out[0]<=0||out[1]<0||out[0]>0x1ffffff)return ret;
+    unsigned percent=rv_rush->score(actor,target,cmd,prediction.damage>=rv_u16(target+0x148));
+    int64_t gain=((int64_t)out[0]*percent+50)/100;
+    out[0]=gain>0x1fffffe?0x1fffffe:(int)gain;
     return ret;
 }
 /* 2f6900 walks the engine's reachable tiles. 3cea20 stores the thinking

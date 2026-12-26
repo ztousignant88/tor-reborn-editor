@@ -8,6 +8,8 @@ zig-cache/
 __pycache__/
 *.py[cod]
 *.dat
+# Rush Mode's own numbers. Nothing from the game.
+!/tools/menu_mods/rush-mode.dat
 # Custom title banners rendered for the two editor encounters.
 !/tools/battle_encounters/finalShowdown-banner.dat
 !/tools/battle_encounters/walkingDead-banner.dat

@@ -17,7 +17,7 @@ static void work(Job *job){
 static void CALLBACK bg(PTP_CALLBACK_INSTANCE instance,void *arg,PTP_WORK task){
     (void)instance;(void)task;work((Job*)arg);
 }
-static int restore(const PfStyle *style,Px *src,Px *mask,int w,int h){
+static int restore(const PfStyle *style,const PfCell *cells,Px *src,Px *mask,int w,int h){
     int S=w*2+32,W=w+32,N=w*h,K=S*(2*h+32),M=W*(h+64);
     Px *base=HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,K+2*M+20*N+1);
     if(!base)return -1;
@@ -25,7 +25,7 @@ static int restore(const PfStyle *style,Px *src,Px *mask,int w,int h){
             .T=base+K+M+16*W+16,.V=base+K+2*M,.P=base+K+2*M+16*N,.Q=base+K+2*M+17*N};
     g.cell=(uint16_t *)(void *)(base+((K+2*M+18*N+1)&~1));
     for(unsigned j=0;j<style->count;j++){
-        const unsigned short *r=pf_regions[style->first+j];
+        const unsigned short *r=cells[j];
         if(r[0]+r[2]>w||r[1]+r[3]>h){HeapFree(GetProcessHeap(),0,base);return -1;}
         for(int y=r[1];y<r[1]+r[3];y++)
             for(int x=r[0];x<r[0]+r[2];x++)g.cell[y*w+x]=(uint16_t)(j+1);

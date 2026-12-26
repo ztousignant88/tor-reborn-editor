@@ -50,12 +50,15 @@ static unsigned cv_insert(uint8_t *rows,unsigned n,unsigned at,CoopTexture *tex,
 static CoopTexture *cv_settings_disc(void) {
     return coop_load_image(&cp_pop.icons[CP_VERSUS-CP_TILES],coop_popup_versus);
 }
+/* Rush mode adds its row here, after ours. */
+static unsigned (*cv_extra_rows)(uint8_t *,unsigned);
 static uintptr_t cv_shift_rows(uint8_t *menu,uint8_t *rows,unsigned n,int x,int y,unsigned flags) {
     static const uint16_t stock[]={36,33,273,35,323};
     int match=rows && n==5;
     for (unsigned i=0;match && i<n;i++) match=vs_u16(rows+i*0x80+0x6c)==stock[i];
     if (match)
         n=cv_insert(rows,n,2,cv_settings_disc(),CV_SETTINGS,cp_versus_name,cp_versus_help);
+    if (match && cv_extra_rows) n=cv_extra_rows(rows,n);
     return ((uintptr_t (*)(void *,void *,unsigned,int,int,unsigned))COOP_ENGINE(0x3ebcd0))
         (menu,rows,n,x,y,flags);
 }

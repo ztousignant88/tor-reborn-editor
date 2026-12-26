@@ -193,9 +193,12 @@ static RvCastScope rv_spell_scope(const uint8_t *cmd,unsigned path){
 }
 static void rv_cast_results(uint8_t *cmd,void **context,unsigned mode){
     RvCastScope previous=rv_spell;
+    const uint8_t *before=rv_rush_cmd;
     rv_spell=rv_spell_scope(cmd,1);
+    rv_rush_cmd=cmd;
     ((void (*)(uint8_t *,void **,unsigned))(mm_base+0x44b300))(cmd,context,mode);
     rv_spell=previous;
+    rv_rush_cmd=before;
 }
 /* 366f12 applies the main command and 366f80 applies queued results.
  * The playback wrapper skips its own 16-byte header, then passes the
@@ -203,13 +206,19 @@ static void rv_cast_results(uint8_t *cmd,void **context,unsigned mode){
  * Scope each call separately, even on a tick with several active spells. */
 static void rv_play_results(uint8_t *playback,void **context){
     RvCastScope previous=rv_spell;
+    const uint8_t *before=rv_rush_cmd;
     rv_spell=rv_spell_scope(playback+0x10,3);
+    rv_rush_cmd=playback+0x10;
     ((void (*)(uint8_t *,void **))(mm_base+0x456d10))(playback,context);
     rv_spell=previous;
+    rv_rush_cmd=before;
 }
 static void rv_instant_results(uint8_t *cmd,void **context){
     RvCastScope previous=rv_spell;
+    const uint8_t *before=rv_rush_cmd;
     rv_spell=rv_spell_scope(cmd,2);
+    rv_rush_cmd=cmd;
     ((void (*)(uint8_t *,void **))(mm_base+0x44ba00))(cmd,context);
     rv_spell=previous;
+    rv_rush_cmd=before;
 }

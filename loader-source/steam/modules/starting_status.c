@@ -286,6 +286,7 @@ static int starting_status_supported(unsigned id) {
     return 0;
 }
 
+static int rush_wanted(const wchar_t *config);
 static void mm_install_starting_status(const wchar_t *config) {
     const wchar_t *sections[] = {L"PlayerStartingStatus", L"EnemyStartingStatus"};
     StartingStatus choices[3] = {0};
@@ -322,7 +323,8 @@ static void mm_install_starting_status(const wchar_t *config) {
         persistent |= choice->persistent;
     }
     starting_status_allow_cure = GetPrivateProfileIntW(L"StartingStatus", L"AllowCure", 1, config) != 0;
-    int rivals = GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&
+    /* A Rush run has rivals and challenges even when the story has none. */
+    int rivals = (GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) || rush_wanted(config)) &&
                  !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config);
     if (persistent || rivals) {
         const struct { unsigned rva; unsigned char original[5]; void *hook; int entry; } sites[] = {

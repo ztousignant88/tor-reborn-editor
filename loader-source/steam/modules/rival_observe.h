@@ -57,7 +57,7 @@ static void rh_observe(const uint8_t *pool,unsigned i,unsigned fate,unsigned lev
         if(!rv_pet_joined(e,k))continue;
         RhPet *b=pets+j;
         b->kind=rv_pet_kind(e,k);
-        b->at=e->stage;b->number=number;
+        b->at=rh_here(e->stage);b->number=number;
         b->state=sight?RV_TOGETHER:rv_partner_result(e,pool,k);
         const uint8_t *row=rv_companions[k];
         b->look=(RhLook){rv_u16(row+2),row[6],rh_pending.colours[RV_PARTY+k]};
@@ -66,7 +66,7 @@ static void rh_observe(const uint8_t *pool,unsigned i,unsigned fate,unsigned lev
         if(b->kind!=RV_SHADE)rh_copy(b->name,sizeof b->name,rh_pending.companions[k]);
     }
     RhLook look={rv_u16(p->row+2),p->row[6],rh_pending.colours[i]};
-    RhVisit visit={e->stage,number,fate,
+    RhVisit visit={rh_here(e->stage),number,fate,
                    !!(m->turn_flags&RV_WAVE),!sight&&goal->fulfilled,rv_form(p)};
     const RhBlow *hit=rh_pending.blows+i,*mark=rh_pending.marks+i;
     const char *slayer=(fate==RH_DOWN||fate==RH_STILL)&&hit->key&&hit->key==goal->bane?hit->name:NULL;
@@ -81,7 +81,7 @@ static void rh_observe(const uint8_t *pool,unsigned i,unsigned fate,unsigned lev
                                    cause==RV_TICK?RH_POISON:RH_DOWN;
     }
     const RhDeed *d=rh_pending.deeds+i;
-    if(d->trait&&d->stage==e->stage&&rv_has(p,d->trait)&&rh_deed_ok(d))
+    if(d->trait&&d->stage==rh_here(e->stage)&&rv_has(p,d->trait)&&rh_deed_ok(d))
         rh_deeds[r-rh_entries]=*d;
 }
 /* Retreat can bypass spoils entirely. File the observed party when we

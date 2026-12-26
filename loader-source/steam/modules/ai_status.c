@@ -38,6 +38,10 @@ static volatile int ais_detail, ais_full_turn;
 static volatile LONG ais_lines;
 static int ais_first_ai=(int)AIS_FIRST_AI;
 static unsigned ais_kinds[32],ais_fixed;
+/* A Rush run turns the repair on and off by itself (rush_options.h). It only
+ * counts: a line for each think of the stock AI would fill the log. */
+static int ais_ready,ais_quiet;
+static volatile LONG ais_thinks,ais_mended;
 static AisFn ais_think,ais_score,ais_status_score;
 
 #include "ai_weight_defaults.c"
@@ -55,11 +59,12 @@ static uint64_t ais_think_hook(uint64_t a,uint64_t b,uint64_t c,uint64_t d,uint6
     int full=ai>=ais_first_ai;
     if(!full&&!ais_default_buffs)return ais_think(a,b,c,d,e,f);
     ais_full_turn=full;
-    memset(ais_kinds,0,sizeof(ais_kinds));ais_fixed=0;ais_detail=full&&ai>=(int)AIS_FIRST_AI;ais_thread=GetCurrentThreadId();
+    memset(ais_kinds,0,sizeof(ais_kinds));ais_fixed=0;ais_detail=full&&!ais_quiet&&ai>=(int)AIS_FIRST_AI;ais_thread=GetCurrentThreadId();
     if(ais_detail)ais_logf("AI status: think begins, AI %d\r\n",ai);
     uint64_t result=ais_think(a,b,c,d,e,f);
     ais_thread=0;
-    if(full)ais_logf("AI status: think ends, AI %d; status scores fixed %u; result kinds 1:%u 2:%u 4:%u 5:%u 17:%u 18:%u 19:%u 25:%u other:%u\r\n",ai,ais_fixed,
+    if(full&&ais_quiet){InterlockedIncrement(&ais_thinks);InterlockedExchangeAdd(&ais_mended,(LONG)ais_fixed);}
+    else if(full)ais_logf("AI status: think ends, AI %d; status scores fixed %u; result kinds 1:%u 2:%u 4:%u 5:%u 17:%u 18:%u 19:%u 25:%u other:%u\r\n",ai,ais_fixed,
         ais_kinds[1],ais_kinds[2],ais_kinds[4],ais_kinds[5],ais_kinds[17],ais_kinds[18],ais_kinds[19],ais_kinds[25],ais_kinds[0]);
     return result;
 }
@@ -115,10 +120,12 @@ static int ais_install(AisHook *h,unsigned char *relay,unsigned char *trampoline
     return mm_write(site,patch,h->length);
 }
 static void mm_install_ai_status(int status_enabled,int all_profiles,int buffs,int healing){
-    if(!status_enabled&&!buffs&&!healing)return;
+    const int asked=status_enabled;
+    if(!status_enabled&&!buffs&&!healing&&!mm_for_rush)return;
     ais_first_ai=status_enabled?(all_profiles?0:(int)AIS_FIRST_AI):256;
     ais_default_buffs=buffs;
     ais_default_healing=healing;
+    if(mm_for_rush)status_enabled=1; /* in place, but asleep outside of runs: 256 is no AI number */
     AisHook hooks[4];
     unsigned count=0;
     if(status_enabled||buffs)
@@ -136,7 +143,8 @@ static void mm_install_ai_status(int status_enabled,int all_profiles,int buffs,i
     for(unsigned i=0;i<count;i++)if(!ais_install(&hooks[i],relay,trampolines,i)){
         for(unsigned k=0;k<=i;k++)mm_write(mm_base+hooks[k].rva,hooks[k].original,hooks[k].length);
         mm_log("AI status: disabled; installation failed, hooks rolled back.\r\n");return;}
+    ais_ready=status_enabled;
     if(buffs||healing)mm_log("AI Plus: default support weights enabled.\r\n");
-    if(status_enabled)mm_log(all_profiles?"AI status: status scoring fixed for every AI number (stock AI included).\r\n"
+    if(asked)mm_log(all_profiles?"AI status: status scoring fixed for every AI number (stock AI included).\r\n"
         :"AI status: status scoring fixed for AI numbers 113 and up (stock AI unchanged).\r\n");
 }

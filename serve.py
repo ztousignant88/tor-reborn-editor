@@ -341,6 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "hardModeVersion": 12,
                     "liftThrowVersion": 1,
                     "multiplayerVersion": 1,
+                    "rushModeVersion": 1,
                     "randomEncountersVersion": 3,
                     "cardObjectivesVersion": 1,
                     "expandedBattlesSupported": menu_runtime.battle_capacity_supported(self.config),
@@ -1676,7 +1677,7 @@ class Handler(SimpleHTTPRequestHandler):
             value, generated, _, _, _, _, payload, read, item_text_section = self._project_payload(
                 name, meta, self.config.state(), True)
             # Exclude locally generated UI and unit caches from the standalone class export.
-            value = {**value, "multiplayer": False, psp_sprites.KEY: False}
+            value = {**value, "multiplayer": False, "rushMode": False, psp_sprites.KEY: False}
             if not value["specialClassChange"]:
                 raise ValueError("Enable and save Special Class Change first")
             files = {rel: read(rel) for rel in meta.get("files", {})}

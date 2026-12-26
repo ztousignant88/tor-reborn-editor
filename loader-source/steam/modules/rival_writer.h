@@ -13,6 +13,7 @@ static RwAccount rw_book[RH_CAP];
 static unsigned rw_total;
 typedef struct {char *out;size_t left;const char *slot[128];uint32_t seed;} RhWriter;
 static const char *rh_place(unsigned n){
+    if(rh_sites)return rh_sites->place(n);
     return n<RH_LEN(rh_places)&&rh_places[n]?rh_places[n]:"an unrecorded battlefield";
 }
 static int rh_female(unsigned tid){

@@ -44,6 +44,12 @@ export class IntegratedMods {
     this.mods.push(this.weaponMod('throwReborn','Throw Reborn'));
     this.mods.push(this.weaponMod('rougesReborn','Rouges Reborn'));
     this.mods.push({
+      key: 'rush', title: 'Rush Mode',
+      applied: () => !!ed.menuMods?.value.rushMode,
+      changed: () => !!ed.menuMods?.dirtyIn('rush'),
+      render: (detail, onChange) => this.renderRush(detail, onChange),
+    });
+    this.mods.push({
       key: 'multiplayer', title: 'Multiplayer',
       applied: () => !!ed.menuMods?.value.multiplayer,
       changed: () => !!ed.menuMods?.dirtyIn('multiplayer'),
@@ -284,6 +290,35 @@ export class IntegratedMods {
           balance !== null && JSON.stringify(options.value[balance]) !== JSON.stringify(saved[balance]);
       },
       render:(detail,onChange)=>options.renderWeaponMod(detail,onChange,this.ed,key,title)};
+  }
+
+  renderRush(detail, onChange) {
+    const mods = this.ed.menuMods;
+    const enabled = !!mods?.value.rushMode;
+    const reason = !mods?.info.rushModeVersion ? 'Restart the updated editor to use Rush Mode.'
+      : !mods.info.expandedBattlesSupported ? 'Requires Steam 1.0.8.0.'
+      : this.ed.ctx.readOnly?.() ? 'This project is read-only.'
+      : !enabled && mods.value.versusEnabled ? 'Turn off the AI tournament mod in Versus Mode first.' : '';
+    detail.innerHTML = `<div class="data-head"><div>
+      <h1>Rush Mode</h1>
+      <p>A run through random battles with an army that starts with one random unit. Choose each battle from three, take one of three rewards after every victory, and see how far you get.</p>
+      <label><input type="checkbox" data-rush-enable ${enabled ? 'checked' : ''}
+        ${reason ? 'disabled' : ''}> Enable Rush Mode</label>
+      <p class="hint">${reason || (mods.info.project ? 'Save and apply the project, then restart Reborn.' : 'Close the game and save, then start Reborn.')}</p>
+      <h2>Where to find it</h2>
+      <p>The title menu gets two new rows. <b>Rush</b> starts a casual run that you can save and load as you like. <b>Iron Mode</b> keeps a single save that you cannot go back on, and a lost battle ends the run.</p>
+      <h2>During a run</h2>
+      <p>Between battles you can visit the shops, Deneb’s Emporium, the Palace of the Dead for a challenge with a prize, and the Chaos Gate for traits. Withdraw saves the run and returns to the title menu, where Continue Run picks it up again.</p>
+      <h2>Rush Options</h2>
+      <p>The Rush and Iron Mode menus on the title screen have their own options for rivals, throwing units, enemy AI and more. They only count during a run, whatever this project uses for the story.</p>
+      <h2>Saves and other mods</h2>
+      <p>Runs have their own save files, whose names begin with RUSH or IRON. Your story saves are not touched. Other mods in this project that change battles, classes or equipment also apply during a run.</p>
+      <p class="hint">Rush Mode’s own screens are in English.</p>
+    </div></div>`;
+    detail.querySelector('[data-rush-enable]').onchange = event => {
+      mods.value.rushMode = event.target.checked;
+      onChange();
+    };
   }
 
   renderMultiplayer(detail, onChange) {

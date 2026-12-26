@@ -30,10 +30,25 @@ static MMUIFn mm_original_ui;
 typedef LRESULT (WINAPI *MMDispatchFn)(const MSG *);
 static MMDispatchFn mm_original_dispatch;
 
+/* Every module adds to the log, and nobody empties it: start a new one when it has grown, and keep the last. */
+enum{MM_LOG_LIMIT=8<<20};
+static void mm_new_log(void){
+    static wchar_t kept[32768];static volatile LONG busy;WIN32_FILE_ATTRIBUTE_DATA log;
+    if(InterlockedExchange(&busy,1))return;
+    if(GetFileAttributesExW(mm_log_path,GetFileExInfoStandard,&log)&&(log.nFileSizeHigh||log.nFileSizeLow>=MM_LOG_LIMIT)){
+        wcscpy(kept,mm_log_path);wchar_t *slash=wcsrchr(kept,L'\\');
+        if(slash){wcscpy(slash+1,L"menu-mods-previous.log");MoveFileExW(mm_log_path,kept,MOVEFILE_REPLACE_EXISTING);}
+    }
+    InterlockedExchange(&busy,0);
+}
 static void mm_log(const char *text){
     if(!mm_log_path[0])return;
     HANDLE f=CreateFileW(mm_log_path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,0,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,0);
-    if(f!=INVALID_HANDLE_VALUE){DWORD n;WriteFile(f,text,(DWORD)strlen(text),&n,0);CloseHandle(f);}
+    if(f==INVALID_HANDLE_VALUE)return;
+    LARGE_INTEGER size={0};DWORD n;GetFileSizeEx(f,&size);
+    if(size.QuadPart<2*MM_LOG_LIMIT)WriteFile(f,text,(DWORD)strlen(text),&n,0); /* the old one cannot be replaced: stop there */
+    CloseHandle(f);
+    if(size.QuadPart>=MM_LOG_LIMIT)mm_new_log();
 }
 static int mm_readable(const void *p,size_t n){
     uintptr_t at=(uintptr_t)p,end=at+n;if(!p||end<at)return 0;
@@ -198,6 +213,9 @@ static int mm_install_fast_forward(void){
 #include "modules/early_unlocks.c"
 #include "modules/chapter_videos.c"
 #include <stdarg.h>
+/* Rush is on: put in place what a run can switch on by itself (rush_options.h), although the project does not use it. */
+static int mm_for_rush;
+static int rush_wanted(const wchar_t *config);
 #include "modules/ai_status.c"
 #include "modules/ai_mp_recovery.c"
 #include "modules/offhand_damage_fix.c"
@@ -307,15 +325,24 @@ int psp_install_envenomed(unsigned char *base);
 #include "modules/psp_action_skills.c"
 #include "modules/psp_live.h"
 #include "modules/scenery.h"
+#include "modules/rush_mode.h"
 #include "modules/psp_key.h"
 
 static DWORD WINAPI mm_initialize(void *module){
     wchar_t exe[32768],config[32768];GetModuleFileNameW((HMODULE)module,mm_log_path,32768);
-    wchar_t *slash=wcsrchr(mm_log_path,L'\\');if(!slash)return 0;wcscpy(slash+1,L"menu-mods.log");
+    wchar_t *slash=wcsrchr(mm_log_path,L'\\');if(!slash)return 0;wcscpy(slash+1,L"menu-mods.log");mm_new_log();
     GetModuleFileNameW(0,exe,32768);wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"Tactics Ogre Reborn.exe");if(_wcsicmp(exe,config)){mm_log("Disabled: runtime must be beside Tactics Ogre Reborn.exe.\r\n");return 0;}
     mm_base=(unsigned char*)GetModuleHandleW(0);IMAGE_NT_HEADERS64 *nt=(void*)(mm_base+((IMAGE_DOS_HEADER*)mm_base)->e_lfanew);
-    if(nt->FileHeader.TimeDateStamp!=MM_TIMESTAMP||nt->OptionalHeader.SizeOfImage!=MM_IMAGE_SIZE){mm_log("Disabled: unsupported game version.\r\n");return 0;}
+    if(nt->FileHeader.TimeDateStamp!=MM_TIMESTAMP||nt->OptionalHeader.SizeOfImage!=MM_IMAGE_SIZE){
+        mm_log("Disabled: unsupported game version.\r\n");
+        wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"menu-mods.ini");
+        if(rush_wanted(config))
+            MessageBoxW(NULL,L"Rush Mode needs version 1.0.8 of Tactics Ogre: Reborn on Steam. This is another version, so the game starts without Rush Mode.",
+                        L"Rush Mode",MB_OK|MB_ICONINFORMATION);
+        return 0;
+    }
     wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"menu-mods.ini");
+    mm_for_rush=rush_wanted(config) && !GetPrivateProfileIntW(L"VersusPilot",L"Enabled",0,config);
     if (GetPrivateProfileIntW(L"PSPRankedSkills", L"Enabled", 0, config)) {
         if (!ranked_install(config)) {
             mm_log("PSP ranked skills: unsupported combat or equipment code.\r\n");
@@ -340,14 +367,17 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_guest_control(config);
     mm_install_shop_hiring(config);
     const int equipment_expanded = GetPrivateProfileIntW(L"ModPreparationEquipment", L"Enabled", 0, config) != 0;
-    if (GetPrivateProfileIntW(L"BattleCapacity", L"Enabled", 0, config)) {
-        if (battle_capacity_install(mm_base, nt->OptionalHeader.SizeOfImage, equipment_expanded) != 1) {
+    /* Rush has it always: a late battle with twelve soldiers leaves the rivals no place among the usual 31. */
+    const int more_units = GetPrivateProfileIntW(L"BattleCapacity", L"Enabled", 0, config) != 0;
+    if (more_units || mm_for_rush) {
+        const int in_place = battle_capacity_install(mm_base, nt->OptionalHeader.SizeOfImage, equipment_expanded) == 1;
+        if (!in_place && more_units) {
             mm_log("Expanded battle capacity could not start. Closing the game.\r\n");
             MessageBoxW(NULL, L"Expanded battle capacity could not start. Check menu-mods.log.",
                         L"Tactics Ogre Reborn", MB_OK | MB_ICONERROR);
             ExitProcess(ERROR_BAD_FORMAT);
         }
-        mm_log("Expanded battle capacity enabled (62 units).\r\n");
+        mm_log(in_place ? "Expanded battle capacity enabled (62 units).\r\n" : "Expanded battle capacity could not start. Rush goes on with the usual 31 units.\r\n");
     }
     if (GetPrivateProfileIntW(L"OffhandDamageFix", L"Enabled", 0, config))
         mm_install_offhand_damage_fix();
@@ -405,7 +435,8 @@ static DWORD WINAPI mm_initialize(void *module){
                     L"Tactics Ogre Reborn",MB_OK|MB_ICONERROR);
         ExitProcess(ERROR_BAD_FORMAT);
     }
-    if(GetPrivateProfileIntW(L"HardMode",L"EnemyArcherRange",0,config))mm_install_archer_range();
+    ar_enabled=GetPrivateProfileIntW(L"HardMode",L"EnemyArcherRange",0,config)!=0;
+    if(ar_enabled || mm_for_rush)mm_install_archer_range();
     if(GetPrivateProfileIntW(L"BuffCardSpawns",L"Disabled",0,config)){mm_disable_buff_card_spawns();mm_install_card_objectives(config);}
     mm_install_starting_status(config);
     mm_install_enemy_starting_cards(config);
@@ -449,8 +480,8 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_custom_people(config);
     /* After the eight-slot runtime: it shares four of these hooks. */
     if (GetPrivateProfileIntW(L"EquipmentSkills", L"Enabled", 0, config)) mm_install_equipment_skills();
-    if (GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) &&
-        !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config))
+    const int story_rivals = GetPrivateProfileIntW(L"Rivals", L"Enabled", 0, config) != 0;
+    if ((story_rivals || rush_wanted(config)) && !GetPrivateProfileIntW(L"VersusPilot", L"Enabled", 0, config))
         rv_install(config, equipment_expanded);
     if(rv_live)rw_install();
     int multiplayer=GetPrivateProfileIntW(L"Multiplayer",L"Enabled",0,config) &&
@@ -461,7 +492,7 @@ static DWORD WINAPI mm_initialize(void *module){
         multiplayer=0;
     }
     lift_enabled=!!GetPrivateProfileIntW(L"LiftThrow",L"Enabled",0,config);
-    if(lift_enabled && !lt_install())
+    if((lift_enabled || mm_for_rush) && !lt_install())
         mm_log("Lift and Throw unavailable. Original commands retained.\r\n");
     int input=0;
     if(GetPrivateProfileIntW(L"FastForward",L"Enabled",0,config)) {
@@ -479,6 +510,10 @@ static DWORD WINAPI mm_initialize(void *module){
     }
     if(psl_ready)scenery_install();
     psl_keyboard(input);
+    if(psl_ready && GetPrivateProfileIntW(L"PSPSpriteFilter",L"StartWithReborn",0,config)) {
+        psl_epoch=1; /* as after one press of F5 */
+        mm_log("Live PSP sprites: the Reborn sheets are shown first.\r\n");
+    }
     if(multiplayer) {
         if(!input || !coop_install()) mm_log("Multiplayer unavailable. Battle controls unchanged.\r\n");
         else {
@@ -486,6 +521,8 @@ static DWORD WINAPI mm_initialize(void *module){
             if(!coop_hud_install()) mm_log("Multiplayer HUD unavailable. Stock icons retained.\r\n");
         }
     }
+    rush_install(config);
+    rush_rivals_ready(story_rivals);
     return 0;
 }
 static HINSTANCE steam_runtime_module;

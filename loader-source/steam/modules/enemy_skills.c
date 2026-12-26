@@ -57,6 +57,38 @@ static int es_is_recruitment(const EsTable *effects, const uint8_t *skill) {
     return row[0x2a] == 29 || row[0x44] == 29 || row[0x5e] == 29;
 }
 
+/* A battle waits until the figure has finished the movement of its action. The great
+ * Dorgalua and a few others have no pictures for some of them (songs, most finishers),
+ * and the battle would stand still. Bank as in 0x323E40; 0xD69DD0 holds the banks. */
+static int es_figure_moves(unsigned sheet, unsigned job, unsigned motion) {
+    const EsTable classes = es_table(0xd68338, 0x96), templates = es_table(0xd68340, 0x3d);
+    if (!classes.rows || !templates.rows || sheet >= templates.count || job >= classes.count)
+        return 1;
+    const uint8_t *own = templates.rows + sheet * templates.stride;
+    const unsigned set = es_word(own + 0x3a) ? own[0x3c] : classes.rows[job * classes.stride + 0x95];
+    if (set >= 32)
+        return 1;
+    const uint8_t *bank;
+    uint32_t slots, at[4];
+    memcpy(&bank, mm_base + 0xd69dd0 + 8 * set, sizeof bank);
+    if (!motion || !bank || !mm_readable(bank, 16) || memcmp(bank, "SAS3", 4))
+        return 1;
+    memcpy(&slots, bank + 12, 4);
+    if (4 * motion + 4 > slots || !mm_readable(bank + 16 + 16 * motion, 16))
+        return 0;
+    memcpy(at, bank + 16 + 16 * motion, 16);
+    return at[0] > 1 && at[1] > 1 && at[2] > 1 && at[3] > 1;
+}
+
+static int es_has_motion(const uint8_t *character, unsigned id) {
+    const EsTable skills = es_table(0xd682f8, 102), effects = es_table(0xd68348, 180);
+    if (!skills.rows || !effects.rows || id >= skills.count)
+        return 1;
+    const unsigned effect = es_word(skills.rows + id * skills.stride + 4);
+    return !effect || effect >= effects.count ||
+           es_figure_moves(es_word(character), character[0x49], effects.rows[effect * effects.stride + 0x83]);
+}
+
 static unsigned es_choose(uint32_t *seed, unsigned count) {
     *seed ^= *seed << 13;
     *seed ^= *seed >> 17;
@@ -285,7 +317,11 @@ static unsigned es_pick(const EsRole *role, const EsTable *skills, const uint16_
 }
 
 
+/* A Rush run has rules of its own for this (rush_skills.h). */
+static unsigned (*es_own_fill)(uint8_t *unit);
+
 static unsigned es_fill_skills(uint8_t *unit) {
+    if (es_own_fill && !ec_enabled) return es_own_fill(unit);
     uint8_t *character = unit + 0x138;
     const unsigned slot_limit = es_slot_limit(character);
     uint16_t slots[LOADOUT_SLOTS] = {0};
@@ -353,7 +389,8 @@ static unsigned es_fill_skills(uint8_t *unit) {
         const uint8_t *skill = skills.rows + id * skills.stride;
         unsigned rule = career ? es_skill_rules[id] : 0;
         if (rule == 2 || (!rule && ((career && es_rogue_ai_excluded(id)) ||
-                                    es_is_recruitment(&effects, skill))))
+                                    es_is_recruitment(&effects, skill))) ||
+            !es_has_motion(character, id))
             continue;
         const unsigned rank_type = skill[7];
         if (rank_type >= 1 && rank_type <= 21)

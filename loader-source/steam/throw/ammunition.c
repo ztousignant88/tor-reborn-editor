@@ -249,12 +249,12 @@ static unsigned ammo_limit_rain(void *result,void *actor,void *context){
     void *inventory=ammo_inventory(ammo_pointer(context,0));if(!inventory)return 0;
     unsigned available=throw_finisher_count(419,ammo_word(inventory,item*2u)),count=((unsigned char*)result)[0x5578];
     if(count>30)return 0;
-    unsigned kept=0;uint32_t seen=0;
+    unsigned kept=0;uint64_t seen=0;
     for(unsigned i=0;i<count;i++){
         unsigned char *row=(unsigned char*)result+0x28+i*0x2d8;
         int16_t target;memcpy(&target,row+2,2);
-        if(target<0||target>=30||(seen&(1u<<target))||kept>=available)continue;
-        seen|=1u<<target;
+        if(target<0||target>=62||(seen&(1ull<<target))||kept>=available)continue; /* 62: with the raised battle limit */
+        seen|=1ull<<target;
         if(kept!=i)memmove((unsigned char*)result+0x28+kept*0x2d8,row,0x2d8);
         kept++;
     }
@@ -298,6 +298,12 @@ static int ammo_install(unsigned char *base){
     FlushInstructionCache(GetCurrentProcess(),selection,75);
     void *hooks[]={(void*)ammo_check_hook,(void*)ammo_action_hook,(void*)ammo_build_hook,(void*)ammo_destroy_hook,(void*)ammo_name_hook,(void*)ammo_result_hook,(void*)throw_preview_hook,(void*)throw_ballistics_hook,(void*)throw_perform_hook,(void*)throw_mode_hook,(void*)throw_impact_hook,(void*)throw_descriptor_hook,(void*)throw_path_update_hook,(void*)throw_fx_point_hook,(void*)throw_launch_hook,(void*)throw_draw_hook,(void*)gate,(void*)selection,(void*)throw_tick_hook};
     void *trampolines[16];
+    /* The raised battle limit gives the result function a larger frame. Its first
+     * instructions stay the same but for that size, and may be moved like the stock ones. */
+    static unsigned char result_start[sizeof(fp_ammo_result)];static const unsigned char larger_frame[]={0xf8,0x3f,0xff,0xff};
+    if(!memcmp(base+sites[5],fp_ammo_result,17)&&!memcmp(base+sites[5]+17,larger_frame,4)){
+        memcpy(result_start,base+sites[5],sizeof(result_start));fingerprints[5]=result_start;
+    }
     for(unsigned i=0;i<19;i++)if(memcmp(base+sites[i],fingerprints[i],lengths[i]))return 0;
     for(unsigned i=0;i<16;i++){
         unsigned char *p=VirtualAlloc(0,lengths[i]+14,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);if(!p)return 0;

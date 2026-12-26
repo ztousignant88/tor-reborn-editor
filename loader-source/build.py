@@ -46,6 +46,17 @@ def sprite_catalog(out):
     items = [f'{{{digest(row["input"])},{digest(row["output"])},{row["length"]},{json.dumps(name)}}},'
              for name, row in sorted(rows.items())]
     (out / 'psp_live_catalog.h').write_text('\n'.join(items)+'\n',encoding='ascii')
+    # Cutscene animations: the style is that of the body with the same place in the list above.
+    sheets = json.loads((ROOT / 'psp_native/parameters/animations.json').read_bytes())
+    place = {name: i for i, name in enumerate(sorted(rows))}
+    items, cells = [], []
+    for name, row in sorted(sheets.items()):
+        actor = -1 if row['actor'] is None else place[row['actor']]
+        items.append(f'{{{digest(row["input"])},{digest(row["output"])},{row["length"]},'
+                     f'{len(cells)},{len(row["cells"])},{actor},{json.dumps(name)}}},')
+        cells.extend('{' + ','.join(map(str, cell)) + '},' for cell in row['cells'])
+    (out / 'psp_scene_catalog.h').write_text('\n'.join(items)+'\n',encoding='ascii')
+    (out / 'psp_scene_cells.h').write_text('\n'.join(cells)+'\n',encoding='ascii')
 
 
 def main():

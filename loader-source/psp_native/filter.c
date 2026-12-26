@@ -195,4 +195,5 @@ static void tree_votes(const Grid *g,int x,int y,const Px *pix,const Px *z,const
 #include "refine.inc"
 #include "finish.inc"
 #include "sheet.inc"
+#include "reduce.inc"
 #include "pack.inc"

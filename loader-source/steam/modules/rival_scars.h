@@ -145,6 +145,8 @@ static int rv_hit_value(void *work,const uint8_t *actor,const uint8_t *target,
                         const uint8_t *block,const uint8_t *attack,uintptr_t extra){
     typedef int (*Value)(void *,const uint8_t *,const uint8_t *,const uint8_t *,const uint8_t *,uintptr_t);
     int raw=((Value)(mm_base+0x451c40))(work,actor,target,block,attack,extra);
+    if(raw>0&&rv_rush&&actor&&target&&attack&&block&&block[0]==1&&actor!=target)
+        raw=rv_rush->hit(actor,target,attack+0x10,raw);
     if(raw<=0||!rv_live||!rv_pending.arrived||rv_pending.settled||!target||!attack||
        !block||block[0]!=1||actor==target)return raw;
     raw=rv_legend_damage(actor,target,raw);

@@ -1,7 +1,8 @@
 static unsigned get32(const Px *s){uint32_t a;memcpy(&a,s,4);return a;}
 static unsigned get16(const Px *s){return s[0]|(s[1]<<8);}
 static void put32(Px *p,unsigned a){memcpy(p,&a,4);}
-static int sheet(Px *s,unsigned n,const PfStyle *style){
+/* style NULL: an object, no trained character colours */
+static int sheet(Px *s,unsigned n,const PfStyle *style,const PfCell *cells){
     if(n<32||get32(s+4)!=3)return -1;
     unsigned l=get32(s+8),m=get32(s+16);
     if(m>n-32||m<64||l>m-32||get32(s+l+20)>m-32-l)return -1;
@@ -11,7 +12,7 @@ static int sheet(Px *s,unsigned n,const PfStyle *style){
     unsigned w=get16(tex+20),h=get16(tex+22),q=get32(s+m+24);
     if(get16(tex+24)!=8||!w||!h||w>2048||h>2048||(w|h)&3||size>m-t||
        ofs>size||w*h>size-ofs||q>n-m||4*w*h>n-m-q)return -1;
-    int status=restore(style,tex+ofs,s+m+q,w/4,h/4);
+    int status=style?restore(style,cells,tex+ofs,s+m+q,w/4,h/4):reduce(tex+ofs,s+m+q,w/4,h/4);
     if(status>0&&(status&1)&&ofs==48){
         uint64_t hash=0xcbf29ce484222325ULL;
         for(unsigned i=0;i<size;i++)if(i<32||i>=40)hash=(hash^tex[i])*0x100000001b3ULL;
@@ -88,15 +89,26 @@ int pf_rebuild(unsigned actor,const Px *src,unsigned length,Px *dst,unsigned exp
     unsigned size=get32(ash+8),bits=ash[13]&31;
     if(memcmp(ash,"ashg",4)||ash[12]!=2||bits<7||bits>9||!size||size>16*1024*1024)return 0;
     memcpy(dst,src,b+16);put32(dst+16,expected);
-    if(sheet(dst+a,b-a,pf_style[actor])<0)return 0;
+    const PfStyle *style=pf_style[actor];
+    if(sheet(dst+a,b-a,style,pf_regions+style->first)<0)return 0;
     Px *raw=HeapAlloc(GetProcessHeap(),0,size);
     if(!raw)return 0;
     int ok=0;
     if(expand(ash,length-b,raw,size,bits)){
-        int changed=sheet(raw,size,pf_style[actor]+1);
+        int changed=sheet(raw,size,style+1,pf_regions+style[1].first);
         if(changed>0)ok=encode(raw,size,dst+b,expected-b,bits);
         else if(!changed&&length==expected){memcpy(dst+b,ash,length-b);ok=1;}
     }
     HeapFree(GetProcessHeap(),0,raw);
     return ok;
+}
+/* One loose sheet from a cutscene, in place. It has no fixed body layout,
+ * so the caller passes the frame rectangles of its own sequence. */
+int pf_sheet(int actor,Px *data,unsigned size,const PfCell *cells,unsigned count){
+    if(actor>=(int)ARRAYSIZE(pf_style)||!data||(count&&!cells)||
+        !InitOnceExecuteOnce(&pf_init,init_model,NULL,NULL))return -1;
+    if(actor<0)return sheet(data,size,NULL,NULL);
+    PfStyle style=pf_style[actor][0];
+    style.count=count;
+    return sheet(data,size,&style,cells);
 }

@@ -56,6 +56,14 @@ static RhEntry rh_entries[RH_CAP];
 static unsigned rh_count;
 static RhPending rh_pending;
 static int rh_enabled;
+/* Where a battle of a Rush run really is (rush_rival.h). NULL in the story. */
+typedef struct {
+    void (*enter)(int battle);
+    unsigned (*here)(void);
+    const char *(*place)(unsigned n);
+} RhSites;
+static const RhSites *rh_sites;
+static unsigned rh_here(unsigned stage){return rh_sites?rh_sites->here():stage;}
 static void rh_reset(void){
     rh_count=0;
     memset(rh_deeds,0,sizeof rh_deeds);
@@ -107,13 +115,14 @@ static int rh_deed_ok(const RhDeed *d){
 }
 static void rh_named_deed(unsigned i,unsigned stage,unsigned trait,const char *name,unsigned healed){
     if(!rh_enabled||i>=RV_PARTY)return;
-    RhDeed d={.stage=stage,.trait=trait,.healed=healed};
+    RhDeed d={.stage=rh_here(stage),.trait=trait,.healed=healed};
     rh_copy(d.name,sizeof d.name,name);
     if(rh_deed_ok(&d))rh_pending.deeds[i]=d;
 }
 static void rh_called(unsigned i,unsigned stage,unsigned kind){
     if(!rh_enabled||i>=RV_PARTY||!rh_summon_name(kind))return;
     RhDeed *d=rh_pending.deeds+i;
+    stage=rh_here(stage);
     if(d->stage!=stage||d->trait!=RV_DARK_CALL)
         *d=(RhDeed){.stage=stage,.trait=RV_DARK_CALL,.kind={kind}};
     else if(d->kind[0]!=kind&&!d->kind[1])d->kind[1]=kind;
@@ -227,9 +236,22 @@ static int rh_restore(const uint8_t *buf,size_t end,const RvCampaign *cast,int r
     }
     return 0;
 }
+/* A run has no last battle. When the book is full, the one nobody has seen
+ * for the longest time makes room. */
+static void rh_forget(void){
+    unsigned old=0;
+    for(unsigned i=1;i<rh_count;i++)if(rh_entries[i].last<rh_entries[old].last)old=i;
+    if(!rh_count)return;
+    rh_count--;
+    memmove(rh_entries+old,rh_entries+old+1,(rh_count-old)*sizeof *rh_entries);
+    memmove(rh_deeds+old,rh_deeds+old+1,(rh_count-old)*sizeof *rh_deeds);
+    memset(rh_entries+rh_count,0,sizeof *rh_entries);
+    memset(rh_deeds+rh_count,0,sizeof *rh_deeds);
+}
 static RhEntry *rh_entry(const RvPerson *p,unsigned voice){
     for(unsigned i=0;i<rh_count;i++)if(rh_entries[i].id==p->id)return rh_entries+i;
     if(!p->id||!p->meetings||!p->name[0]||!rh_safe(p->name,RV_NAME))return NULL;
+    if(rh_count>=RH_CAP&&rh_sites)rh_forget();
     if(rh_count>=RH_CAP){mm_log("Rivals: the report has reached its limit.\r\n");return NULL;}
     RhEntry *r=rh_entries+rh_count++;
     *r=(RhEntry){.id=p->id,.origin=p->origin,.job=rv_original_job(p),.voice=voice,.meetings=p->meetings};

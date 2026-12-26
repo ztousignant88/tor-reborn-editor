@@ -399,6 +399,8 @@ static unsigned cl_known(const uint8_t *bits) {
     return count;
 }
 
+static void (*cl_keep_own)(const uint8_t *unit, const uint8_t *before, uint8_t *bits);     /* skills no class teaches: Rush mode's own characters */
+
 /* Learned skills (user, 14 December 2026: Lord may use skills from other
  * classes, but Denam "shouldn't have the skills in other classes unless he
  * levels those classes"; skills learned before class levels are dropped, weapon
@@ -422,6 +424,7 @@ static uint32_t cl_rebuild(uint8_t *unit, uint8_t *bits, const uint16_t *info, s
         unsigned row = cl_rank_row(&skills, skill);
         if (cl_knows(before, skill) && row && row <= CL_WEAPON_ROWS) bits[skill >> 3] |= (uint8_t)(1u << (skill & 7));
     }
+    if (cl_keep_own) cl_keep_own(unit, before, bits);
     for (unsigned cls = 1; cls < 256 && cls < classes.count; cls++) {
         unsigned level = unit[CL_KEPT + cls];
         if (!level) continue;

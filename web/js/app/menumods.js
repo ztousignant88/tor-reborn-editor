@@ -121,7 +121,7 @@ const enemyItemCategories = [
 const empty=()=>({version:1,pspSpriteFilter:false,guaranteedRecruit:false,disableBuffCardSpawns:false,cardObjectiveReplace:false,cardObjectiveReplacements:[...CARD_REPLACEMENTS_DEFAULT],fastForward:false,chariot:false,autoBattle:false,unionLevel:false,battleLevelSync:false,formationLimit:0,trapAiProfile:0,skipChapterVideos:false,aiStatus:false,aiStatusAll:false,aiChoices:false,aiEnemyMpRecovery:false,aiDefaultBuffWeight:false,aiDefaultHealingWeights:false,offhandDamageFix:false,armorResistanceFix:false,floatHoverFix:false,oneSexClasses:false,gremlinFly:false,faerieFly:false,ghostTeleport:false,lizardmanAgile:false,lamiaAgile:false,orcAgile:false,skeletonAgile:false,dorgaluaXLFix:false,equipmentSecondSkillFix:false,equipmentSkillTypes:false,genericClassBodies:false,modPreparation:false,equipmentSetBonuses:false,equipmentSetFreeSkills:false,specialClassChange:false,advancedBeastFamilies:false,genericSpecialRecruitment:false,proficiencyII:false,throwReborn:false,rougesReborn:false,pspSpellRuntime:false,enemyArcherRange:false,enemyLevelScaling:false,enemyFinishers:false,enemyProficiency40:false,enemyProficiencyLevel:false,enemyRandomSkills:false,enemyRandomSpells:false,enemyRandomEquipment:false,enemyAutoGear:false,enemyAutoRareGear:false,enemyAutoHeavenlyWeapons:false,enemyAutoAccessories:false,enemyAutoMovement:false,enemyForceCrestOfFire:false,enemyEquipmentOverrides:{},enemyItemPool:0,enemyLevelOffset:1,enemyProficiencySpread:0,levelCap99:false,...classExperienceDefaults()});
 export class MenuMods{
  constructor(info,saved){
-  this.info=info;this.saved=saved;this.value={...empty(),rivals:false,rivalOmissions:structuredClone(info.rivalOmissions),rivalRules:Object.fromEntries(Object.entries(info.rivalLimits??{}).map(([k,v])=>[k,v[0]])),versusEnabled:false,multiplayer:false,liftThrow:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
+  this.info=info;this.saved=saved;this.value={...empty(),rivals:false,rivalOmissions:structuredClone(info.rivalOmissions),rivalRules:Object.fromEntries(Object.entries(info.rivalLimits??{}).map(([k,v])=>[k,v[0]])),versusEnabled:false,rushMode:false,multiplayer:false,liftThrow:false,guestPlayerControl:false,expandedLoadout:false,pspActionSkills:false,pspResourceSkills:false,pspSupportSkills:false,pspLoremasterSkills:false,pspAugmentSkills:false,pspLoreEquipment:false,pspAugmentEquipment:false,pspResistSkills:false,...Object.fromEntries(expandedBattleOptions.map(([key])=>[key,false])),...startingStatusDefaults(),randomEncounters:false,randomEncounterValues:randomBattleDefaults(),...saved?.settings};this.original=JSON.stringify(this.value);
   this.communityGroups=structuredClone(saved?.communityClassGroups??[]);
   this.originalGroups=JSON.stringify(this.communityGroups);
   this.builtinClassGroupOverrides=structuredClone(saved?.builtinClassGroupOverrides??{});
@@ -175,6 +175,7 @@ export class MenuMods{
  enabledIn(scope){
   if(scope==='menu'&&this.enabledIn('psp-sprites'))return true;
   if(scope==='multiplayer')return !!this.value.multiplayer;
+  if(scope==='rush')return !!this.value.rushMode;
   if(scope==='rivals')return !!this.value.rivals;
   if(scope==='class-experience')return !!this.value.classLevels;
   if(scope==='random-battles')return !!this.value.randomEncounters;
@@ -188,6 +189,7 @@ export class MenuMods{
   if(scope==='rivals')return this.value.rivals!==saved.rivals||JSON.stringify(this.value.rivalRules)!==JSON.stringify(saved.rivalRules)||JSON.stringify(this.value.rivalOmissions)!==JSON.stringify(saved.rivalOmissions);
   if(scope==='class-experience')return classExperienceChanged(this.value,saved);
   if(scope==='multiplayer')return this.value.multiplayer!==saved.multiplayer;
+  if(scope==='rush')return !!this.value.rushMode!==!!saved.rushMode;
   if(scope==='versus')return this.value.versusEnabled!==saved.versusEnabled;
   if(scope==='random-battles')return !!this.value.randomEncounters!==!!saved.randomEncounters||randomBattleValuesChanged(this.value.randomEncounterValues,saved.randomEncounterValues);
   if(scope==='ai'&&(this.value.trapAiEnabled!==saved.trapAiEnabled||this.value.trapAiProfile!==saved.trapAiProfile))return true;
@@ -264,6 +266,7 @@ export class MenuMods{
   if ((this.info.hardModeVersion??0)<11) for (const [key] of oneTimeBattleOptions) delete settings[key];
   if ((this.info.hardModeVersion??0)<10) for (const [key] of expandedBattleOptions) delete settings[key];
   if (!this.info.multiplayerVersion) delete settings.multiplayer;
+  if (!this.info.rushModeVersion) delete settings.rushMode;
   if (!this.info.liftThrowVersion) delete settings.liftThrow;
   if (!this.info.versusModsVersion) delete settings.versusEnabled;
   if (!this.info.randomEncountersVersion) { delete settings.randomEncounters; delete settings.randomEncounterValues; }

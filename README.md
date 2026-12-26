@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 22, 2026 · Lift and Throw, Retro Sprite Mod and editor fixes**
+**December 26, 2026 · Rush Mode**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -55,7 +55,7 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 | **Maps** | Terrain, elevation, block sides, objects, and the map library |
 | **Stats & Values** | Classes, items, equipment, spells and abilities, character sheets, AI editing, spell and skill sets, crafting, and auto loadouts |
 | **Stats & Values → Others** | Shop inventory, combat formulas, equipment sets, hiring rules, the Warren Report, and other tables |
-| **Integrated Mods** | Menu Controls, AI Plus, Multiplayer, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
+| **Integrated Mods** | Rush Mode, Menu Controls, AI Plus, Multiplayer, Versus Mode, Mod Preparation, restored spells and classes, and Hard Mode and Cheat options |
 | **Files** | Projects, project merges, art imports and exports, Save Editor, and restore tools |
 
 **Formulas:** Open **Stats & Values → Others → Formulas** to edit HP Damage, Accuracy, HP Healing, and MP Damage weights. Each profile lists its stock values and the equipment and effect records that currently reference it. Select a record from **Used by** to open it. Save and apply the project to use your changes in game.
@@ -158,10 +158,29 @@ Finish the throw or put the unit down before suspending or using the Chariot Tar
 
 Filters Reborn’s sprites and scenery to look like the PSP version. On Steam 1.0.8.0, open a project and go to **Integrated Mods → Menu controls → Retro Sprite Mod**. Enable it, save and apply the project with the game closed.
 
-- **F5** switches unit sprites and world-map Denam between PSP and Reborn.
+- **F5** switches unit sprites, cutscene animations and world-map Denam between PSP and Reborn.
 - **F6** switches battlefield terrain and objects between PSP and Reborn.
 
 Each launch starts with PSP-style sprites and Reborn scenery. Both switches work independently. In co-op, use **Shift+F6** for the original co-op shortcut. Scenery can show **(pending)** until a battlefield is drawn.
+
+## Rush Mode
+
+Open **Integrated Mods → Rush Mode**, enable it, save, and use **Apply Project**. Then restart Reborn. Without an open project, close the game first: saving installs it directly. Rush Mode is optional and requires Steam 1.0.8.0.
+
+A run starts with one random unit. Choose each battle from three, win a unit, equipment, spells, items or gold after every victory, and see how far you get. Up to twelve of your units fight in a battle, and Auto Battle is there from the first one.
+
+- **Rush** on the title menu is the casual run. Save and load as you like.
+- **Iron Mode** keeps one save that you cannot go back on. It has no Retreat in battle, and a lost battle ends the run.
+- In both modes you can leave the party formation again. That does not count as a retreat.
+- **Between battles** you can visit the shops, Deneb's Emporium, the Palace of the Dead (a challenge for the next battle, with a prize) and the Chaos Gate (traits).
+- **Withdraw** saves the run and returns to the title menu. **Continue Run** picks it up again. A quick save made during a battle appears there as **Continue Battle**.
+- **Rush Options**, on the title menu's Rush and Iron Mode pages, hold the settings for runs: rivals, throwing units, enemy AI, downhill archers, upgraded generics, a Legendary start and unlimited battle rolls.
+
+Runs have their own save files, whose names begin with `RUSH` or `IRON`. Story saves are not touched, and the Save Editor lists only story saves. Rush Mode's own screens are in English.
+
+Other mods in the applied project that change battles, classes or equipment also apply during a run. Rush Mode cannot be combined with the AI tournament **Versus Mode**.
+
+Rush Mode adds `rush-mode.dat` beside the game executable. It holds the mode's own numbers, such as starting places and prizes. Names, pictures, music and voices are read from your game installation while you play. The game keeps `rush-options.ini` and `rush-maps.ini` for your settings and the last maps. Disabling Rush Mode and applying again removes the mode; your runs stay in the save folder.
 
 ## Local multiplayer
 

@@ -85,6 +85,12 @@ typedef struct {
           hiddenChance,pairStart,trioStart,poisonChance;
     unsigned startStone,startSilent,finalStone,apparent;
 } RvRules;
+/* Rush mode fights every battle on one stage. Its soldiers remember the map
+ * instead, counted from RV_SITE, so that the report can name the place. */
+enum { RV_RUN_STAGE=211, RV_SITE=270 };
+static int rv_from(unsigned origin,unsigned stage){
+    return origin==stage||(stage==RV_RUN_STAGE&&origin>=RV_SITE&&origin<540);
+}
 typedef struct {
     uint32_t id, last;
     uint16_t origin, meetings, scars, ally_name; /* unused RVL1 victories word */
@@ -418,7 +424,7 @@ static int rv_decode(const uint8_t *buf,size_t len,RvArchive *out){
                 if(first>RV_REVEAL||(first>=RV_QUIET&&confirmed!=1)||(first==RV_PASS&&confirmed)||
                    ((d->summons.debut&RV_SPOKE)&&first<RV_HINT))return -1;
                 if(confirmed!=d->total||(confirmed&&(!d->armed||d->loss[d->pick].confirmed!=1||
-                   p->id!=out->campaign.serial+1||p->origin!=e->stage||p->meetings!=1||
+                   p->id!=out->campaign.serial+1||!rv_from(p->origin,e->stage)||p->meetings!=1||
                    !p->name[0]||!rv_person_ok(p)||p->earned[1]||p->ally)))return -1;
             }
             for(unsigned i=0;i<RV_CAST;i++){

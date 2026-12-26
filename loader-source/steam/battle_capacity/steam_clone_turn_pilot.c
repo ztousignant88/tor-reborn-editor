@@ -294,12 +294,22 @@ API void bc31_bind_history(const struct HistoryNativeCalls *native)
     history_extra_pool = NULL;
 }
 
+/* A suspended battle is saved with the stock units of its history only. Whoever
+ * keeps the others in a save of their own (Rush does) asks for those of the node
+ * the battle stands at and hands them back before the battle is built again. */
+static struct {
+    unsigned char waits;
+    unsigned node;
+    _Alignas(16) uint8_t snapshot[EXTRA_COUNT][SNAPSHOT_SIZE];
+} history_resumed;
+
 /* This call site is reached only when the native history has no initial node. */
 API unsigned char bc31_first_history_node(void *node, uint16_t sequence,
                                           void *metadata, void *provided_snapshot)
 {
     memset(history_records, 0, sizeof(history_records));
     history_extra_pool = NULL;
+    history_resumed.waits = 0;
     history_begin = (uintptr_t)history_native.snapshot_by_index(1);
     return history_native.first_node(node, sequence, metadata, provided_snapshot);
 }
@@ -321,6 +331,43 @@ API void bc31_capture_history_units(const void *units, void *snapshot)
     record->known = 1;
 }
 
+API unsigned bc31_export_history_units(unsigned node, void *out, unsigned room)
+{
+    const struct HistoryRecord *record = node && node <= HISTORY_COUNT ? &history_records[node - 1] : NULL;
+    if (!history_begin || !record || !record->known || room < sizeof(record->snapshot))
+        return 0;
+    memcpy(out, record->snapshot, sizeof(record->snapshot));
+    return sizeof(record->snapshot);
+}
+
+API int bc31_import_history_units(unsigned node, const void *in, unsigned bytes)
+{
+    memset(history_records, 0, sizeof(history_records));
+    history_extra_pool = NULL;
+    history_begin = 0;
+    history_resumed.node = 0;
+    history_resumed.waits = 1;
+    if (!in || !node || node > HISTORY_COUNT || bytes != sizeof(history_resumed.snapshot))
+        return 0;
+    memcpy(history_resumed.snapshot, in, bytes);
+    history_resumed.node = node;
+    return 1;
+}
+
+static void adopt_resumed_history(void)
+{
+    const unsigned node = history_resumed.node;
+    if (!history_resumed.waits || history_begin)
+        return;
+    history_resumed.waits = 0;
+    history_begin = (uintptr_t)history_native.snapshot_by_index(1);
+    if (!node)
+        return;
+    struct HistoryRecord *record = &history_records[node - 1];
+    memcpy(record->snapshot, history_resumed.snapshot, sizeof(record->snapshot));
+    record->known = 1;
+}
+
 /* This call replaces the unit restore inside the native context restore.
  * Restore the extra actor before the rest of the context uses the unit pool. */
 API void bc31_restore_history_units(void *units, const void *snapshot, unsigned mode)
@@ -336,6 +383,7 @@ API void bc31_restore_history_units(void *units, const void *snapshot, unsigned 
             return;
         }
     }
+    adopt_resumed_history();
     const struct HistoryRecord *record = history_record(snapshot);
     if (record && record->known) {
         for (unsigned i = 0; i < EXTRA_COUNT; ++i)

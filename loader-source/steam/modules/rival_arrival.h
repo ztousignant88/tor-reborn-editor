@@ -429,7 +429,9 @@ static int rv_queue_arrival(uint8_t *battle,uint8_t *parent,uint8_t *leader,int 
     return 1;
 }
 static uint8_t *rv_select_turn(uint8_t *battle,uint8_t *parent){
+    if(rv_rush)rv_rush->turn(battle);
     uint8_t *selected=((uint8_t *(*)(uint8_t *))(mm_base+0x36bb40))(battle);
+    if(rv_rush)rv_rush->picked(battle,selected);
     if(selected)rv_begin_stance(battle,selected);
     if(rv_waiting.count&&battle==rv_waiting.battle&&selected&&
        !rv_queue_arrival(battle,parent,selected,1))

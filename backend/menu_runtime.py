@@ -16,7 +16,7 @@ from . import enemy_equipment_overrides as equipment_overrides
 from . import battle_encounters
 from . import shop_hiring
 from . import hire_sprites
-from . import versus, multiplayer
+from . import versus, multiplayer, rush_mode
 from . import world_map
 from . import psp_action_skills, psp_resource_skills, psp_ranked_skills, psp_equipment_ranks
 from . import icon_import
@@ -43,8 +43,10 @@ FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaran
 LATER_FIELDS+=('classLevels','classLevelsActiveAtCharLevel','enemyClassLevels','guaranteedRecruit',rivals.KEY)
 FIELDS+=(random_encounters.KEY,multiplayer.KEY,'liftThrow')
 LATER_FIELDS+=(random_encounters.KEY,multiplayer.KEY,'liftThrow')
+FIELDS+=(rush_mode.KEY,)
+LATER_FIELDS+=(rush_mode.KEY,)
 PILOT_MARKER='battle-capacity-pilot.ini'
-FILES=('dinput8.dll','menu-mods.ini',multiplayer.SIDECAR,rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR,psp_sprites.SIDECAR)
+FILES=('dinput8.dll','menu-mods.ini',multiplayer.SIDECAR,rush_mode.SIDECAR,rivals.rival_maps.SIDECAR,rival_report.SIDECAR,*class_change.SIDECARS,*weapon_mods.ROGUE_FILES,modprep_sets.FILE,modprep_equipperms.FILE,custom_people.FILE,dorgalua_xl.SIDECAR,PILOT_MARKER,hire_sprites.SIDECAR,psp_action_skills.SIDECAR,psp_sprites.SIDECAR)
 CARD_SETTINGS={'enemyStartingCards':'EnemyStartingCards','playerStartingCards':'PlayerStartingCards'}
 CARD_IDS=set(range(17))  # None plus the 16 buff cards
 LABELS={'fastForward':'Five-speed fast-forward','chariot':'Early Chariot','autoBattle':'Early Auto Battle','unionLevel':'Remove story level cap','skipChapterVideos':'Skip chapter videos','aiStatus':'AI status scoring: new AI behaviours (113 and up)','aiStatusAll':'AI status scoring: every AI, original included','aiChoices':'Buff / Debuff Auto Battle buttons'}
@@ -73,6 +75,7 @@ LABELS[psp_action_skills.KEY]='Experimental PSP Action Skills'
 LABELS[random_encounters.KEY]='PSP random battles'
 LABELS['liftThrow']='Lift and Throw'
 LABELS[multiplayer.KEY]='Local multiplayer'
+LABELS[rush_mode.KEY]=rush_mode.LABEL
 LABELS[psp_resource_skills.KEY]='Experimental PSP Resource Skills'
 LABELS['pspSupportSkills']='PSP support skills'
 LABELS.update(psp_equipment_ranks.LABELS)
@@ -364,6 +367,7 @@ def ini(value):
   + ('\r\n[BattleCapacity]\r\nEnabled=1\r\n' if v[battle_encounters.KEY] or v[multiplayer.KEY] else '')
   + ('\r\n[LiftThrow]\r\nEnabled=1\r\n' if v['liftThrow'] else '')
   + ('\r\n[Multiplayer]\r\nEnabled=1\r\n' if v[multiplayer.KEY] else '')
+  + rush_mode.ini(v)
   + starting_card_ini(v)+statuses.ini(v)).encode('ascii')
 
 def select_loader(value,executable_hash,sets=False):
@@ -373,6 +377,7 @@ def select_loader(value,executable_hash,sets=False):
   raise ValueError('Lift and Throw requires Steam 1.0.8.0')
  if value[psp_sprites.KEY] and executable_hash!=battle_encounters.STEAM_HASH:
   raise ValueError('Retro Sprite Mod requires Steam 1.0.8.0')
+ rush_mode.validate(value,executable_hash==battle_encounters.STEAM_HASH)
  if value[multiplayer.KEY]:
   if executable_hash!=battle_encounters.STEAM_HASH:raise ValueError('Local multiplayer requires Steam 1.0.8.0')
   if value[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
@@ -508,6 +513,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   if not project:raise ValueError('Open a project to enable local multiplayer')
   if pilot or v[versus.MOD_KEY]:raise ValueError('Turn off AI Versus Mode to play local multiplayer')
  v[versus.MOD_KEY]=pilot
+ if pilot:rush_mode.validate(v,True)
  owned=config.state().get('menuRuntime')or{}
  queue_key=sha(json.dumps(meta,sort_keys=True,separators=(',',':')).encode('utf-8'))[:16] if pilot else None
  if pilot and v['formationLimit'] not in (0,1):raise ValueError('Versus needs one spectator slot. Set Formation Limit to one or disable it.')
@@ -539,6 +545,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
  if adopted:recorded={n:sha(current[n]) for n in adopted}
  if not recorded and project and v[battle_encounters.KEY] and battle_pilot_applied(config,config.state().get('applied') or {}):
   recorded={key:sha(current[key]) for key in ('dinput8.dll',PILOT_MARKER)}
+ if rush_mode.SIDECAR not in recorded and rush_mode.ours(current[rush_mode.SIDECAR]):recorded={**recorded,rush_mode.SIDECAR:sha(current[rush_mode.SIDECAR])}
  for name,expected in recorded.items():
   if current[name]is not None and sha(current[name])!=expected:raise ValueError(name+' was changed outside the editor. It has been preserved.')
  desired={n:None for n in FILES}
@@ -579,6 +586,7 @@ def prepare(config,value,project=None,class_payload=None,custom_icons=False,read
   desired.update({'dinput8.dll':select_loader(v,executable_hash,advanced),'menu-mods.ini':ini(v)+b'\r\n'+section+sections})
  if v[multiplayer.KEY]:
   desired[multiplayer.SIDECAR]=multiplayer.build(read or (lambda rel:config.resolve(rel).read_bytes()))
+ if v[rush_mode.KEY]:desired[rush_mode.SIDECAR]=rush_mode.data()
  if sets:desired[modprep_sets.FILE]=sets
  if permissions:desired[modprep_equipperms.FILE]=permissions
  if people:desired[custom_people.FILE]=people
@@ -672,6 +680,7 @@ def info(config):
          'communityEquipmentPermissions':permissions,'equipmentPermissionSlots':{'first':modprep_equipperms.FIRST,'limit':modprep_equipperms.LIMIT},
          custom_people.KEY:custom_people.settings(editor.get(custom_people.KEY))}
 def validate_versus(config,name,value,meta):
+ rush_mode.validate(value,battle_capacity_supported(config))
  if value[multiplayer.KEY]:
   if not name:raise ValueError('Open a project to enable local multiplayer')
   if not battle_capacity_supported(config):raise ValueError('Local multiplayer requires Steam 1.0.8.0')
@@ -691,6 +700,7 @@ def save(config,body,atomic):
  meta=config.project(name) if name else {}
  if name and 'liftThrow' not in body['settings']:value['liftThrow']=project_settings(meta)['liftThrow']
  if name and multiplayer.KEY not in body['settings']:value[multiplayer.KEY]=project_settings(meta)[multiplayer.KEY]
+ if name and rush_mode.KEY not in body['settings']:value[rush_mode.KEY]=project_settings(meta)[rush_mode.KEY]
  if name and versus.MOD_KEY not in body['settings']:value[versus.MOD_KEY]=versus.enabled_in(meta)
  if name and world_map.EXPANSION not in body['settings']:
   value[world_map.EXPANSION]=project_settings(meta)[world_map.EXPANSION]

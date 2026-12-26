@@ -43,6 +43,13 @@ typedef struct {
     int16_t index,pad;
     uint32_t kind,damage,via,final_tile;
 } LiftLanding;
+/* Somebody on the way back out of a pit (lift_rules.h). */
+typedef struct {
+    uint8_t *unit;
+    uint64_t key,start;
+    uint32_t spot;
+    float from[3],to[3],low;
+} LiftEscape;
 typedef struct {
     uint8_t *battle,*actor;
     uint64_t key;
@@ -52,6 +59,7 @@ typedef struct {
     uint64_t started;
     LiftPair *clip;
     LiftLanding landing;
+    LiftEscape escape;
 } LiftOrder;
 static LiftField lt;
 static LiftOrder order_lt;
@@ -83,7 +91,7 @@ static int lt_human(const uint8_t *u) {
     unsigned k=u[VS_CHARACTER+0x49],t=rv_u16(u+VS_CHARACTER);
     /* Exclude large monster classes and their body families independently.
      * Special characters and ordinary two-legged nonhumans use the same bank. */
-    return k && t && !(k>=27&&k<=43) && !(k>=157&&k<=163) &&
+    return k && t && k!=77 /* the great Dorgalua */ && !(k>=27&&k<=43) && !(k>=157&&k<=163) &&
            !(t>=211&&t<=238) && !(t>=400&&t<=427);
 }
 static int lt_poses(const uint8_t *u,unsigned count) {
@@ -210,7 +218,7 @@ static int lt_check(uint8_t *u,unsigned what,uint32_t pos,LiftTrace *path,LiftLa
     LiftPair *p=lt_link(u);
     if (what==LT_THROW) return d && lt_can_throw(u,p) && lt_bank(p->rider) &&
         lt_destination(p,pos,path) && lt_forecast(p,pos,hit);
-    if (what!=LT_LIFT || p || d!=1 || !lt_may_act(u)) return 0;
+    if (what!=LT_LIFT || p || d!=1 || !lt_may_act(u) || !lt_level(lt_pos(u),pos)) return 0;
     uint8_t *other=rv_ptr(lt_cell(pos));
     return lt_live(other) && lt_pos(other)==pos && !lt_link(other) &&
         other==rv_ptr(lt_cell(pos)+8) && lt_human(other) && lt_bank(other) && !lt_anchored(other);
@@ -238,6 +246,7 @@ static unsigned lt_choices(uint8_t *u,unsigned what,uint8_t *mask) {
             for (int side=0;side<=(dx>0);side++) {
                 int i=side?x+dx:x-dx;
                 if ((unsigned)i>=lt.board[0x6000]) continue;
+                if (what==LT_LIFT && !lt_level(lt_pos(u),(uint32_t)i|(uint32_t)j<<16)) continue;
                 if (!mask) return 1;
                 mask[4*j+i/8]|=1u<<(i%8);
                 ++count;
@@ -370,7 +379,9 @@ static uint8_t lt_occupied(uint8_t *u) {
 static void lt_new_turn(uint8_t *b,uint8_t *u) {
     ((void (*)(void *,void *))LT_ENGINE(0x36c050))(b,u);
     if (!lt_field(b)) return;
-    if (order_lt.clip && order_lt.what==LT_THROW) lt_land(&order_lt);
+    if (order_lt.clip && order_lt.what==LT_THROW) lt_land(&order_lt,0);
+    order_lt.escape.start=0;
+    lt_escaping(&order_lt);
     order_lt=(LiftOrder){0};
     lt.returning=NULL;
     lt_release_turn();
@@ -404,7 +415,7 @@ static unsigned lt_button(const uint8_t *item) {
 static void lt_button_row(uint8_t *item,unsigned what,int available,CoopTexture *texture) {
     static const char *const names[]={"Lift","Throw"};
     const char *hint=what==LT_LIFT?
-        (available?"Lift an adjacent ally or enemy without using your action.":"No adjacent humanoid is available."):
+        (available?"Lift an adjacent ally or enemy without using your action.":"No adjacent tile is within 1 height."):
         (available?"Throw the unit along a clear blue arc. Uses your action.":"No landing tile in range. Undo the lift to put the unit down.");
     uint8_t *ref=texture->ref;
     memset(item,0,128);
@@ -592,6 +603,7 @@ static void lt_reject(uint8_t *b,unsigned style,const char *text,int delay,uint8
         if (order_lt.what==LT_THROW) text="The unit cannot land on this tile.";
         else if (!lt_inside(pos) || lt_distance(lt_pos(order_lt.actor),pos)!=1)
             text="Select an adjacent unit.";
+        else if (!lt_level(lt_pos(order_lt.actor),pos)) text="Too high or too low to reach.";
         else if (!rv_ptr(lt_cell(pos)) && !rv_ptr(lt_cell(pos)+8)) text="There is no unit here.";
         else text="This unit cannot be lifted";
     }
@@ -688,10 +700,11 @@ static int lt_selector(uint8_t *b,void *path,void *to) {
          * Never draw a standing unit in a pit during the recovery beat. */
         if (q->what==LT_THROW && !q->landed && elapsed>=1090 && q->landing.kind!=LT_SAFE) {
             q->landed=1;
-            lt_land(q);
+            lt_land(q,1);
         }
-        if (elapsed<(q->what==LT_LIFT?1570u:1960u)) return 29;
-        if (q->what==LT_THROW && !q->landed) lt_land(q);
+        int returning=lt_escaping(q);
+        if (returning || elapsed<(q->what==LT_LIFT?1570u:1960u)) return 29;
+        if (q->what==LT_THROW && !q->landed) lt_land(q,1);
     }
     uint8_t *actor=q->actor;
     *q=(LiftOrder){0};

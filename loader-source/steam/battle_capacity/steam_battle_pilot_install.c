@@ -500,6 +500,16 @@ unsigned battle_capacity_unit_count(void)
     return capacity_active ? PILOT_COUNT : STOCK_COUNT;
 }
 
+unsigned battle_capacity_export_units(unsigned node, void *out, unsigned room)
+{
+    return capacity_active ? bc31_export_history_units(node, out, room) : 0;
+}
+
+int battle_capacity_import_units(unsigned node, const void *in, unsigned bytes)
+{
+    return capacity_active ? bc31_import_history_units(node, in, bytes) : 0;
+}
+
 void *battle_capacity_copy_history(void *destination, const void *source, size_t size,
                                    void *(*native_copy)(void *, const void *, size_t))
 {

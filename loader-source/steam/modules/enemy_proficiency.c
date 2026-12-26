@@ -7,6 +7,11 @@ static int ep_finishers_enabled;
 static int ep_skills_enabled, ep_plain_skills;
 static int ep_spells_enabled;
 static unsigned ep_item_pool;
+/* A Rush run has switches of its own for the skills and the finishers
+ * (rush_options.h). finish: after Enemy Levels has scaled a unit, its slots
+ * are filled then. careers: the skills are wanted for Enemy Class Experience. */
+static struct { int ready, skills_known, careers, skills, finishers, finish; enum EpRankMode ranks; } ep_story;
+static int ep_finish;
 
 /* Optional spread for "Match enemy level": each equipped weapon rank is the
  * level minus 0..spread (at least 1). The game itself has no spread: stock
@@ -179,6 +184,20 @@ static void ep_apply_loadout(uint8_t *unit, int fill_slots) {
         ef_add_finishers(character);
 }
 
+static void ep_finish_loadout(uint8_t *unit, int fill_slots) {
+    if (ep_finish) ep_apply_loadout(unit, fill_slots);
+}
+/* run 0: what the project has set. A run gives its enemies their ranks itself,
+ * in their rows (rush_dress.h), so nothing changes them here. */
+static void ep_switch(int run, int skills, int finishers) {
+    if (!ep_story.ready) return;
+    ep_plain_skills = run ? skills && ep_story.skills_known : ep_story.skills;
+    ep_skills_enabled = ep_plain_skills || ep_story.careers;
+    ep_finishers_enabled = run ? finishers != 0 : ep_story.finishers;
+    ep_rank_mode = run ? EP_RANK_OFF : ep_story.ranks;
+    ep_finish = ep_story.finish || (run && (ep_plain_skills || ep_finishers_enabled));
+}
+
 static uint8_t *ep_spawn(void *units, const uint8_t *character, uint32_t position,
                          uint32_t flags, int index, uint32_t mode, uint8_t id) {
     typedef uint8_t *(*Spawn)(void *, const uint8_t *, uint32_t, uint32_t,
@@ -197,6 +216,9 @@ static uint8_t *ep_spawn(void *units, const uint8_t *character, uint32_t positio
         if (el_enabled && el_locked && (ep_skills_enabled || ep_spells_enabled || ep_rank_mode == EP_RANK_LEVEL))
             el_adjust(unit, el_target);
         ep_apply_loadout(unit, !el_enabled || el_locked);
+    } else if (unit && unit[0x188] == 3 && es_own_fill && !ec_enabled) {
+        /* The third side of a battle of a Rush run fights as well as the enemies. */
+        ep_apply_loadout(unit, 1);
     }
     return unit;
 }
@@ -209,8 +231,9 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
         rank_mode = EP_RANK_FIXED;
     const int finishers_enabled = GetPrivateProfileIntW(L"EnemyFinishers", L"Enabled", 0, config) != 0;
     const int plain = GetPrivateProfileIntW(L"EnemySkills", L"Enabled", 0, config) != 0;
-    const int skills_enabled = plain || (GetPrivateProfileIntW(L"EnemyClasses", L"Enabled", 0, config) &&
-        GetPrivateProfileIntW(L"ClassLevels", L"Enabled", 0, config));
+    const int careers = GetPrivateProfileIntW(L"EnemyClasses", L"Enabled", 0, config) &&
+        GetPrivateProfileIntW(L"ClassLevels", L"Enabled", 0, config);
+    const int skills_enabled = plain || careers;
     const int spells_enabled = GetPrivateProfileIntW(L"EnemySpells", L"Enabled", 0, config) != 0;
     unsigned item_pool = GetPrivateProfileIntW(L"EnemyItems", L"Pool", 0, config);
     const unsigned weapon_spread = GetPrivateProfileIntW(L"EnemyProficiency", L"Spread", 0, config);
@@ -237,7 +260,7 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
         mm_log("Enemy items: invalid pool or native item setter differs.\r\n");
         item_pool = 0;
     }
-    if (rank_mode == EP_RANK_OFF && !finishers_enabled && !skills_enabled && !spells_enabled && !item_pool && !ranked) {
+    if (rank_mode == EP_RANK_OFF && !finishers_enabled && !skills_enabled && !spells_enabled && !item_pool && !ranked && !mm_for_rush) {
         ep_ranked[0].on = ep_ranked[1].on = 0;
         return;
     }
@@ -251,6 +274,8 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
         mm_log("Enemy skills: native stat refresh differs.\r\n");
         return;
     }
+    ep_story.skills_known = !memcmp(mm_base + 0x43f2e0, scan_entry, sizeof scan_entry) &&
+                            !memcmp(mm_base + 0x330650, refresh_entry, sizeof refresh_entry);
     const struct {
         unsigned address;
         uint8_t original[5];
@@ -300,8 +325,14 @@ static void mm_install_enemy_loadouts(const wchar_t *config) {
     ep_seed ^= (uint32_t)GetTickCount() * 2654435761u;
     if (item_pool)
         mm_log("Enemy items: filling vacant enemy slots from the configured pool.\r\n");
-    if (skills_enabled || spells_enabled || (finishers_enabled && rank_mode == EP_RANK_LEVEL))
-        el_finish_loadout = ep_apply_loadout;
+    ep_story.careers = careers;
+    ep_story.skills = plain;
+    ep_story.finishers = finishers_enabled;
+    ep_story.ranks = rank_mode;
+    ep_story.finish = ep_finish = skills_enabled || spells_enabled || (finishers_enabled && rank_mode == EP_RANK_LEVEL);
+    ep_story.ready = 1;
+    if (ep_finish || mm_for_rush)
+        el_finish_loadout = ep_finish_loadout;
     if (rank_mode == EP_RANK_LEVEL || ranked)
         el_refresh_ranks = ep_set_ranks;
     if (skills_enabled)

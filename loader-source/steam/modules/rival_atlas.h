@@ -14,6 +14,14 @@ typedef struct {
 } RvAtlas;
 _Static_assert(sizeof(RvGroup)==28&&offsetof(RvAtlas,groups)==1052,"RVA1 packing");
 static RvAtlas ra;
+/* Battles no project knows: Rush mode rolls its own and brings the places, the companions and the badge along. */
+typedef struct {
+    unsigned (*tiles)(unsigned stage,uint8_t *tiles);
+    int (*places)(RvAtlas *out,unsigned stage,uint32_t sig,const uint8_t *rows,unsigned n);
+    int (*donor)(unsigned kind,uint8_t *row);
+    int (*badge)(uint8_t *widget);
+} RvOwn;
+static const RvOwn *rv_own;
 static uint8_t *rv_ptr(const void *p);
 static int ra_legacy(void){
 #ifdef RV_LEGACY_CHECK
@@ -58,6 +66,11 @@ static unsigned ra_valid(unsigned stage,uint32_t sig,const uint8_t *rows,unsigne
 }
 static int ra_read(unsigned stage,uint32_t sig,const uint8_t *rows,unsigned n){
     ra_ready=0;
+    if(rv_own){
+        memset(&ra,0,sizeof ra);
+        ra_ready=rv_own->places(&ra,stage,sig,rows,n)&&ra_valid(stage,sig,rows,n);
+        return ra_ready;
+    }
     wchar_t key[40],section[32],value[26];
     if(GetPrivateProfileIntW(L"RivalAtlas",L"Version",0,rv_config)!=1)return 0;
     swprintf(key,40,L"%u_%08x",stage,sig);

@@ -17,8 +17,8 @@ static struct {
     uint8_t index[RW_INDEX_SIZE], pointers[RH_CAP*sizeof(void*)];
     uint32_t filter;
     uint8_t position[8],selection[4],category[4];
-    unsigned icon,command;
-    int active,projected;
+    unsigned icon,command,row;
+    int active,projected,leaving;
 } rw;
 static uint32_t rw_get(const void *p){uint32_t n;memcpy(&n,p,4);return n;}
 static void rw_put(void *p,uint32_t n){memcpy(p,&n,4);}
@@ -49,6 +49,49 @@ static unsigned rw_find_icon(void){
     }
     return 0;
 }
+/* The editor adds three rows to the game's menu file for a project with
+ * Rivals: the picture's number, the words and the command. A Rush run has
+ * rivals without a project, so give the game copies of its three lists
+ * with those rows at the end. It finds the lists through these pointers
+ * and never frees them one by one. The words its rows point to stay in
+ * the file it has loaded. A name the text bank does not know is shown
+ * as it is. */
+static int rw_lend_records(void){
+    enum { WORDS,COMMANDS,ICONS,LISTS };
+    static const struct {unsigned at,step;} list[LISTS]={{0xce49b0+7*8,16},{0xce49a8,24},{0xce4a58,4}};
+    const uint8_t *old[LISTS];
+    uint8_t *made[LISTS]={0};
+    unsigned n[LISTS];
+    for(unsigned k=0;k<LISTS;k++){
+        old[k]=rv_ptr(mm_base+list[k].at);
+        if(!old[k]||!mm_readable(old[k],16)||memcmp(old[k],"xlce",4)||
+           rw_get(old[k]+8)!=16||rw_get(old[k]+12)!=list[k].step)return 0;
+        n[k]=rw_get(old[k]+4);
+        if(n[k]<=158||n[k]>4096||!mm_readable(old[k],16+n[k]*list[k].step))return 0;
+    }
+    /* Words 7000 to 7999 belong to this list. rw_find_icon expects both
+     * new rows to have moved by the same number of commands. */
+    if(n[COMMANDS]<614||n[WORDS]!=n[COMMANDS]-614+599||n[WORDS]>=1000||
+       rw_get(old[ICONS]+16+158*4)!=116)return 0;
+    for(unsigned i=0;i<n[ICONS];i++)if(rw_get(old[ICONS]+16+4*i)==RW_ICON)return 0;
+    for(unsigned k=0;k<LISTS;k++){
+        size_t bytes=16+(size_t)n[k]*list[k].step;
+        made[k]=calloc(1,bytes+list[k].step);
+        if(!made[k]){while(k)free(made[--k]);return 0;}
+        memcpy(made[k],old[k],bytes);
+        rw_put(made[k]+4,n[k]+1);
+    }
+    uint8_t *row=made[WORDS]+16+16*n[WORDS];
+    rw_point(row,rw_label);rw_point(row+8,rw_hint);
+    row=made[COMMANDS]+16+24*n[COMMANDS];
+    rw_short(row,(uint16_t)(7000+n[WORDS]));rw_short(row+2,(uint16_t)n[ICONS]);
+    rw_point(row+8,"");rw_point(row+16,"");
+    rw_put(made[ICONS]+16+4*n[ICONS],RW_ICON);
+    static const unsigned order[LISTS]={ICONS,WORDS,COMMANDS};
+    for(unsigned j=0;j<LISTS;j++)rw_point(mm_base+list[order[j]].at,made[order[j]]);
+    mm_log("Warren Report: added the Rivals command for this session.\r\n");
+    return 1;
+}
 /* Only the volatile list cache and cursor are shared. Save both and restore
  * them when the report unwinds back to its command column. */
 static void rw_release_poses(void);
@@ -68,6 +111,7 @@ static void rw_leave(void){
         }
     }
     rw.active=rw.projected=0;
+    rw.leaving=1;
     rw_release_poses();
     rw.root=rw.list=NULL;
     mm_log("Warren Report: left campaign accounts.\r\n");
@@ -86,7 +130,7 @@ static void rw_enter(void){
     memcpy(rw.category,list+0x2b8,4);
     rw_put(list+0x250,0);memset(list+0x268,0,8);
     rw_put(list+0x2b8,0);rw_put(root+0x6400,0);
-    rw.active=1;
+    rw.active=1;rw.leaving=0;
     mm_log("Warren Report: opened campaign accounts.\r\n");
 }
 static void *rw_commands(uint8_t *args){
@@ -94,7 +138,9 @@ static void *rw_commands(uint8_t *args){
     uint8_t *master=rv_ptr(args+8),*rows=rv_ptr(args+16);
     unsigned n=rv_u16(args+24);
     rw_leave();rw.master=NULL;
-    rw.icon=rw_find_icon();
+    /* Rush can have rivals while the story has none. */
+    rw.icon=rv_live?rw_find_icon():0;
+    if(!rw.icon&&rv_live&&rw_lend_records())rw.icon=rw_find_icon();
     if(!rw.icon)return build(args);
     if(!master||!mm_readable(master,0xae0)||rows!=master+0x270||!n||n>=16||
        n!=rw_get(master+0x970)||rv_u16(args+26)!=n){
@@ -140,6 +186,7 @@ static uintptr_t rw_destroy(uint8_t *list){
     return ((uintptr_t(*)(void*))(mm_base+0x2756d0))(list);
 }
 static void rw_populate(uint8_t *root){
+    rw.leaving=0;
     if(!rw_owns(root)){
         ((void(*)(void*))(mm_base+0x48b540))(root);
         return;
@@ -160,11 +207,23 @@ static void rw_populate(uint8_t *root){
     rw.projected=1;
     mm_log("Warren Report: built campaign rows.\r\n");
 }
+/* The list fades out after we have left it, and draws its rows meanwhile.
+ * Keep our words in them until a list is built again. The game's own list
+ * may have nobody in it, as in a new game or a Rush run: its index is then
+ * 0xffff, far behind the table (crash of 25 December 2026). */
+static int rw_nobody(void *wr){return !rw_get((uint8_t*)wr+0x42f4);}
+static int rw_row(void *wr,unsigned index,unsigned category){
+    rw.row=index;
+    if(rw.leaving||rw_nobody(wr))return RW_FIRST;        /* 1 would be shown with the leader's name */
+    return ((int(*)(void*,unsigned,unsigned))(mm_base+0x489780))(wr,index,category);
+}
 static const char *rw_name(void *wr,uint8_t *row){
     if(rw_owns(wr)){
         for(unsigned i=0;i<rw_total;i++)if(row==rw.rows[i])return rw_book[i].label;
         return "";
     }
+    if(rw.leaving)return rw.row<rw_total?rw_book[rw.row].label:"";
+    if(!row||rw_nobody(wr))return "";
     return ((const char*(*)(void*,void*))(mm_base+0x489810))(wr,row);
 }
 static const char *rw_bio(void *wr,unsigned id){
@@ -181,8 +240,8 @@ static const char *rw_full(void *wr,unsigned id){
     return ((const char*(*)(void*,unsigned))(mm_base+0x489750))(wr,id);
 }
 static unsigned rw_marker(void *wr,unsigned id){
-    if(rw_owns(wr)){
-        unsigned i=id-RW_FIRST;
+    if(rw_owns(wr)||rw.leaving||rw_nobody(wr)){
+        unsigned i=rw_owns(wr)?id-RW_FIRST:rw.leaving?rw.row:rh_count;
         return i>=rh_count?0:rh_entries[rh_order[i]].seen==1?0:rh_entries[rh_order[i]].seen==2?2:1;
     }
     return ((unsigned(*)(void*,unsigned))(mm_base+0x489830))(wr,id);
@@ -416,6 +475,7 @@ static void rw_install(void){
         {0x4291e6,0x427ee0,(void*)rw_pop},
         {0x428dde,0x2756d0,(void*)rw_destroy},
         {0x4c0eaf,0x48b540,(void*)rw_populate},
+        {0x4c1142,0x489780,(void*)rw_row},
         {0x4c1159,0x489810,(void*)rw_name},
         {0x4c118e,0x489830,(void*)rw_marker},
         {0x4c6f81,0x488770,(void*)rw_read},

@@ -22,12 +22,15 @@ typedef struct {
 _Static_assert(offsetof(ArcherTiles, tiles) == 0x10, "candidate buffer layout");
 _Static_assert(offsetof(ArcherImpact, tile) == 0x10, "trajectory result layout");
 
+/* A Rush run has a switch of its own for it (rush_options.h). */
+static int ar_ready, ar_enabled;
+
 static void archer_candidates(ArcherTiles *list, const uint8_t *action,
                               uint32_t origin, const uint8_t *actor) {
     ((void (*)(ArcherTiles *, const uint8_t *, uint32_t, const uint8_t *))
         (mm_base + 0x3cfc10))(list, action, origin, actor);
 
-    if (!actor || actor[0x188] != ENEMY_TEAM || action[0] != WEAPON_ACTION)
+    if (!ar_enabled || !actor || actor[0x188] != ENEMY_TEAM || action[0] != WEAPON_ACTION)
         return;
 
     uint16_t item;
@@ -118,5 +121,7 @@ static void mm_install_archer_range(void) {
         mm_log("Hard Mode: bow range installation failed.\r\n");
         return;
     }
-    mm_log("Hard Mode: enemy downhill bow range enabled.\r\n");
+    ar_ready = 1;
+    if (ar_enabled)
+        mm_log("Hard Mode: enemy downhill bow range enabled.\r\n");
 }
