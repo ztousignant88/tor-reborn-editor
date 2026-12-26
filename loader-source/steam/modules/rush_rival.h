@@ -240,7 +240,8 @@ static void rush_rivals_on(int on) {
     rv_live = rr.on || rr.story;
     rv_reset();
 }
-/* Nobody comes without a weapon skill: companions out of early battles, and enemies remembered before 23 December's fix. */
+/* Nobody comes without a weapon skill: companions out of early battles, and enemies remembered before 23 December's fix. And nobody
+ * waits for the player's orders: pumpkinheads remembered from Harvest Festival before 26 December's fix. */
 static void rr_arm(void) {
     unsigned level = 1;
     for (unsigned i = 0; i < RUSH_PLACES; ++i) if (mm_base[RUSH_ARMY + i * RUSH_SOLDIER]) level = max(level, (unsigned)mm_base[RUSH_ARMY + i * RUSH_SOLDIER + 0x8a]);
@@ -250,12 +251,15 @@ static void rr_arm(void) {
         uint8_t *row = rr.donors[i];
         memcpy(row, rush_data.rival_rows[i], RV_ROW);
         if (!row[5]) continue;
+        rush_think(row, level);
         rd_arm(row, level);
         rd_ranks(row, level, 0);
     }
     for (unsigned i = 0; i < RV_CAST; ++i) {
         RvPerson *p = rv_cast.cast + i;
-        if (!p->id || rd_skills(p->row) || !rd_learns(p->row[6])) continue;
+        if (!p->id) continue;
+        rush_think(p->row, level);
+        if (rd_skills(p->row) || !rd_learns(p->row[6])) continue;
         rd_arm(p->row, level);
         rd_ranks(p->row, level, 0);
     }

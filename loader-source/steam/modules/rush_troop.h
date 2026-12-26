@@ -16,6 +16,23 @@ static unsigned tr_role(unsigned job) {
     if ((job >= 27 && job < 44) || (job >= 151 && job < 165)) return TR_BEAST;
     return memchr(shot, (int)job, sizeof shot) ? TR_SHOT : memchr(cast, (int)job, sizeof cast) ? TR_CAST : memchr(heal, (int)job, sizeof heal) ? TR_HEAL : TR_FRONT;
 }
+/* +0x94 of a row: how the unit thinks. 0 is the game's word for "the player gives the orders", on whatever side it stands, and
+ * so it is in every row of a recruit. Somebody of those who fights for another side thinks like the story's own soldiers:
+ * the same people in the same class, else the class, else what most of its kind have; of several the one nearest to this level. */
+enum { RUSH_MIND = 0x94 };
+static uint8_t rush_mind(const uint8_t *row, unsigned level) {
+    static const uint8_t most[] = {[TR_FRONT] = 12, [TR_SHOT] = 23, [TR_CAST] = 63, [TR_HEAL] = 53, [TR_BEAST] = 12, [TR_MASTER] = 33};
+    unsigned best = ~0u;
+    uint8_t mind = most[tr_role(row[6])];
+    for (unsigned i = 0; i < rush_data.n_foes; ++i) {
+        const RushFoe *f = rush_data.foes + i;
+        if (f->job != row[6] || !f->row[RUSH_MIND]) continue;
+        const unsigned off = (memcmp(f->row + 2, row + 2, 2) ? 256u : 0) + (unsigned)abs((int)f->gear - (int)level);
+        if (off < best) { best = off; mind = f->row[RUSH_MIND]; }
+    }
+    return mind;
+}
+static void rush_think(uint8_t *row, unsigned level) { if (!row[RUSH_MIND]) row[RUSH_MIND] = rush_mind(row, level); }
 static int tr_low(unsigned role) { return role == TR_FRONT || role == TR_BEAST; }       /* they stand in front */
 
 /* ---- the field: how far each tile is from our twelve places ---- */

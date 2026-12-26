@@ -524,7 +524,9 @@ static unsigned rush_fill(uint8_t *rows, uint8_t *pairs, const RushCard *card, c
         memcpy(pairs + 8 * i + 4, &f->sprite, 4);
         fd_dress(r, pairs + 8 * i, i, card, level);
     }
-    return le_more(rows, pairs, card, level, min(room, 32u));
+    const unsigned n = le_more(rows, pairs, card, level, min(room, 32u));
+    for (unsigned i = 0; i < n; ++i) rush_think(rows + 196 * i, level);
+    return n;
 }
 static void rush_roster(uint8_t *list, uint8_t *pairs) {
     uint8_t *scene = list - 0x1d820;
