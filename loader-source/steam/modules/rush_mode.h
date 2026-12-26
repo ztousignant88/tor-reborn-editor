@@ -44,7 +44,7 @@ static struct {
     int looks; unsigned look_wait, rolls, heard, passed; uint64_t clicked;
     int rang, turned;
     RushLook shade[RUSH_SHADES];        /* the dark figures on the card of a new unit */
-    unsigned shaded, choices, dealt, counting;      /* the choice of a reward: cards heard so far, money sound running */
+    unsigned shaded, choices, dealt, counting, drums;      /* the choice of a reward: cards heard so far; money sound running, drums running */
     const wchar_t *note;                /* the line on top when the screen opens next */
     int fresh;                          /* roll three new battles then */
     uint64_t stepped;                   /* when the title menu made its last step */
@@ -780,12 +780,13 @@ static void rush_early(void) {
     if (rush.ui.choice) { if (!rush.ui.taken) rush_step_choice(); }          /* its sounds; a card that is taken is handed over when the map rests */
     else if (rush.heard != rush.ui.focus) { rush_sound(1); rush.heard = rush.ui.focus; }
 }
-static void rush_counter(int on);
+static void rush_counter(int on), rush_drums(int on);
 static int rush_step_join(void);
 static void dn_forget(void), dn_visit(void);
 static int dn_step(RushRecord *run);
 static void rush_hide(void) {
     rush_counter(0);
+    rush_drums(0);
     AcquireSRWLockExclusive(&rush_lock);
     rush.ui.open = 0;
     rush.closed = GetTickCount64();
@@ -1040,7 +1041,17 @@ static void rush_give_back(uint8_t *ui) {
     ((void (*)(unsigned))COOP_ENGINE(0x2ea490))(0);
     if (rv_ptr(mm_base + 0xf31f00)) ((void (*)(void *, int))COOP_ENGINE(0x3e3570))(ui, 1);
 }
-/* The sounds of the roll, and its end. */
+/* Two sounds that go on until they are told to stop: the money counter of the game's shop, and the drums of its class
+ * change. The game has one call for it, all effects at once (its number is the time of the fade); voices are not among them. */
+static void rush_endless(unsigned *runs, unsigned id, int on) {
+    if ((unsigned)on == *runs) return;
+    *runs = (unsigned)on;
+    if (on) rush_sound(id);
+    else ((void (*)(unsigned))COOP_ENGINE(0x2895d0))(id);
+}
+static void rush_counter(int on) { rush_endless(&rush.counting, RS_COUNTER, on); }
+static void rush_drums(int on) { rush_endless(&rush.drums, RS_DRUMS, on); }
+/* The sounds of the roll, and its end. The drums and the beat as when a class changes. */
 static void rush_step_reel(void) {
     const uint64_t now = rush_ms();
     const int64_t t = (int64_t)(now - rush.ui.reel_at);
@@ -1059,18 +1070,12 @@ static void rush_step_reel(void) {
         ++rush.ui.version;
         ReleaseSRWLockExclusive(&rush_lock);
     } else if (t >= RO_SETTLE) {
-        if (!rush.rang) { rush.rang = 1; rush_sound(0x11); }
+        if (!rush.rang) { rush.rang = 1; rush_drums(0); rush_sound(RS_BEAT); }
     } else if (t > 0) {
+        if (t >= RO_DRUMS) rush_drums(1);
         const unsigned at = (unsigned)(ro_position(t) + .5f);
         if (at != rush.passed && now - rush.clicked >= 60) { rush.passed = at; rush.clicked = now; rush_sound(1); }
     }
-}
-/* The money counter of the game's shop: runs until it is told to stop. */
-static void rush_counter(int on) {
-    if (on == (int)rush.counting) return;
-    rush.counting = (unsigned)on;
-    if (on) rush_sound(0x1d);
-    else ((void (*)(unsigned))COOP_ENGINE(0x2895d0))(0x1d);
 }
 /* The card of a unit does not leave. The new unit joins behind it, and when all pictures are there the
  * card turns over into the roll. Only the unit goes to the row. 0: there is nobody to show. */
@@ -1105,7 +1110,7 @@ static void rush_step_choice(void) {
             int best = 0;
             for (unsigned k = 0; k < ch_turned(t); ++k) best |= k + RUSH_GIFTS >= rush.dealt && rush.ui.offer[k].tier >= 3;
             rush.dealt = done;
-            rush_sound(best ? 0x11 : 1);
+            rush_sound(best ? RS_BEAT : 1);
         } else if (t >= CH_READY && over != rush.heard) rush_sound(1);
         rush.heard = over;
         return;

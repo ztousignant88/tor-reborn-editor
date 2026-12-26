@@ -195,7 +195,7 @@ static int ph_step_prize(void) {
     const int64_t t = (int64_t)(now - h.won_at), since = (int64_t)(now - h.prize_at);
     if (!h.taken_prize) {
         if (!ph.landed && t >= PP_FIRST + PP_FLY * 3 / 4) { ph.landed = 1; rush_sound(1); }
-        if (!ph.turned && t >= PP_TURN_AT + PP_TURN / 2) { ph.turned = 1; rush_sound(0x11); }
+        if (!ph.turned && t >= PP_TURN_AT + PP_TURN / 2) { ph.turned = 1; rush_sound(RS_BEAT); }
         if (h.over_prize != ph.heard && t >= PP_READY) rush_sound(1);
         ph.heard = h.over_prize;
         return 1;
@@ -221,7 +221,7 @@ static void ph_hurry(void) { rush.ui.hall.turn_at = rush_ms() - TN_END; }       
 static int ph_step_turn(void) {
     if (!rush.ui.hall.turn || ph.flipped >= RUSH_CARDS) return 0;
     const unsigned n = tn_turned((int64_t)(rush_ms() - rush.ui.hall.turn_at));
-    if (n > ph.flipped) { ph.flipped = n; rush_sound(n == RUSH_CARDS ? 0x11 : 1); }
+    if (n > ph.flipped) { ph.flipped = n; rush_sound(n == RUSH_CARDS ? RS_BEAT : 1); }
     rush.heard = rush.ui.focus;
     return ph_turning();
 }
@@ -249,7 +249,7 @@ static int ph_step(void) {
             }
         }
         if (ph.stage < 2 && since >= PO_GATHER) { ph.stage = 2; rush_sound(0x3c); }       /* the fire closes: the sound a battle begins with */
-        if (ph.stage < 3 && since >= PO_NAME && since < PO_BURNT) { ph.stage = 3; rush_sound(0x11); }
+        if (ph.stage < 3 && since >= PO_NAME && since < PO_BURNT) { ph.stage = 3; rush_sound(RS_BEAT); }
         if (since < PO_END) return 1;
         const RushDare *d = rush_dare(pd.sworn);
         wchar_t line[128] = L"";
@@ -293,7 +293,7 @@ static int ph_step(void) {
     }
     const int64_t t = (int64_t)(now - h.at);
     const unsigned landed = ph_landed(&h, t), turned = ph_turned(&h, t);
-    if (landed > ph.landed || turned > ph.turned) rush_sound(turned == RD_RANKS && turned > ph.turned && rush_dare(h.card[2]) && rush_dare(h.card[2])->rank == RD_NIGHTMARE ? 0x11 : 1);      /* a Nightmare turns last */
+    if (landed > ph.landed || turned > ph.turned) rush_sound(turned == RD_RANKS && turned > ph.turned && rush_dare(h.card[2]) && rush_dare(h.card[2])->rank == RD_NIGHTMARE ? RS_BEAT : 1);      /* a Nightmare turns last */
     else if (t >= ph_ready_at(&h) && h.over != ph.heard) rush_sound(1);
     if (h.asked && h.asked != ph.asked) rush_sound(2);
     ph.landed = landed; ph.turned = turned; ph.heard = h.over; ph.asked = h.asked;

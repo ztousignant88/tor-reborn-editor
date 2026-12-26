@@ -401,11 +401,11 @@ static int gt_step(void) {
         unsigned stage = 0;
         if (t >= LV_GONE && !gc_left(&g)) { gt_part(); gt.stage = 3; rush_sound(0x3c); return 1; }
         stage = t >= gc_lands(g.act_third) ? 6 : t >= LV_FLY ? 5 : t >= LV_NEW ? 4 : t >= LV_GONE ? 3 : t >= LV_LOOK + 200 ? 2 : t >= 300;
-        if (stage > gt.stage) { gt.stage = stage; if (stage != 3) rush_sound(stage == 6 ? 9 : stage == 4 ? 0x11 : 1); }
+        if (stage > gt.stage) { gt.stage = stage; if (stage != 3) rush_sound(stage == 6 ? 9 : stage == 4 ? RS_BEAT : 1); }
         done = t >= gc_end(&g);
     } else if (g.act) {
         const int64_t t = (int64_t)(now - g.act_at);
-        if (gt.stage < 1 && t >= gc_land(&g)) { gt.stage = 1; rush_sound(g.act == GA_GIVE ? 0x11 : g.act == GA_MERGE ? 0x3c : 9); }
+        if (gt.stage < 1 && t >= gc_land(&g)) { gt.stage = 1; rush_sound(g.act == GA_GIVE ? RS_BEAT : g.act == GA_MERGE ? 0x3c : 9); }
         if (gt.stage < 2 && g.act == GA_GIVE && g.act_third && t >= GV_FLY + 700) { gt.stage = 2; rush_sound(9); }
         done = t >= gc_end(&g);
         begins = done && g.act == GA_MERGE;
@@ -417,7 +417,7 @@ static int gt_step(void) {
         const int64_t t = (int64_t)(now - g.forge_at);
         unsigned landed = 0, turned = 0;
         for (int k = 0; k < 3; ++k) { landed += t >= GM_CARD * k + GM_CARD_FLY * 3 / 4; turned += t >= GM_TURN_AT + GM_TURN_NEXT * k + GM_TURN / 2; }
-        if (turned > gt.turned || landed > gt.landed) rush_sound(turned == 3 && turned > gt.turned ? 0x11 : 1);
+        if (turned > gt.turned || landed > gt.landed) rush_sound(turned == 3 && turned > gt.turned ? RS_BEAT : 1);
         else if (t >= GM_READY && g.over != gt.row) rush_sound(1);
         gt.landed = landed; gt.turned = turned; gt.row = g.over;
     }

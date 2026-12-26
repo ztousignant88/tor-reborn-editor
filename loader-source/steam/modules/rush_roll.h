@@ -6,7 +6,7 @@
 #include "rush_frame.h"
 #include <math.h>
 
-enum { RO_OPEN = 380, RO_BOUNCE = 260, RO_SETTLE = 4400, RO_READY = RO_SETTLE + 900, RO_CLOSE = 560, RO_LAND = 300, RO_STEPS = 31, RO_WIDEN = 280,
+enum { RO_OPEN = 380, RO_BOUNCE = 260, RO_SETTLE = 4400, RO_DRUMS = RO_SETTLE - 2000, RO_READY = RO_SETTLE + 900, RO_CLOSE = 560, RO_LAND = 300, RO_STEPS = 31, RO_WIDEN = 280,
        RO_BAND_Y = 262, RO_BAND_H = 428, RO_SLOT_X = 795, RO_SLOT_Y = 290, RO_SLOT_W = 330, RO_SLOT_H = 372,      /* banner, window */
        RO_IN_TOP = RO_SLOT_Y + 14, RO_IN_END = RO_SLOT_Y + 358, RO_FOOT = 606, RO_PITCH = 286, RO_ZOOM = 2 };
 

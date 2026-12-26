@@ -29,7 +29,10 @@ static void rush_keep_seed(void) { if (rush_run()) rush_run()->seed = rush.seed;
 static void rush_flag(unsigned id, unsigned value) {
     ((void (*)(void *, unsigned, unsigned))COOP_ENGINE(0x2cf2a0))(mm_base + RUSH_PLAY, id, value);
 }
-/* 1 cursor, 2 confirm, 3 cancel, 0x11 class change, 0x3c start. Game thread only. */
+/* 1 cursor, 2 confirm, 3 cancel, 9 money, 0x3c start. Two belong to the class change: its drums, which go on until they
+ * are stopped (rush_drums), and the beat at their end. The money counter 0x1d is the only other one of ours without an
+ * end (rush_counter). Game thread only. */
+enum { RS_BEAT = 0x10, RS_DRUMS = 0x11, RS_COUNTER = 0x1d };
 static void rush_sound(unsigned id) {
     ((void (*)(unsigned, unsigned, float, unsigned))COOP_ENGINE(0x288830))(id, 0, 1.f, 1);
 }

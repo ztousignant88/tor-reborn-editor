@@ -340,7 +340,7 @@ static void dn_step_sold(RushRecord *run, const RushStand *s, uint64_t now) {
     if (dn.stage < 3 && since >= CS_TURN - 420) { dn.stage = 3; rush_sound(0x3c); }
     if (dn.stage < 4 && since >= CS_TURN + CH_TURN / 2) {
         dn.stage = 4;
-        rush_sound(k ? 0x11 : 9);
+        rush_sound(k ? RS_BEAT : 9);
         dn_tell(g->kind == RG_UNIT ? DL_RECRUIT : g->kind == RG_BOOKS ? DL_RECIPES : g->kind == RG_SHOP ? DL_HERE : DL_CARE, -1);
     }
     if (rush.ui.choice) {
@@ -393,7 +393,7 @@ static int dn_step_stand(RushRecord *run) {
     if (!dn.greeted && t >= SD_HELLO) { dn.greeted = 1; dn_tell(DL_HELLO, -1); }
     if (s.none) { if (!dn.told && t >= SD_NOTHING) { dn.told = 1; dn_tell(DL_SOLD_OUT, -1); } dn_speak(now); return 1; }
     if (!dn.lid && t >= SD_LID) { dn.lid = 1; rush_sound(2); }
-    if (landed > dn.landed) rush_sound(landed == sd_landed(&s, 99999) ? 0x11 : 1);
+    if (landed > dn.landed) rush_sound(landed == sd_landed(&s, 99999) ? RS_BEAT : 1);
     else if (s.over != dn.heard) rush_sound(1);
     if (s.asked && s.asked != dn.asked) { rush_sound(2); dn_tell(DL_AGREED, sd_price[s.asked - 1]); }
     if (did & DN_CANCELLED) { rush_sound(3); dn_tell(DL_CHANGED, -1); }
