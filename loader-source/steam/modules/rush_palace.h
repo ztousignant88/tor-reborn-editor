@@ -95,6 +95,7 @@ static void ph_win(void) {
 }
 static void ph_open(void) {
     pd_deal(rush_run());
+    pd_mend();
     AcquireSRWLockExclusive(&rush_lock);
     RushPalace *h = &rush.ui.hall;
     h->held = pd.sworn != 0;

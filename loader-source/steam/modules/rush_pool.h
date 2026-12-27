@@ -144,12 +144,20 @@ static const RushWho *rush_who(const RushFoe *f) {
     if (rush_data.crew && f >= rush_data.crew && f < rush_data.crew + rush_data.n_leads) return rush_data.crew_who + (f - rush_data.crew);
     return f >= rush_data.heroes && f < rush_data.heroes + rush_data.n_heroes ? rush_data.pool + (f - rush_data.heroes) : NULL;
 }
-/* Somebody who joins for sure, by the number a reward card has for them: 1 and up the roll's list, behind it the leaders. */
+/* Somebody who joins for sure, by the number a reward card has for them: 1 and up the roll's list, behind it the leaders, and behind
+ * these the upgraded classes. They came later (option Upgraded Generics), so a number in an older save still means the same. */
 static const RushFoe *rush_comer(unsigned number) {
     if (!number--) return NULL;
     if (number < rush_data.n_roll) return rush_data.heroes + number;
     number -= rush_data.n_roll;
-    return number < rush_data.n_leads && rush_data.crew && rush_data.crew[number].actor && !rush_crewed(number) ? rush_data.crew + number : NULL;
+    if (number < rush_data.n_leads) return rush_data.crew && rush_data.crew[number].actor && !rush_crewed(number) ? rush_data.crew + number : NULL;
+    number += rush_data.n_roll - rush_data.n_leads;
+    return number < rush_data.n_heroes && rush_data.heroes[number].actor ? rush_data.heroes + number : NULL;
+}
+/* The number of somebody from the pool, by their place in it. */
+static unsigned rush_ticket(unsigned hero) {
+    if (hero >= rush_data.n_heroes) return 0;
+    return 1 + hero + (hero < rush_data.n_roll ? 0 : rush_data.n_leads);
 }
 /* The number of leader k, 0 if they do not join or belong to this run already. */
 static unsigned rush_yield(unsigned k) {

@@ -33,7 +33,7 @@ static struct {
     volatile LONG ready, want;
     HWND volatile window;
     uint8_t *held;                      /* world map object we are covering */
-    unsigned phase, calm, victory, battles, won, release, away, back, pad_held, pad_scan, pads, wait, rolled_army, rolled_level;
+    unsigned phase, calm, victory, battles, won, release, away, back, pad_held, wait, rolled_army, rolled_level;
     ULONGLONG last, repeat_at;
     POINT pointer;
     uint32_t seed;
@@ -330,7 +330,7 @@ static void ev_plan(RushCard *card, unsigned level), ev_seen(const RushCard *car
 static const wchar_t *ev_called(const RushFoe *f);
 static const RushFoe *rush_comer(unsigned number);
 static const RushWho *rush_who(const RushFoe *f);
-static unsigned rush_yield(unsigned k);
+static unsigned rush_yield(unsigned k), rush_ticket(unsigned hero);
 static int rush_crewed(unsigned k);
 static void le_prepare(uint8_t *row, const RushCard *card);
 static unsigned le_more(uint8_t *rows, uint8_t *pairs, const RushCard *card, unsigned level, unsigned room);
@@ -668,7 +668,7 @@ static void rush_open(uint8_t *ui, int fresh, const wchar_t *message) {
     const unsigned army = rush_read_army(unit, &shown, &level, jobs);
     if (!army) { rush_log("Rush: no units found in this save."); return; }
     if (!rush_battles(fresh, army, level, jobs)) return;
-    if (run) { rk_home(); pd_deal(run); pg_deal(run); pw_tidy(); for (unsigned i = 0; i < RUSH_UNITS; ++i) if (pd.worn[i].who) pw_refresh((pd.worn[i].who >> 24) - 1u); }
+    if (run) { rk_home(); pd_deal(run); pd_mend(); pg_deal(run); pw_tidy(); for (unsigned i = 0; i < RUSH_UNITS; ++i) if (pd.worn[i].who) pw_refresh((pd.worn[i].who >> 24) - 1u); }
     RushOffer offer[RUSH_GIFTS];
     if (run && run->choosing) rg_present(run, offer);
     AcquireSRWLockExclusive(&rush_lock);
@@ -683,7 +683,6 @@ static void rush_open(uint8_t *ui, int fresh, const wchar_t *message) {
     if (!up) {
         rush.act = 0;
         rush.pad_held = ~0u;
-        rush.pad_scan = 0;
         rush.ui.mouse = 0;
         rush.ui.reel = rush.ui.choice = rush.ui.stall = rush.ui.stand.open = 0;
         rush.ui.hall.open = rush.ui.gate.open = 0;
@@ -757,7 +756,6 @@ static void rush_early(void) {
         rush.fresh = -1;
         rush.note = NULL;
         rush.pad_held = ~0u;
-        rush.pad_scan = 0;
         GetCursorPos(&rush.pointer);
         mu_open();
     }
@@ -866,12 +864,13 @@ static void rush_choice_press(void) {
 /* Returns 1 when the key belongs to our screen. */
 static int rush_key(unsigned key, int repeated) {
     switch (key) {
-    case 'W': key = VK_UP; break;
-    case 'A': key = VK_LEFT; break;
-    case 'S': key = VK_DOWN; break;
-    case 'D': key = VK_RIGHT; break;
+    /* WASD and C (Cancel) are the game's own. Its lists do not know the arrows; here they are an extra, like the number pad. */
+    case 'W': case VK_NUMPAD8: key = VK_UP; break;
+    case 'A': case VK_NUMPAD4: key = VK_LEFT; break;
+    case 'S': case VK_NUMPAD2: key = VK_DOWN; break;
+    case 'D': case VK_NUMPAD6: key = VK_RIGHT; break;
     case VK_SPACE: case 'F': key = VK_RETURN; break;
-    case VK_BACK: case VK_F11: key = VK_ESCAPE; break;
+    case 'C': case VK_BACK: case VK_F11: key = VK_ESCAPE; break;
     }
     if (rush.ui.ask) return rush_ask_key(key, repeated);
     if (op_mine()) return op_key(key, repeated);
@@ -992,40 +991,34 @@ static void rush_poll_mouse(void) {
     }
     ReleaseSRWLockExclusive(&rush_lock);
 }
-typedef struct { uint32_t packet; uint16_t buttons; uint8_t lt, rt; int16_t lx, ly, rx, ry; } RushPad;
+/* The controller as the game reads it, whatever make it is: 0x28dc70 puts all of them into one record at 0xce2dd0
+ * (+0xc buttons, +0x1c the left stick, up is negative). Which buttons confirm and cancel depends on the
+ * controller and on the player's options; they stand at +0x224 and +0x228 of [0xce4e30].
+ * 1 up, 2 down, 4 left, 8 right, 0x1000 confirm, 0x2000 cancel. */
+enum { RUSH_PAD = 0xce2dd0, RUSH_KEYS = 0xce4e30, RUSH_STICK = 0x40 };
+static unsigned rush_pad_bits(void) {
+    const uint8_t *pad = mm_base + RUSH_PAD, *keys = rv_ptr(mm_base + RUSH_KEYS);
+    const uint32_t down = re_u32(pad + 0xc);
+    const int x = (int8_t)pad[0x1c], y = (int8_t)pad[0x1d];
+    unsigned bits = (down & 4 ? 1u : 0) | (down & 0x10 ? 2u : 0) | (down & 0x20 ? 4u : 0) | (down & 8 ? 8u : 0);
+    /* A stick is never pushed quite straight: only the way it leans most counts. */
+    if (!bits && abs(x) > abs(y)) bits = x >= RUSH_STICK ? 8 : x <= -RUSH_STICK ? 4 : 0;
+    else if (!bits) bits = y >= RUSH_STICK ? 2 : y <= -RUSH_STICK ? 1 : 0;
+    if (down & (keys ? re_u32(keys + 0x224) : 0x400u)) bits |= 0x1000;
+    if (down & (keys ? re_u32(keys + 0x228) : 0x200u)) bits |= 0x2000;
+    return bits;
+}
 static void rush_poll_pad(ULONGLONG now) {
-    static DWORD (WINAPI *read)(DWORD, RushPad *);
-    static int tried;
-    if (!tried) {
-        tried = 1;
-        HMODULE lib = LoadLibraryExW(L"xinput1_4.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (lib) read = (DWORD (WINAPI *)(DWORD, RushPad *))(void *)GetProcAddress(lib, "XInputGetState");
-    }
-    if (!read) return;
-    const int scan = !rush.pad_scan--;
-    if (scan) { rush.pad_scan = 180; rush.pads = 0; }
-    unsigned bits = 0;
-    for (DWORD i = 0; i < 4; ++i) {
-        RushPad pad = {0};
-        if (!scan && !(rush.pads & 1u << i)) continue;
-        if (read(i, &pad)) { rush.pads &= ~(1u << i); continue; }
-        rush.pads |= 1u << i;
-        bits |= pad.buttons & 0x300fu;
-        if (pad.ly > 18000) bits |= 1;
-        if (pad.ly < -18000) bits |= 2;
-        if (pad.lx < -18000) bits |= 4;
-        if (pad.lx > 18000) bits |= 8;
-    }
+    static const uint8_t way[4] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT};
+    const unsigned bits = rush_pad_bits();
     unsigned fresh = bits & ~rush.pad_held;
-    if ((bits & 15) && (bits & 15) == (rush.pad_held & 15) && now >= rush.repeat_at) { fresh |= bits & 15; rush.repeat_at = now + 110; }
+    int again = 0;                                            /* held down, like a key that repeats */
+    if ((bits & 15) && (bits & 15) == (rush.pad_held & 15) && now >= rush.repeat_at) { fresh |= bits & 15; rush.repeat_at = now + 110; again = 1; }
     else if (fresh & 15) rush.repeat_at = now + 380;
     rush.pad_held = bits;
     if (!fresh) return;
     AcquireSRWLockExclusive(&rush_lock);
-    if (fresh & 1) rush_key(VK_UP, 0);
-    else if (fresh & 2) rush_key(VK_DOWN, 0);
-    else if (fresh & 4) rush_key(VK_LEFT, 0);
-    else if (fresh & 8) rush_key(VK_RIGHT, 0);
+    for (unsigned i = 0; i < 4; ++i) if (fresh >> i & 1) { rush_key(way[i], again); break; }
     if (fresh & 0x1000) rush_key(VK_RETURN, 0);
     else if (fresh & 0x2000) rush_key(VK_ESCAPE, 0);
     ReleaseSRWLockExclusive(&rush_lock);

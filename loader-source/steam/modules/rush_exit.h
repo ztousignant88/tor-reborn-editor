@@ -154,7 +154,6 @@ static void rush_ask_open(void) {
     rx.chosen = 0;
     ReleaseSRWLockExclusive(&rush_lock);
     rush.pad_held = ~0u;
-    rush.pad_scan = 0;
     GetCursorPos(&rush.pointer);
     rush_log("Rush: the game asks before it closes.");
 }

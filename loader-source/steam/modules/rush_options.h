@@ -105,7 +105,6 @@ static void op_open(int iron) {
     op.act = op.refused = op.over = 0;
     ReleaseSRWLockExclusive(&rush_lock);
     rush.pad_held = ~0u;
-    rush.pad_scan = 0;
     GetCursorPos(&rush.pointer);
 }
 /* Under rush_lock. to: 1 the word at the left, 0 the one at the right, -1 the other one. */

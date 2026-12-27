@@ -15,7 +15,7 @@ static int rush_was_met(unsigned number);
 static struct {
     unsigned shown, came, turns, first, here;                /* a turn was seen; the others were called; turns, units at the beginning, enemies seen */
     unsigned due, idle;                                      /* so many are still on their way; turns without an enemy */
-    unsigned who, saved, fallen;                             /* the stranger: hero + 1, and the same when they lived; who of the enemies was one of ours, a bit each */
+    unsigned who, saved, fallen;                             /* the stranger: hero + 1; whoever may join now, by their number (rush_comer); who of the enemies was one of ours, a bit each */
 } ev;
 static uint16_t ev_led[RUSH_CARDS];                          /* whose portrait the three cards have, + 1 */
 static const char *const ev_words[EV_KINDS] = {"nothing else", "reinforcements", "three armies", "a giant asleep", "somebody needs help", "the fallen", "a leader"};
@@ -367,7 +367,7 @@ static unsigned ev_left(const uint8_t *pool, unsigned mask, unsigned n) {
 /* The battle is won, everybody still stands where they are. */
 static void ev_won(void) {
     const uint8_t *pool = rv_primary(), *u = pool && ev_is(EV_HELP) && ev.who ? le_third((uint8_t *)(uintptr_t)pool) : NULL;
-    ev.saved = u && rv_u16(u + 0x148) ? ev.who : 0;
+    ev.saved = u && rv_u16(u + 0x148) ? rush_ticket(ev.who - 1) : 0;
     if (ev_is(EV_HELP) && ev.who) rush_log("Rush: the one who needed help %s.", ev.saved ? "lives" : "has fallen");
     if (ev_leads(&rush.battle)) ev.saved = rush_yield(rush.battle.foe_row[0] - rush_data.n_foes - rush_data.n_roll);
 }

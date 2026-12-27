@@ -227,7 +227,7 @@ static void pd_pull(unsigned k, unsigned rank, const uint8_t last[RD_RANKS]) {
         if (again) for (unsigned i = 0; i < RD_DARES; ++i) if (rush_dares[i].rank == rank) pd.seen[rush_dares[i].number / 32] &= ~(1u << (rush_dares[i].number & 31));
         for (unsigned i = 0; i < RD_DARES; ++i) {
             const RushDare *d = rush_dares + i;
-            if (d->rank != rank || pd_has(pd.seen, d->number) || memchr(pd.offer, d->number, k) || (memchr(last, d->number, RD_RANKS) && again < 2) || !pd_possible(d)) continue;
+            if (d->rank != rank || pd_has(pd.seen, d->number) || memchr(pd.offer, d->number, RD_RANKS) || (memchr(last, d->number, RD_RANKS) && again < 2) || !pd_possible(d)) continue;
             if (!pd_roll(++n)) pick = d->number;
         }
     }
@@ -243,6 +243,21 @@ static void pd_night(void) {
     pd_pull(2, RD_NIGHTMARE, last);
     pd.looked = 0;
     rush_log("Rush: a Nightmare joins the cards in the Palace: %u, %u, %u.", pd.offer[0], pd.offer[1], pd.offer[2]);
+}
+/* A card on the table that does not fit any more: the army has become too small for it, or the player has switched off what it needs.
+ * Only this card is replaced, by one of its rank if there is any; the others stay. A challenge that is sworn is left alone. */
+static void pd_mend(void) {
+    const uint8_t last[RD_RANKS] = {0};
+    for (unsigned k = 0; !pd.sworn && pd.offer_at && k < RD_RANKS; ++k) {
+        const RushDare *d = rush_dare(pd.offer[k]);
+        if (!d || pd_possible(d)) continue;
+        pd.offer[k] = 0;
+        for (unsigned rank = d->rank + 1u; rank-- && !pd.offer[k];) pd_pull(k, rank, last);
+        if (!pd.offer[k]) { pd.offer[k] = d->number; continue; }
+        pd.seen[d->number / 32] &= ~(1u << (d->number & 31));     /* it was never really on offer */
+        pd.looked = 0;
+        rush_log("Rush: challenge %u does not fit any more, %u takes its place in the Palace.", d->number, pd.offer[k]);
+    }
 }
 static void pd_deal(const RushRecord *run) {
     uint8_t rank[RD_RANKS], last[RD_RANKS] = {0};

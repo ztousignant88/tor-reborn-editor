@@ -311,7 +311,6 @@ static void ir_farewell(uint8_t *ui) {
     if (ui) { rush.held = ui; rush.release = 0; rush.back = rush.away = 0; }
     ReleaseSRWLockExclusive(&rush_lock);
     rush.pad_held = ~0u;
-    rush.pad_scan = 0;
     if (ui) { ir.wish = 1; ir.wrote = 0; GetCursorPos(&rush.pointer); }
 }
 /* A press, under rush_lock: first everything is there at once, then it is over. */
@@ -431,7 +430,6 @@ static void ir_ask(void) {
     rx.mine = 1;
     ReleaseSRWLockExclusive(&rush_lock);
     rush.pad_held = ~0u;
-    rush.pad_scan = 0;
     GetCursorPos(&rush.pointer);
 }
 /* Every frame while it is up. 1 yes, 2 no. */
