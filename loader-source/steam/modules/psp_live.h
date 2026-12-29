@@ -85,17 +85,15 @@ static PslLookup psl_lookup_native;
 static uintptr_t psl_store(void *cache,const uint8_t *pack,unsigned bytes,unsigned actor) {
     unsigned pad=0;
     int i=InterlockedCompareExchange(&psl_ready,0,0)?psl_identify(pack,bytes,&pad):-1;
-    if (i<0) {
+    /* Keep the same number of native slots, including the XL case. */
+    if (i>=0 && (psl_known[i].size+pad-1)/0x11e000 != (bytes-1)/0x11e000) i=-1;
+    uint8_t *body=i<0?NULL:psl_filter(i,pack,bytes-pad);
+    if (!body) {
         uintptr_t result=psl_store_native(cache,pack,bytes,actor);
         if (psl_ready) psl_record(cache,actor,NULL,-1);
         return result;
     }
     unsigned n=psl_known[i].size;
-    /* Keep the same number of native slots, including the XL case. */
-    if ((n+pad-1)/0x11e000 != (bytes-1)/0x11e000)
-        return psl_store_native(cache,pack,bytes,actor);
-    uint8_t *body=psl_filter(i,pack,bytes-pad);
-    if (!body) return psl_store_native(cache,pack,bytes,actor);
     if (pad) memcpy(body+n,pack+bytes-pad,pad);
     uintptr_t result=psl_store_native(cache,body,n+pad,actor);
     psl_record(cache,actor,body,i);

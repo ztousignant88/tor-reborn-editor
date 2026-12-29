@@ -158,6 +158,7 @@ static void lt_land(LiftOrder *q,int show) {
         return;
     }
     *p=(LiftPair){0};
+    if (lt_lost && q->actor && (hit.kind==LT_PIT || (hit.kind==LT_FALL && hit.damage))) lt_lost(v,q->actor,hit.kind);
     if (hit.kind==LT_PIT) {
         ((void (*)(void *,unsigned,void *))LT_ENGINE(0x343350))(v,6,q->actor);
     } else if (hit.kind==LT_FALL && hit.damage) {

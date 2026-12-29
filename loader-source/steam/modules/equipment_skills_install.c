@@ -3,11 +3,11 @@
  *
  * The passive-stat relays (0x389B5D, 0x38AD27, 0x38BA1E) and the Automatic list call
  * (0x44C404) share handlers with the eight-slot runtime. So does the direct
- * skill check (0x333785) for Rivals. Without expansion install just those five.
+ * skill checks (0x333785, 0x334636) for Rivals. Without expansion install just those six.
  * The nine calls of the family tier check 0x331750 are wrapped here in both cases.
  * Installed after the eight-slot runtime so its byte checks see the stock code. */
 
-static const uint32_t ssk_shared_sites[] = {0x44c404, 0x389b5d, 0x38ad27, 0x38ba1e, 0x333785};
+static const uint32_t ssk_shared_sites[] = {0x44c404, 0x389b5d, 0x38ad27, 0x38ba1e, 0x333785, 0x334636};
 static const uint32_t ssk_tier_sites[] = {0x33dfff, 0x34164b, 0x341807, 0x341a77, 0x446a2b,
                                           0x446b8b, 0x44f667, 0x44f965, 0x456fac};
 

@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 26, 2026 · Rush Mode**
+**December 28, 2026 · Rush Mode update**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -174,7 +174,7 @@ A run starts with one random unit. Choose each battle from three, win a unit, eq
 - In both modes you can leave the party formation again. That does not count as a retreat.
 - **Between battles** you can visit the shops, Deneb's Emporium, the Palace of the Dead (a challenge for the next battle, with a prize) and the Chaos Gate (traits).
 - **Withdraw** saves the run and returns to the title menu. **Continue Run** picks it up again. A quick save made during a battle appears there as **Continue Battle**.
-- **Rush Options**, on the title menu's Rush and Iron Mode pages, hold the settings for runs: rivals, throwing units, enemy AI, downhill archers, upgraded generics, a Legendary start and unlimited battle rolls.
+- **Rush Options**, on the title menu's Rush and Iron Mode pages, hold the settings for runs: rivals, throwing units, enemy AI, downhill archers, upgraded generics, random music, a Legendary start and unlimited battle rolls.
 
 Runs have their own save files, whose names begin with `RUSH` or `IRON`. Story saves are not touched, and the Save Editor lists only story saves. Rush Mode's own screens are in English.
 

@@ -20,6 +20,21 @@ static const RhTile *rh_tile(unsigned actor,unsigned code,unsigned frame){
     }
     return NULL;
 }
+/* Who is on row i of the list that is shown: the sprite, its colour, the portrait. actor 0: nobody.
+ * army: the player's own soldiers, who also have portraits of their own (a Rush run, rush_book.h). */
+typedef struct {uint16_t actor,portrait;uint8_t family,colour,down;} RwBody;
+static RwBody rw_body[RH_CAP];
+static int rw_army;
+static void rh_bodies(void){
+    memset(rw_body,0,sizeof rw_body);
+    for(unsigned i=0;i<rh_count;i++){
+        const RhLook a=rh_entries[rh_order[i]].look;
+        const RhArt *art=rh_art_for(a);
+        if(!art)continue;
+        rw_body[i].actor=art->actor;
+        rw_body[i].colour=rh_tile(art->actor,a.colour,0)?a.colour:art->fixed==255?0:art->fixed;
+    }
+}
 static const RhTile *rh_face_for(unsigned index){
     if(index>=rh_count)return NULL;
     RhLook a=rh_entries[rh_order[index]].look;
@@ -68,8 +83,10 @@ static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned f
     if(i>=rw_total)return;
     const RhEntry *r=rh_entries+rh_order[i];
     const RhTile *party[3]={0};
-    unsigned space=0;
-    for(unsigned j=0;j<3&&i<rh_count;j++){
+    const RwBody *own=rw_army?rw_body+i:NULL;
+    const uint8_t *body=own?rh_body(own->actor,own->family,own->colour,own->down?3:frame):NULL;
+    unsigned space=body?rh_wide(own->family)+8:0;
+    for(unsigned j=0;j<3&&i<rh_count&&!own;j++){
         const RhPet *b=j?r->pets+j-1:NULL;
         if(b&&!rh_shown(b))continue;
         RhLook a=b?b->look:r->look;
@@ -96,6 +113,8 @@ static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned f
         initial=letter=='-';
     }
     x+=56;
+    if(body)for(unsigned line=0;line<144;line+=4)
+        memcpy(out+80+(line+96)*2048+x*4,body+line*rh_wide(own->family),4*rh_wide(own->family));
     for(unsigned j=0;j<3;j++)if(party[j]){
         rh_paste(out,art,party[j],x,96);
         x+=party[j]->w+8;

@@ -48,6 +48,32 @@ static int psl_keep_source(int i,const uint8_t *src,unsigned size){
     return 1;
 }
 
+/* A body of several slots (Dorgalua XL) needs them in a row. The game then
+ * pushes the bodies it still holds together (0x2E4F90): the same bytes in
+ * another slot. Their bindings move along, once the bytes there are proved. */
+static void psl_follow(const void *owner,const uint8_t *table,const uint8_t *base,unsigned stored,const PslBinding *was) {
+    for(unsigned j=0;j<PSL_SLOTS;j++){
+        int16_t id,other;
+        memcpy(&id,table+j*PSL_STRIDE,2);
+        if(id<0 || (unsigned)(int)id==stored || psl_bindings[j].owner)continue;
+        /* The game draws from the first slot of a body. */
+        unsigned first=0;
+        while(first<j && (memcpy(&other,table+first*PSL_STRIDE,2),other!=id))first++;
+        if(first<j)continue;
+        for(unsigned k=0;k<PSL_SLOTS;k++){
+            if(was[k].owner!=owner || was[k].actor!=(unsigned)(int)id)continue;
+            const PslBody *body=psl_known+was[k].index;
+            const uint8_t *at=base+j*PSL_SPACE;
+            unsigned char digest[32];
+            if(body->size<=(PSL_SLOTS-j)*PSL_SPACE && mm_readable(at,body->size) &&
+               mpg_sha256(at,body->size,digest) && !memcmp(digest,body->output,32)){
+                psl_bindings[j]=(PslBinding){owner,at,was[k].actor,was[k].index};
+                break;
+            }
+        }
+    }
+}
+
 /* Native storage recycles slots, including multiple slots for the XL unit.
  * Only pair a slot after verifying the actual bytes copied by the game.
  * A custom body reusing an actor number cannot inherit its old binding. */
@@ -56,7 +82,9 @@ static void psl_record(void *owner,unsigned actor,const uint8_t *body,int index)
     if(!mm_readable(table,0x2df8)) return;
     const uint8_t *base=NULL;
     memcpy(&base,table+0x2df0,sizeof base);
+    PslBinding was[PSL_SLOTS];
     AcquireSRWLockExclusive(&psl_binding_lock);
+    memcpy(was,psl_bindings,sizeof was);
     int assigned=0;
     for(unsigned j=0;j<PSL_SLOTS;j++){
         int16_t id;
@@ -72,6 +100,7 @@ static void psl_record(void *owner,unsigned actor,const uint8_t *body,int index)
         *slot=(PslBinding){owner,stored,actor,index};
         assigned=1;
     }
+    if(base)psl_follow(owner,table,base,actor,was);
     ReleaseSRWLockExclusive(&psl_binding_lock);
 }
 

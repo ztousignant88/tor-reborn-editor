@@ -340,7 +340,14 @@ static int rv_extra_skills(const uint8_t *ch,uint16_t *out,int n,EsTable skills)
 /* Native rank lookup also asks for skills by exact ID, separately from
  * family tiers, passive sums and the auto list. Only fill a missing
  * unranked support/passive. Never add a rank or create an auto trigger. */
+static int rv_lava_walker(const uint8_t *ch){
+    /* Six classes walk on lava. The game knows one such way at a time, and
+     * a Wade would take its place (0x332D60). */
+    const unsigned char *job=mm_race_row(0xd68338,ch[0x49],0x50);
+    return job&&job[0x4f]>8;
+}
 static void rv_direct_skill(const uint8_t *ch,uint16_t id,uint8_t *result){
+    if((id==185||id==186)&&ch&&rv_lava_walker(ch))return;
     if(rv_rush&&id&&ch)rv_rush->direct(ch,id,result);
     if(!rv_live||!id||result[2]||!ch||ch[8]!=2||ch[0x50]!=2||
        !rv_pending.arrived||rv_pending.settled)return;

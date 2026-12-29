@@ -99,7 +99,8 @@ static const uint8_t *rh_decode_bust(RhSlice packed,unsigned key){
 }
 static const uint8_t *rh_portrait(unsigned key){
     uint8_t *raw=rh_native_pack(30,key);
-    const uint8_t *bust=rh_decode_bust(rh_pack_entry(rh_view_pack(raw),1),key);
+    RhSlice pack=rh_view_pack(raw),last=rh_pack_entry(pack,1);      /* some have a single picture */
+    const uint8_t *bust=rh_decode_bust(last.n?last:rh_pack_entry(pack,0),key);
     rh_native_release(raw);
     if(!bust)mm_log("Warren Report: portrait unavailable.\r\n");
     return bust;
@@ -110,8 +111,10 @@ static const uint8_t *rh_portrait(unsigned key){
 static struct {
     int state;
     size_t size;
-    uint8_t banks[384*1024],palettes[14][1024];
+    unsigned colours;                     /* so many rows there are: rivals need the first ones, the player's own army more */
+    uint8_t banks[384*1024],palettes[64][1024];
 } rh_frames;
+enum { RH_COLOURS=14 };
 static int rh_copy_frames(RhSlice battle){
     RhSlice poses=rh_pack_entry(battle,0),banks=rh_pack_entry(battle,2);
     if(!poses.n||poses.n>sizeof rh_frames.banks||banks.n<12)return 0;
@@ -122,14 +125,15 @@ static int rh_copy_frames(RhSlice battle){
         if(base!=rv_u32(data.p+20)||count<20||count>256)continue;
         RhSlice offsets=rh_part(data,16+table,count*4);
         if(!offsets.n)return 0;
-        for(unsigned i=0;i<RH_LEN(rh_frames.palettes);i++){
-            size_t start=16+base+rv_u32(offsets.p+4*i);
+        for(rh_frames.colours=0;rh_frames.colours<RH_LEN(rh_frames.palettes)&&rh_frames.colours<count;rh_frames.colours++){
+            size_t start=16+base+rv_u32(offsets.p+4*rh_frames.colours);
             RhSlice row=rh_part(data,start,12);
-            if(!row.n||rv_u32(row.p+4)<1024)return 0;
+            if(!row.n||rv_u32(row.p+4)<1024)break;
             RhSlice palette=rh_part(data,start+rv_u32(row.p+8),1024);
-            if(!palette.n)return 0;
-            memcpy(rh_frames.palettes[i],palette.p,1024);
+            if(!palette.n)break;
+            memcpy(rh_frames.palettes[rh_frames.colours],palette.p,1024);
         }
+        if(rh_frames.colours<RH_COLOURS)return 0;
         memcpy(rh_frames.banks,poses.p,poses.n);
         rh_frames.size=poses.n;
         return 1;

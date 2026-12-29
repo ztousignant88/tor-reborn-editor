@@ -196,4 +196,5 @@ static void tree_votes(const Grid *g,int x,int y,const Px *pix,const Px *z,const
 #include "finish.inc"
 #include "sheet.inc"
 #include "reduce.inc"
+#include "dorgalua_xl.inc"
 #include "pack.inc"

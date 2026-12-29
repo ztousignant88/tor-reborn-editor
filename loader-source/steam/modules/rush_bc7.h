@@ -1,5 +1,6 @@
 /* The game's picture format (BC7): 4x4 blocks of 16 bytes. Reading covers every
- * kind of block; writing only makes the kind with one pair of colours. */
+ * kind of block; writing makes the kind with one pair of colours, and where that
+ * is not good enough (rb_fit) the one with two pairs. */
 #ifndef RUSH_BC7_H
 #define RUSH_BC7_H
 #include <stdint.h>
@@ -107,5 +108,129 @@ static inline void rb_encode(uint8_t *out, const uint32_t *px, int stride) {
     at = 65;
     for (unsigned i = 0; i < 16; ++i) { bits |= (unsigned __int128)(index[i] & (i ? 15 : 7)) << at; at += i ? 4 : 3; }
     memcpy(out, &bits, 16);
+}
+/* ---- blocks with clear, dark and bright dots side by side ----
+ * How far two dots are apart to the eye: on black and on white. Colour counts as much as the dot covers. */
+static inline unsigned rb_seen(const uint8_t *a, const uint8_t *b) {
+    const int veil = 255 * (b[3] - a[3]);
+    unsigned sum = 0;
+    for (unsigned c = 0; c < 3; ++c) {
+        const int dark = (a[c] * a[3] - b[c] * b[3]) / 128, light = (a[c] * a[3] - b[c] * b[3] + veil) / 128;
+        sum += (unsigned)(dark * dark + light * light);
+    }
+    return sum;
+}
+typedef struct { uint8_t end[2][4], low[2]; } RbPair;       /* seven bits (kind 6) or five (kind 7) and the extra low bit */
+static inline void rb_steps(const RbPair *pair, unsigned size, unsigned kind, uint8_t to[16][4]) {
+    int from[2][4];
+    for (unsigned e = 0; e < 2; ++e) for (unsigned c = 0; c < 4; ++c) { const unsigned v = (unsigned)(pair->end[e][c] << 1 | pair->low[e]) << (7 - size); from[e][c] = (int)(v | v >> (size + 1)); }
+    for (unsigned s = 0; s < 4u << 2 * (kind == 6); ++s) {
+        const int w = rb_weight[kind == 6 ? 2 : 0][s];
+        for (unsigned c = 0; c < 4; ++c) to[s][c] = (uint8_t)((from[0][c] * (64 - w) + from[1][c] * w + 32) >> 6);
+    }
+}
+/* The best pair for the dots of `mask`, and what is still wrong with them. */
+static inline unsigned rb_pair(const uint8_t p[16][4], unsigned mask, unsigned kind, RbPair *best, uint8_t index[16]) {
+    const unsigned size = kind == 6 ? 7 : 5, steps = kind == 6 ? 16 : 4, top = (1u << size) - 1;
+    float end[2][4];
+    unsigned from = 16, to = 16, most = 0, least = ~0u;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (!(mask >> i & 1)) continue;
+        if (from == 16) from = to = i;
+        for (unsigned j = 0; j < i; ++j) if (mask >> j & 1) { const unsigned d = rb_apart(p[i], p[j]); if (d > most) { most = d; from = j; to = i; } }
+    }
+    for (unsigned c = 0; c < 4; ++c) { end[0][c] = p[from][c]; end[1][c] = p[to][c]; }
+    for (unsigned round = 0; round < 3; ++round) {
+        RbPair pair;
+        uint8_t step[16][4], at[16] = {0};
+        for (unsigned e = 0; e < 2; ++e) {
+            float off[2] = {0, 0};
+            uint8_t v[2][4];
+            for (unsigned l = 0; l < 2; ++l)
+                for (unsigned c = 0; c < 4; ++c) {
+                    const float all = (float)(2 * top + 1);
+                    int q = (int)((end[e][c] * all / 255.f - (float)l) / 2.f + .5f);
+                    q = q < 0 ? 0 : q > (int)top ? (int)top : q;
+                    const float d = (float)(2 * q + (int)l) * 255.f / all - end[e][c];
+                    v[l][c] = (uint8_t)q;
+                    off[l] += c == 3 ? 4 * d * d : d * d;                                      /* solid must stay solid */
+                }
+            pair.low[e] = off[1] < off[0];
+            memcpy(pair.end[e], v[pair.low[e]], 4);
+        }
+        rb_steps(&pair, size, kind, step);
+        unsigned wrong = 0;
+        for (unsigned i = 0; i < 16; ++i) {
+            if (!(mask >> i & 1)) continue;
+            unsigned near_ = ~0u;
+            for (unsigned s = 0; s < steps; ++s) { const unsigned d = rb_seen(step[s], p[i]); if (d < near_) { near_ = d; at[i] = (uint8_t)s; } }
+            wrong += near_;
+        }
+        if (wrong < least) { least = wrong; *best = pair; for (unsigned i = 0; i < 16; ++i) if (mask >> i & 1) index[i] = at[i]; }
+        else break;
+        if (!wrong) break;
+        /* The ends that suit these steps best. */
+        float aa = 0, ab = 0, bb = 0, ax[4] = {0}, bx[4] = {0};
+        for (unsigned i = 0; i < 16; ++i) {
+            if (!(mask >> i & 1)) continue;
+            const float w = (float)rb_weight[kind == 6 ? 2 : 0][at[i]] / 64.f, u = 1 - w;
+            aa += u * u; ab += u * w; bb += w * w;
+            for (unsigned c = 0; c < 4; ++c) { ax[c] += u * p[i][c]; bx[c] += w * p[i][c]; }
+        }
+        const float all = aa * bb - ab * ab;
+        if (all < 1e-4f) break;
+        for (unsigned c = 0; c < 4; ++c) {
+            const float a = (ax[c] * bb - bx[c] * ab) / all, b = (bx[c] * aa - ax[c] * ab) / all;
+            end[0][c] = a < 0 ? 0 : a > 255 ? 255 : a; end[1][c] = b < 0 ? 0 : b > 255 ? 255 : b;
+        }
+    }
+    return least;
+}
+static inline void rb_turn(RbPair *pair, uint8_t index[16], unsigned mask, unsigned last) {
+    uint8_t t[4]; memcpy(t, pair->end[0], 4); memcpy(pair->end[0], pair->end[1], 4); memcpy(pair->end[1], t, 4);
+    const uint8_t l = pair->low[0]; pair->low[0] = pair->low[1]; pair->low[1] = l;
+    for (unsigned i = 0; i < 16; ++i) if (mask >> i & 1) index[i] = (uint8_t)(last - index[i]);
+}
+/* enough: how much may be wrong with a block before two pairs are tried. Returns what is wrong. */
+static inline unsigned rb_fit(uint8_t *out, const uint32_t *px, int stride, unsigned enough) {
+    uint8_t p[16][4], index[16] = {0};
+    RbPair pair[2] = {0};
+    for (unsigned i = 0; i < 16; ++i) { memcpy(p[i], px + i / 4 * stride + i % 4, 4); if (!p[i][3]) memset(p[i], 0, 4); }
+    unsigned wrong = rb_pair(p, 0xffff, 6, pair, index), shape = 64;
+    unsigned __int128 bits;
+    unsigned at;
+#define RB_PUT(v, n) do { bits |= (unsigned __int128)(v) << at; at += (n); } while (0)
+    for (unsigned s = 0; s < 64 && wrong > enough; ++s) {
+        uint8_t in[16];
+        RbPair two[2] = {0};
+        unsigned mask = 0;
+        for (unsigned i = 0; i < 16; ++i) mask |= (unsigned)(rb_parts[0][s] >> 4 * i & 1) << i;
+        const unsigned one = rb_pair(p, ~mask & 0xffff, 7, two, in);
+        if (one >= wrong) continue;
+        const unsigned both = one + rb_pair(p, mask, 7, two + 1, in);
+        if (both < wrong) { wrong = both; shape = s; memcpy(pair, two, sizeof pair); memcpy(index, in, 16); }
+    }
+    if (shape == 64) {
+        if (index[0] > 7) rb_turn(pair, index, 0xffff, 15);
+        bits = 64; at = 7;
+        for (unsigned c = 0; c < 4; ++c) for (unsigned e = 0; e < 2; ++e) RB_PUT(pair[0].end[e][c], 7);
+        RB_PUT(pair[0].low[0], 1); RB_PUT(pair[0].low[1], 1);
+        for (unsigned i = 0; i < 16; ++i) RB_PUT(index[i], i ? 4 : 3);
+    } else {
+        const uint64_t part = rb_parts[0][shape];
+        for (unsigned k = 0; k < 2; ++k) {
+            unsigned mask = 0, first = 16;
+            for (unsigned i = 0; i < 16; ++i) if ((part >> 4 * i & 1) == k) { mask |= 1u << i; if (part >> 4 * i & 8) first = i; }
+            if (first < 16 && index[first] > 1) rb_turn(pair + k, index, mask, 3);
+        }
+        bits = 128; at = 8;
+        RB_PUT(shape, 6);
+        for (unsigned c = 0; c < 4; ++c) for (unsigned e = 0; e < 4; ++e) RB_PUT(pair[e / 2].end[e & 1][c], 5);
+        for (unsigned e = 0; e < 4; ++e) RB_PUT(pair[e / 2].low[e & 1], 1);
+        for (unsigned i = 0; i < 16; ++i) RB_PUT(index[i], part >> 4 * i & 8 ? 1 : 2);
+    }
+#undef RB_PUT
+    memcpy(out, &bits, 16);
+    return wrong;
 }
 #endif

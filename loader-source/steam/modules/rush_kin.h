@@ -256,7 +256,7 @@ static void fk_twins(RushCard *card, int same) {
 /* What the Palace lends to this unit, up to eight, on top of what a soldier wears. */
 static const uint8_t *pl_lent(const uint8_t *ch) {
     const RushDare *d = pf.on;
-    if (!pf.lends || !ch || ch[0x49] == RUSH_OGRE || pw_ours(ch)) return NULL;             /* the ogre stays as he is, see rush_dress */
+    if (!pf.lends || !ch || (ch[0x49] == RUSH_OGRE && ch[0x50] != 1) || pw_ours(ch)) return NULL;             /* the enemy's ogre stays as he is, see rush_dress; one of ours is a soldier like the others */
     if (!d && !ev_is(EV_FALLEN)) return NULL;
     if (d && d->feat == RX_STRANGERS) { const int k = le_guest(ch); return k >= 0 && pf.lent[k][0] ? pf.lent[k] : NULL; }
     if (d && d->feat == RX_TRADE) return ch[0x50] == 1 || ch[0x50] == 2 ? pf.side[ch[0x50] - 1] : NULL;

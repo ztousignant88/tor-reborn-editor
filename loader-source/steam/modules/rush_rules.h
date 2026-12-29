@@ -46,6 +46,8 @@ static void rk_called(wchar_t out[40], const uint8_t *u), rk_say(unsigned thing,
 /* HP were lost in the real battle, by the hand of somebody else. */
 static void rk_blow(uint8_t *target, uint8_t *actor, const uint8_t *cmd) {
     const RushDare *d = pf.on;
+    pb_blow(target, actor);
+    gl_slain(target, actor, cmd);
     if (!d) return;
     const int fell = !rv_u16(target + 0x148);
     if (d->feat == RX_LEARN && pd_dare(target + VS_CHARACTER)) { const unsigned kind = rk_kind(cmd); if (kind) pf.scar[target[VS_UNIT_SLOT]] = (uint8_t)kind; }
@@ -155,24 +157,33 @@ static void rk_weather(uint8_t *battle) {
     battle[0x1a08] = RK_STORM;
     if (mm_base[0xf2240d] != RK_STORM) ((void (*)(void *, unsigned, unsigned))(mm_base + 0x3219f0))(mm_base + 0xf22408, RK_STORM, 0);
 }
-/* A place for a card: one of those this battlefield names for them, or anywhere somebody can walk; never under a unit.
+/* Is this a free place somebody can walk on? */
+static int rk_empty(const uint8_t *pool, uint32_t at) {
+    for (unsigned i = 0; i < rk_units(); ++i) { const uint8_t *u = pool + i * VS_UNIT_STRIDE; if (rk_stands(u, i) && rv_u32(u + 0x14) == at) return 0; }
+    return 1;
+}
+static int rk_walk(unsigned q) { return rush_data.rival_walk[256 * rush.battle.map + q / 8] >> (q & 7) & 1; }
+/* A place for a card: one of those this battlefield names for them, or anywhere somebody can walk; never under a unit. On a small battlefield the
+ * dice may miss every time: then the next free place from anywhere.
  * The game's own roll writes eight bytes: the place and how likely it was. */
 static int rk_place(uint8_t *battle, uint32_t *tile) {
     const uint8_t *pool = rv_units(battle);
     uint8_t *board = rv_ptr(battle + 0x1b70);
     for (unsigned t = 0; pool && t < 48; ++t) {
         uint32_t at[2] = {~0u, 0};
-        int free_ = 1;
         pd_roll(1);
         uint32_t seed = pd.dice;
         if (t < 8 && board) ((void *(*)(void *, void *, void *, uint32_t *))(mm_base + 0x471620))(battle + 0x3908, at, board, &seed);
         if (at[0] & 0x80008000u) {
             const unsigned q = pd_roll(1024);
-            if (!(rush_data.rival_walk[256 * rush.battle.map + q / 8] >> (q & 7) & 1)) continue;
+            if (!rk_walk(q)) continue;
             at[0] = ra_xy(q);
         }
-        for (unsigned i = 0; i < rk_units() && free_; ++i) { const uint8_t *u = pool + i * VS_UNIT_STRIDE; free_ = !(rk_stands(u, i) && rv_u32(u + 0x14) == at[0]); }
-        if (free_) { *tile = at[0]; return 1; }
+        if (rk_empty(pool, at[0])) { *tile = at[0]; return 1; }
+    }
+    for (unsigned i = 0, from = pd_roll(1024); pool && i < 1024; ++i) {
+        const unsigned q = (from + i) % 1024;
+        if (rk_walk(q) && rk_empty(pool, ra_xy(q))) { *tile = ra_xy(q); return 1; }
     }
     return 0;
 }

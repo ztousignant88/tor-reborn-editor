@@ -34,9 +34,17 @@ static unsigned wy_dice(uint32_t who, unsigned family, unsigned n) {
     x ^= x >> 15; x *= 0xc2b2ae35u; x ^= x >> 13;
     return x % n;
 }
+/* Where an objective asks for a push into a pit or off a ledge, nobody draws the skill against it. */
+static int rush_pushing(void) {
+    for (unsigned k = 0; k < RUSH_GOALS; ++k) {
+        const unsigned c = rush.battle.goal[k] < rush_data.n_goals ? rush_data.goals[rush.battle.goal[k]].condition : 0;
+        if (c == RUSH_PIT || c == RUSH_LEDGE) return 1;
+    }
+    return 0;
+}
 /* -1: of no use to them. 0: only when there is nothing else. */
 static int wy_mark(const EsRole *role, const EsTable *skills, unsigned id, unsigned need) {
-    return id == 385 || es_rogue_ai_excluded(id) ? -1 : es_score(role, skills, id, need, 0);       /* a bomb that takes its thrower along; traps */
+    return id == 385 || (id == RUSH_STEADFAST && rush_pushing()) || es_rogue_ai_excluded(id) ? -1 : es_score(role, skills, id, need, 0);       /* a bomb that takes its thrower along; traps */
 }
 static void wy_battle(void) { wy_count = wy_log = 0; }
 /* A soldier without a name: what the class can learn is drawn anew, a skill the class does not have stays. */

@@ -25,7 +25,7 @@ static struct {
 static void *el_next_count, *el_next_pages, *el_next_rows, *el_next_room, *el_next_style, *el_next_name, *el_next_unit;
 
 /* Has the game no face for this class? */
-static int el_bare(unsigned job) { return job && job < rush_data.n_classes && rush_data.classes[job].face == 255; }
+static int el_bare(unsigned job) { return job && job < rush_data.n_classes && (job >= 80 || rush_data.classes[job].face == 255); }     /* its list ends with class 79; Aym and Allocer have a number of a face, but nobody ever read it */
 static const uint8_t *el_soldier(unsigned place) {
     const uint8_t *soldier = mm_base + RUSH_ARMY + (place - 1) * RUSH_SOLDIER;
     return place && place <= RUSH_PLACES && soldier[0] && !(soldier[0x40 + 0x4e] & 0x40) ? soldier + 0x40 : NULL;
@@ -186,28 +186,39 @@ static uint32_t el_look(const char *name) {
     }
     return 0;
 }
-static CoopTexture *el_face(const char *name) {
-    enum { BYTES = (80 + EL_DOTS * EL_DOTS + 63) & ~63 };
-    static _Alignas(16) uint8_t btx[EL_FACES][BYTES];
+/* Which one of them it is; EL_FACES: there is no sprite of that name. */
+static unsigned el_known(const char *name) {
     unsigned i = 0;
     while (i < el_faces.n && strcmp(el_faces.one[i].name, name)) ++i;
-    if (i == EL_FACES || strlen(name) >= sizeof el_faces.one[0].name) return NULL;
+    if (i == EL_FACES || strlen(name) >= sizeof el_faces.one[0].name) return EL_FACES;
     if (i == el_faces.n) {
         strcpy(el_faces.one[i].name, name);
         el_faces.one[i].look = el_look(name);
         ++el_faces.n;
         rush_log("Rush: the game has no picture %s. %s", name, el_faces.one[i].look ? "It is made from the sprite." : "There is no sprite of that name either.");
     }
+    return el_faces.one[i].look ? i : EL_FACES;
+}
+static int el_pixels(const char *name, uint32_t *px) {
+    const unsigned i = el_known(name);
+    if (i == EL_FACES) return 0;
     const uint32_t look = el_faces.one[i].look;
+    const RushBody *b = NULL;
+    int ready = 0;
+    for (unsigned wait = 0; wait < 30 && !ready; ++wait) { if (wait) Sleep(10); b = rush_body(look & 0xffff, look >> 16 & 255, look >> 24, &ready); }
+    if (!b) return 0;
+    rush_head(b, 0, px);                                    /* as in the faces the game has of him */
+    return 1;
+}
+static CoopTexture *el_face(const char *name) {
+    enum { BYTES = (80 + EL_DOTS * EL_DOTS + 63) & ~63 };
+    static _Alignas(16) uint8_t btx[EL_FACES][BYTES];
+    const unsigned i = el_known(name);
+    if (i == EL_FACES) return NULL;
     CoopTexture *art = &el_faces.one[i].art;
-    if (!look) return NULL;
     if (!art->ready) {
         static uint32_t px[EL_DOTS * EL_DOTS];
-        const RushBody *b = NULL;
-        int ready = 0;
-        for (unsigned wait = 0; wait < 30 && !ready; ++wait) { if (wait) Sleep(10); b = rush_body(look & 0xffff, look >> 16 & 255, look >> 24, &ready); }
-        if (!b) return NULL;
-        rush_head(b, 0, px);                                /* as in the faces the game has of him */
+        if (!el_pixels(name, px)) return NULL;
         const uint32_t header[] = {0x00787462, 0x103, EL_DOTS | EL_DOTS << 16, EL_DOTS * 4, 0x0100000d, 0x501, 80, 255, BYTES, 52, 1, 68, 0};
         memcpy(btx[i], header, sizeof header);
         snprintf((char *)btx[i] + 52, 16, "rush_face%02u", i);
@@ -220,5 +231,11 @@ static int el_unit_face(uint8_t *widget, const char *name) {
     if (there || !rush_run() || !widget || !mm_readable(widget, 16) || !rv_ptr(widget + 8)) return there;
     const CoopTexture *art = el_face(name);
     return art && rush_lend_picture(rv_ptr(widget + 8), art->id, 1);
+}
+/* The same for the names in the Warren Report, if there is no box for it (rush_box.h). */
+static int el_little(uint8_t *node, const char *name) {
+    if (((int (*)(uint8_t *, const char *))COOP_ENGINE(0x2698b0))(node, name) & 255) return 1;
+    const CoopTexture *art = rush_run() ? el_face(name) : NULL;
+    return art && rush_lend_picture(rv_ptr(node + 8), art->id, 1);
 }
 #endif

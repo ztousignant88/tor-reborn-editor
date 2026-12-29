@@ -122,7 +122,7 @@ static int pg_choose(unsigned k) {
     return 1;
 }
 /* ---- farewell ---- */
-/* How rare a soldier is, 1 to 4, by the pool everybody comes from: somebody with a name by the sheet, the others by their class. */
+/* How rare a soldier is, 1 to 5, by the pool everybody comes from: somebody with a name by the sheet, the others by their class. */
 static unsigned pg_tier(const uint8_t *ch) {
     const unsigned sheet = rv_u16(ch);
     unsigned named = 0, class_ = 0;
@@ -153,11 +153,13 @@ static unsigned pg_leave(unsigned place) {
     if (at >= 0) memcpy(worn, pd.worn[at].trait, 3);
     if (pd.loose_count + pg_wears(worn) + 1u > PD_LOOSE) return 0;
     const uint8_t one = pg_draw(rank, worn, 3, NULL);
+    const uint32_t who = pw_key(ch);
     if (!one) return 0;
     ((void (*)(void *))COOP_ENGINE(0x3494e0))(ch);
     ((void (*)(void *, void *))COOP_ENGINE(0x2cd710))(mm_base + RUSH_PLAY, ch);
     ((int (*)(void *, void *))COOP_ENGINE(0x31d7c0))(mm_base + RUSH_PARTY, ch);
     if (soldier[0]) return 0;
+    pb_leave(who);
     const unsigned n = pw_strip(at, 1);
     pw_drop(one);
     if (pd.farewells < 255) ++pd.farewells;
@@ -173,6 +175,7 @@ static unsigned pg_note(const uint8_t *ch, unsigned trait, unsigned slot) {
     if (pw_waits(ch, trait)) return PG_WAITS;
     if (pw_finisher(trait) && !pw_moves(ch, pw_finisher(trait))) return PG_BODY;
     if (!t->skills[0]) return PG_FINE;
+    if (t->skills[0] == 186 && rv_lava_walker(ch)) return PG_BODY;
     /* Is every skill of it there through another trait already, as good or better? Of two that are the same the first counts. */
     for (unsigned k = 0; k < 3 && t->skills[k]; ++k) {
         const uint8_t *row = ssk_skill_row(skills, t->skills[k]);

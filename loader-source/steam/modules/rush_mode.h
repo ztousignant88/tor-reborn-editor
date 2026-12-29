@@ -78,13 +78,14 @@ static unsigned rush_random(unsigned n) {
     return n ? rush.seed % n : 0;
 }
 static int rush_covering(void), rush_showing(void), rush_aside(void), rush_deaf(void), ir_on(void);
+static ULONGLONG sq_from(ULONGLONG closed, ULONGLONG now);
 int rush_snapshot(RushFrame *out) {
     if (rush_aside()) return 0;
     AcquireSRWLockShared(&rush_lock);
     const ULONGLONG now = GetTickCount64();
     unsigned fade = 0;
     if (rush_showing()) fade = now - rush.opened >= 200 ? 255 : (unsigned)(now - rush.opened) * 255 / 200;
-    else if (!rush.ui.open && rush.closed && now - rush.closed < 260) fade = 255 - (unsigned)(now - rush.closed) * 255 / 260;
+    else if (!rush.ui.open && rush.closed && now - sq_from(rush.closed, now) < 260) fade = 255 - (unsigned)(now - sq_from(rush.closed, now)) * 255 / 260;
     /* The rule of the Palace before the first turn: over the battle, which goes on. */
     const int night = rush_covering(), banner = !fade && !night && rush.phase && rush.ui.hall.banner && rush_ms() - rush.ui.hall.banner_at < PB_END;
     const int tell = !fade && !night && rush.phase && rush.ui.hall.tell && rush_ms() - rush.ui.hall.tell_at < PT_END;       /* and what is left of a prize that dwindles */
@@ -118,17 +119,32 @@ static int rush_own_look(unsigned job) {
     const EsTable jobs = es_table(0xd68338, 0x96);
     return jobs.rows && job < jobs.count && jobs.rows[job * jobs.stride + 0x59] == 1;
 }
-/* Two bonus objectives take a spell: to heal, to remove a debuff. Can this soldier cast the first one of its kind already? A bit each. */
-enum { RUSH_BY_HEALING = 9, RUSH_BY_CURING = 10, RUSH_HEAL = 1290, RUSH_EASE = 1289 };
+/* Four bonus objectives take a spell: to heal, to remove a debuff, to exorcise, to buff an ally. Can this soldier cast one of them already, and is it at
+ * hand (ready, in the bag, or in the first town's shop)? A bit each. Two objectives are ours, in rows the game never uses and has no words for
+ * (12 and 15; rush_goal.h counts them): find buried treasure, buff an ally. */
+enum { RUSH_BY_HEALING = 9, RUSH_BY_CURING = 10, RUSH_BY_EXORCISM = 11, RUSH_TREASURE = 12, RUSH_BY_BUFFING = 15, RUSH_UNHURT = 1, RUSH_REVIVE = 17, RUSH_NO_RANGED = 58, RUSH_RECRUIT = 8,
+       RUSH_HAND = 57, RUSH_LEDGE = 64, RUSH_PIT = 61, RUSH_KNOCK = 5, RUSH_FINISH = 62, RUSH_BACK = 63, RUSH_CAN_FINISH = 1, RUSH_STEADFAST = 191,
+       RUSH_SPELLS = 1u << RUSH_BY_HEALING | 1u << RUSH_BY_CURING | 1u << RUSH_BY_EXORCISM | 1u << RUSH_BY_BUFFING };
+static const struct { uint16_t item, goal; } rush_spell_for[] = {
+    {1290, RUSH_BY_HEALING}, {1289, RUSH_BY_CURING},                                    /* Heal, Ease */
+    {1271, RUSH_BY_EXORCISM}, {1364, RUSH_BY_EXORCISM},                                 /* Exorcism, Banish */
+    {1163, RUSH_BY_BUFFING}, {1314, RUSH_BY_BUFFING}, {1276, RUSH_BY_BUFFING},           /* Instill Air, Instill Shadow, Boon of Swiftness */
+    {1395, RUSH_BY_BUFFING}, {1396, RUSH_BY_BUFFING}, {1399, RUSH_BY_BUFFING},           /* Decoy, Bridle, Lion Dance */
+    {1407, RUSH_BY_BUFFING}, {1410, RUSH_BY_BUFFING},                                   /* Ardent Conga, Stirring Folclore */
+    {1353, RUSH_BY_BUFFING}, {1354, RUSH_BY_BUFFING}, {1355, RUSH_BY_BUFFING}, {1360, RUSH_BY_BUFFING}};      /* Gift of Renewal, Nullify Strike, Negate Spell, Holy Shield */
 static unsigned rush_casts;                                  /* what the army can */
+static int rush_doors;                                       /* the five objectives in the rows of the story's doors can be counted (rush_goal.h) */
+static int rush_door(unsigned condition) { return condition == RUSH_HAND || condition == RUSH_PIT || condition == RUSH_LEDGE || condition == RUSH_FINISH || condition == RUSH_BACK; }
 static unsigned rg_spell_level(unsigned job, const uint8_t *book, const EsTable *jobs, const EsTable *fx, const EsTable *sets);
+static int rg_at_hand(const uint8_t *ch, unsigned id);
 static unsigned rush_can_cast(const uint8_t *ch) {
     const EsTable jobs = es_table(0xd68338, 0x52), fx = es_table(0xd68348, 0x92), sets = es_table(0xd68350, 1), goods = es_table(0xd68318, 0x35);
     unsigned can = 0;
-    if (!jobs.rows || !fx.rows || !sets.rows || goods.count <= RUSH_HEAL - 1000) return 0;
-    for (unsigned k = 0; k < 2; ++k) {
-        const unsigned level = rg_spell_level(ch[0x49], goods.rows + ((k ? RUSH_EASE : RUSH_HEAL) - 1000) * goods.stride, &jobs, &fx, &sets);
-        if (level && level <= ch[0x4a]) can |= 1u << (k ? RUSH_BY_CURING : RUSH_BY_HEALING);
+    for (unsigned i = 0; i < 8; ++i) if (re_u16(ch + 0x34 + 2 * i)) can = RUSH_CAN_FINISH;       /* the finishing moves the game has given them */
+    if (!jobs.rows || !fx.rows || !sets.rows || goods.count <= 1410 - 1000) return can;
+    for (unsigned k = 0; k < sizeof rush_spell_for / sizeof *rush_spell_for; ++k) {
+        const unsigned item = rush_spell_for[k].item, level = rg_spell_level(ch[0x49], goods.rows + (item - 1000) * goods.stride, &jobs, &fx, &sets);
+        if (level && level <= ch[0x4a] && !(can >> rush_spell_for[k].goal & 1) && rg_at_hand(ch, item)) can |= 1u << rush_spell_for[k].goal;
     }
     return can;
 }
@@ -200,19 +216,68 @@ static unsigned rush_foe_later(unsigned row, unsigned level) {
     const unsigned other = rush_foe_row(rush_data.foes[row].later, level);
     return other < rush_data.n_foes ? other : row;
 }
+/* Three are never offered any more (the user, 28 December 2026): "Win without using a ranged weapon attack or casting stones." speaks against half
+ * the classes, and no battle of the story has it; "Perform an action to revive an incapacitated ally." makes the player let somebody fall; "Use a
+ * recruit skill." does not fit this mode. Their places in the list stay, so that saved battles keep their objectives. */
+static int rush_goal_out(unsigned condition) { return condition == RUSH_NO_RANGED || condition == RUSH_REVIVE || condition == RUSH_RECRUIT; }
 /* An objective this army can meet: it has the class, or somebody who can cast such a spell. */
 static int rush_goal_fits(const RushGoal *g, unsigned tier, const uint8_t jobs[256]) {
-    if (g->tier != tier || g->condition == RUSH_CHARIOT_GOAL || (g->condition == RE_CARD_CONDITION && re_cards_off)) return 0;
-    if ((g->condition == RUSH_BY_HEALING || g->condition == RUSH_BY_CURING) && !(rush_casts >> g->condition & 1)) return 0;
+    if (g->tier != tier || g->condition == RUSH_CHARIOT_GOAL || rush_goal_out(g->condition) || ((g->condition == RE_CARD_CONDITION || g->condition == RUSH_HAND) && re_cards_off)) return 0;
+    if (rush_door(g->condition) && !rush_doors) return 0;
+    if (g->condition == RUSH_FINISH && !(rush_casts & RUSH_CAN_FINISH)) return 0;
+    if (g->condition < 32 && RUSH_SPELLS >> g->condition & 1 && !(rush_casts >> g->condition & 1)) return 0;
     for (unsigned j = g->need; j && j <= max(g->need, g->last); ++j) if (jobs[j]) return 1;
     return !g->need;
 }
+static int ev_undead(const uint8_t *row), pd_all_undead(void);
+static int rush_undead_on(const RushCard *card) {
+    for (unsigned i = 0; i < card->foes && i < RUSH_FOES; ++i) { const RushFoe *f = rush_foe(card->foe_row[i]); if (f && ev_undead(f->row)) return 1; }
+    return pd_all_undead();
+}
+/* A pit or ledges beside the battle, and enemies who come to harm there: the game brings back whoever flies or teleports (0x451890), they jump down
+ * any height, and Steadfast and Deathproof cannot be pushed at all. One other among them is enough: to get at that one
+ * is part of the game (the user, 28 December 2026). */
+static int rush_sinks(const RushFoe *f) {
+    enum { WAY = 0x4e, OWN_WAY = 0x30, TELEPORTS = 4, FLIES = 5, DEATHPROOF = 179, JUMPS = 183, LEAPS = 184 };
+    const EsTable jobs = es_table(0xd68338, WAY + 1), sheets = es_table(0xd68340, OWN_WAY + 1);
+    const unsigned sheet = re_u16(f->row + 2);
+    unsigned way = sheet < sheets.count && sheets.rows ? sheets.rows[sheet * sheets.stride + OWN_WAY] : 0;
+    if (!way && jobs.rows && f->job < jobs.count) way = jobs.rows[f->job * jobs.stride + WAY];
+    if (!way || way == TELEPORTS || way == FLIES || way > 11) return 0;
+    for (unsigned i = 0; i < 4; ++i) { const unsigned s = re_u16(f->row + 0x22 + 4 * i); if (s == RUSH_STEADFAST || s == DEATHPROOF || s == JUMPS || s == LEAPS) return 0; }
+    return 1;
+}
+static int rush_push(const RushCard *card, unsigned ground) {
+    unsigned n = 0;
+    if (card->start >= rush_data.n_starts || rush_data.starts[card->start].size > 2 || !(rush_data.starts[card->start].pad & ground)) return 0;
+    for (unsigned i = 0; i < card->foes && i < RUSH_FOES; ++i) { const RushFoe *f = rush_foe(card->foe_row[i]); n += f && rush_sinks(f); }
+    return n != 0;
+}
+/* Three objectives a single push could meet: one of them is enough for a battle. */
+static int rush_pushes(unsigned condition) { return condition == RUSH_KNOCK || condition == RUSH_LEDGE || condition == RUSH_PIT; }
+/* May this objective stand in place k of the card, beside the one in the other of the last two places? The last place has the hard ones; where there
+ * is none of them, one more of the middle ones. */
+static int rush_goal_may(const RushCard *card, unsigned k, unsigned goal, const uint8_t jobs[256]) {
+    if (goal >= rush_data.n_goals) return 0;
+    const RushGoal *g = rush_data.goals + goal;
+    if (!k) return rush_goal_fits(g, 0, jobs);
+    const unsigned other = card->goal[k == 1 ? 2 : 1], beside = other < rush_data.n_goals ? rush_data.goals[other].condition : 0;
+    if (g->condition == beside) return 0;
+    if (g->condition == RUSH_BY_EXORCISM && !rush_undead_on(card)) return 0;
+    if (rush_pushes(g->condition) && rush_pushes(beside)) return 0;
+    if ((g->condition == RUSH_PIT && !rush_push(card, RUSH_CHASM)) || (g->condition == RUSH_LEDGE && !rush_push(card, RUSH_DROP))) return 0;
+    return rush_goal_fits(g, k, jobs) || (k == 2 && rush_goal_fits(g, 1, jobs));
+}
 static unsigned rush_goal(unsigned tier, const uint8_t jobs[256], const RushCard *card) {
     unsigned n = 0, pick = 255;
-    (void)card;
+    /* The last place: each of the hard ones as often as all the middle ones together. Exorcism comes later (rush_undead_goals). */
+    for (unsigned i = 0; tier == 2 && i < rush_data.n_goals; ++i)
+        if (rush_data.goals[i].tier == 2 && rush_data.goals[i].condition != RUSH_BY_EXORCISM && rush_goal_may(card, tier, i, jobs) && !rush_random(++n)) pick = i;
+    if (n && rush_random(n + 1)) return pick;
+    n = 0; pick = 255;
     for (unsigned i = 0; i < rush_data.n_goals; ++i) {
         const RushGoal *g = rush_data.goals + i;
-        if (!rush_goal_fits(g, tier, jobs)) continue;
+        if ((tier && g->tier != 1) || !rush_goal_may(card, tier, i, jobs)) continue;
         /* Class goals are many; take each of them half as often. */
         if (g->need && rush_random(2)) continue;
         if (!rush_random(++n)) pick = i;
@@ -324,7 +389,7 @@ static int rush_roll_card(RushCard *card, unsigned bring, unsigned level, const 
     return 1;
 }
 static void rush_keep_seed(void);
-static void rush_fit_goals(RushCard *card, const uint8_t jobs[256]), fd_fit(RushCard *card, unsigned level), fd_dress(uint8_t *row, uint8_t *pair, unsigned i, const RushCard *card, unsigned level), fk_sent(const uint8_t *scene, RushCard *card);
+static void rush_undead_goals(RushCard *card, const uint8_t jobs[256]), rush_fit_goals(RushCard *card, const uint8_t jobs[256]), fd_fit(RushCard *card, unsigned level), fd_dress(uint8_t *row, uint8_t *pair, unsigned i, const RushCard *card, unsigned level), fk_sent(const uint8_t *scene, RushCard *card);
 static int fd_copies(void);
 static void ev_plan(RushCard *card, unsigned level), ev_seen(const RushCard *card), ev_won(void), ev_faces(void);
 static const wchar_t *ev_called(const RushFoe *f);
@@ -359,6 +424,7 @@ static int rush_roll(void) {
                  rush_data.goals[card[i].goal[1]].condition, rush_data.goals[card[i].goal[2]].condition);
     }
     ev_plan(card, level);
+    rush_undead_goals(card, jobs);             /* now it is known who fights there */
     /* Platinum Oberyth pays at the Chaos Gate: one of the three battles always has some, most often a hard one. */
     unsigned all = 0, at = 0, k = 0;
     for (unsigned i = 0; i < RUSH_CARDS; ++i) all += 1 + rush_hard(card + i, rush.won);
@@ -553,8 +619,12 @@ static void rush_hide(void), rush_uncover(void), rush_focus(unsigned to), ph_for
 #include "rush_run.h"
 #include "rush_marks.h"
 #include "rush_eligible.h"
+#include "rush_box.h"
 #include "rush_exit.h"
 #include "rush_music.h"
+#include "rush_still.h"
+#include "rush_trials.h"
+#include "rush_progress.h"
 static void ir_muster(const RushUnit *unit, unsigned shown), ir_back(RushRecord *run, int victory, unsigned army);
 static int rush_start(uint8_t *ui) {
     RushUnit unit[RUSH_UNITS];
@@ -598,6 +668,7 @@ static int rush_start(uint8_t *ui) {
     if (ir_on()) ir_muster(unit, shown);
     rush_rivals(&rush.battle);
     pd_begin();
+    wp_begin();
     op_battle(pf.on && pf.on->feat == RX_CHASM);
     if (rush_run()) pe_remember(&rush.battle);
     rush_log("Rush: battle %u started.", rush.won + 1);
@@ -616,7 +687,7 @@ static int rush_outdated(unsigned army, unsigned level, const uint8_t jobs[256])
     for (unsigned i = 0; i < RUSH_CARDS; ++i)
         for (unsigned k = 0; k < RUSH_GOALS; ++k) {
             const unsigned goal = rush.ui.card[i].goal[k];
-            if (goal < rush_data.n_goals && !rush_goal_fits(rush_data.goals + goal, k, jobs)) return 1;
+            if (goal < rush_data.n_goals && !rush_goal_may(rush.ui.card + i, k, goal, jobs)) return 1;
         }
     return 0;
 }
@@ -821,7 +892,7 @@ static unsigned rush_step(const RushFrame *f, unsigned key) {
     }
     if (at >= RU_PLACE) {
         const unsigned i = at - RU_PLACE;
-        if (key == VK_LEFT) return i ? at - 1 : RU_ICON + 4;
+        if (key == VK_LEFT) return i ? at - 1 : RU_LEAVE;
         if (key == VK_RIGHT) return i < 3 ? at + 1 : at;
         return key == VK_UP ? (i == 3 && !f->iron.on ? RU_ROLL : RU_CARD + f->selected) : RU_UNIT + (i * 3 < units ? i * 3 : units - 1);
     }
@@ -833,10 +904,9 @@ static unsigned rush_step(const RushFrame *f, unsigned key) {
         return key == VK_DOWN ? RU_PLACE + i : at;
     }
     const unsigned i = at ? at - RU_ICON : 0;
-    if (f->iron.on && ((key == VK_UP && i == 4) || (key == VK_DOWN && i == 2))) return RU_ICON + 6 - i;      /* no Load between Save and Withdraw */
-    if (key == VK_RIGHT) return i == 4 ? RU_PLACE : RU_CARD + f->selected;
-    if (key == VK_UP) return RU_ICON + (i ? i - 1 : 0);
-    return key == VK_DOWN ? RU_ICON + (i < 4 ? i + 1 : 4) : RU_ICON + i;
+    if (key == VK_RIGHT) return at == RU_LEAVE ? RU_PLACE : RU_CARD + f->selected;
+    for (unsigned to = i; (to += key == VK_UP ? ~0u : key == VK_DOWN ? 1u : RU_ICONS) < RU_ICONS;) if (rush_icon_there(f, RU_ICON + to)) return RU_ICON + to;
+    return RU_ICON + i;
 }
 static void rush_choose(unsigned what) {
     if (what >= RU_CARD && what < RU_CARD + RUSH_CARDS) {
@@ -1147,7 +1217,7 @@ static int rush_step_join(void) {
     return 1;
 }
 /* One of the game's own screens. The map's command opens it; we come back when it is gone. */
-static void rush_visit(uint8_t *ui, unsigned command) {
+static void rush_visit_now(uint8_t *ui, unsigned command) {
     rush_log("Rush: opening the game's own command %u.", command);
     if (rush_run() && (command == 104 || command == 106)) { rush_counter(0); rush.held = NULL; rush_cover(RUSH_VISITING); }       /* a shop, a unit's page: the map goes dark first */
     else rush_hide();
@@ -1156,6 +1226,7 @@ static void rush_visit(uint8_t *ui, unsigned command) {
     rush.away = rush.calm = 0;
     rush_next_menu(ui, (int)command);
 }
+static void rush_visit(uint8_t *ui, unsigned command) { if (!sq_ask(command)) rush_visit_now(ui, command); }
 static void rush_go(uint8_t *ui) {
     if (rush_start(ui)) {
         rush_hide();
@@ -1169,6 +1240,14 @@ static void rush_go(uint8_t *ui) {
 }
 static void rush_step_held(uint8_t *ui, ULONGLONG now) {
     mu_step(ui);
+    if (sq.command) {                                              /* a step or two, until the still is there */
+        const unsigned command = sq_ready(now);
+        if (command) { AcquireSRWLockExclusive(&rush_lock); rush.act = 0; ReleaseSRWLockExclusive(&rush_lock); rush_visit_now(ui, command); }
+        return;
+    }
+    if (sq.on && now - rush.opened >= 260) sq.on = 0;              /* our screen has come up over it */
+    const unsigned news = rr_news();
+    if (news != rush.ui.rivals) { AcquireSRWLockExclusive(&rush_lock); rush.ui.rivals = news; if (news == RN_OFF && rush.ui.focus == RU_RIVALS) rush.ui.focus = RU_REPORT; ++rush.ui.version; ReleaseSRWLockExclusive(&rush_lock); }
     if (rx.cover && now - rush.opened >= 260) rush_cover(0);       /* our screen has come up and hides the map by itself */
     rush_poll_mouse();
     rush_poll_pad(now);
@@ -1198,9 +1277,9 @@ static void rush_step_held(uint8_t *ui, ULONGLONG now) {
     if (ir_rest(ui)) return;
     if (act == RU_BACK) {
         /* Escape, Backspace, the right button: too easily pressed once too often on the way out of the game's own screens. A run is left with the Withdraw icon only. */
-        if (rush_run()) act = RU_NONE; else act = RU_ICON + 4;
+        if (rush_run()) act = RU_NONE; else act = RU_LEAVE;
     }
-    if (act) rush_sound(act == RU_ICON + 4 || (act == RU_ROLL && !pe_rolls()) ? 3 : 2);
+    if (act) rush_sound(act == RU_LEAVE || (act == RU_ROLL && !pe_rolls()) ? 3 : 2);
     else if (focus != rush.heard) rush_sound(1);
     rush.heard = focus;
     if (rush.release) {
@@ -1212,11 +1291,11 @@ static void rush_step_held(uint8_t *ui, ULONGLONG now) {
         rush_log("Rush: main screen closed.");
         return;
     }
-    if (ir_on() && (act == RU_GO || act == RU_ICON + 4)) ir_then(act == RU_GO ? IR_FIGHT : IR_TITLE);       /* the run is saved first */
-    else if (ir_on() && act == RU_ICON + 2) ir_wish(1);
-    else if (ir_on() && (act == RU_ICON + 3 || act == RU_ROLL)) ;          /* not in Iron Mode */
-    else if (act == RU_ICON + 4 && rush_run()) rush_visit(ui, 273);            /* a run is left through Return to Title, and only from here */
-    else if (act == RU_ICON + 4) rush.release = 1;
+    if (ir_on() && (act == RU_GO || act == RU_LEAVE)) ir_then(act == RU_GO ? IR_FIGHT : IR_TITLE);       /* the run is saved first */
+    else if (ir_on() && act == RU_SAVE) ir_wish(1);
+    else if (ir_on() && (act == RU_LOAD || act == RU_ROLL)) ;          /* not in Iron Mode */
+    else if (act == RU_LEAVE && rush_run()) rush_visit(ui, 273);            /* a run is left through Return to Title, and only from here */
+    else if (act == RU_LEAVE) rush.release = 1;
     else if (act == RU_ROLL && !pe_rolls()) ;                                  /* three times, then not before the next victory: rush_hint says so */
     else if (act == RU_ROLL) {
         ev_seen(rush.ui.card);
@@ -1228,8 +1307,9 @@ static void rush_step_held(uint8_t *ui, ULONGLONG now) {
         rush_say(ok ? L"" : L"No new battles could be rolled. Check menu-mods.log.");
         ReleaseSRWLockExclusive(&rush_lock);
     } else if (act == RU_GO) rush_go(ui);
-    else if (act >= RU_ICON && act < RU_ICON + 4) {
-        static const uint16_t own[4] = {108, 33, 37, 38};     /* Warren Report, Options, Save, Load */
+    else if (act >= RU_ICON && act < RU_LEAVE) {
+        static const uint16_t own[] = {108, 108, 33, 37, 38};     /* Warren Report, the same with the page of the rivals open, Options, Save, Load */
+        rw_go_straight(act == RU_RIVALS);
         rush_visit(ui, own[act - RU_ICON]);
     } else if (act == RU_PLACE + 1 && run) dn_visit();
     else if (act == RU_PLACE + 2 && run) ph_open();                      /* a run has no use for the lich's goods yet, but for his cards */
@@ -1274,6 +1354,7 @@ static void rush_world_tick(uint8_t *ui) {
             rush_rivals(NULL);
             op_battle_over();
             if (run) pd_over(victory);
+            if (run && begun) wp_fought(victory);
             rush.battles += (unsigned)begun;
             rush.won += (unsigned)victory;
             rush_left(begun);
@@ -1298,6 +1379,7 @@ static void rush_world_tick(uint8_t *ui) {
         }
     }
     rush_step_cover(ui, run != NULL, (unsigned)min(gap, 60000ull));
+    if (rx.cover) sq.on = 0;                                       /* black, or our own screen, lies over the map */
     if (rush.phase) { rush_map_step(ui); return; }
     if (rx.early) {
         /* Our screen is up already and has the map as soon as it rests. */
@@ -1394,7 +1476,9 @@ static int rush_hook(unsigned site, void *hook, void **next, uint8_t **relay, in
     *next = target;
     uint8_t *r = *relay;
     static const uint8_t move[3][3] = {{0x48, 0x89, 0xda}, {0x49, 0x89, 0xf8}, {0x45, 0x89, 0xf1}};    /* mov rdx, rbx; mov r8, rdi; mov r9d, r14d */
-    if (extra) { memcpy(r, move[extra - 1], 3); mm_abs_jump(r + 3, hook); }
+    static const uint8_t sprite[] = {0x48, 0x8d, 0x55, 0x97, 0x45, 0x89, 0xf8, 0x41, 0x89, 0xf9};               /* lea rdx, [rbp - 69h]; mov r8d, r15d; mov r9d, edi */
+    if (extra == 4) { memcpy(r, sprite, sizeof sprite); mm_abs_jump(r + sizeof sprite, hook); }
+    else if (extra) { memcpy(r, move[extra - 1], 3); mm_abs_jump(r + 3, hook); }
     else mm_abs_jump(r, hook);
     *relay = r + 32;
     return 1;
@@ -1420,7 +1504,8 @@ static void rush_install(const wchar_t *config) {
     QueryPerformanceCounter(&clock);
     rush.seed = (uint32_t)clock.QuadPart ^ (uint32_t)GetTickCount64() * 2654435761u;
     if (!rush.seed) rush.seed = 1;
-    uint8_t *page = mm_near_page(), *relay = page;
+    enum { RELAYS = 2 * 4096 };
+    uint8_t *page = mm_near_alloc(RELAYS), *relay = page;
     if (!page) return;
     void *tick, *input, *bar, *menu, *rows, *roster, *result[2];
     struct { unsigned site; void *hook, **next; int extra; } call[] = {
@@ -1435,6 +1520,9 @@ static void rush_install(const wchar_t *config) {
         {0x3e698e, (void *)rush_story_6, &rush_next_story_6, 0}, {0x48c64b, (void *)rush_story_7, &rush_next_story_7, 0},
         {0x3e67b2, (void *)rush_open_shop, &rush_next_shop, 0}, {0x3e6832, (void *)rush_open_party, &rush_next_party, 0},
         /* Denam at the counter, in either order of drawing. */
+        /* The file of the giant of the Palace, when his sprite is read for the army. */
+        {0x31efb1, (void *)vs_giant_file, (void **)&vs_next_wait, 4},
+        {0x47b413, (void *)vs_pose, (void **)&vs_next_pose, 0}, {0x529768, (void *)vs_pose_army, (void **)&vs_next_pose_army, 0},
         {0x30e4c5, (void *)vs_counter_0, (void **)&vs_next[0], 0}, {0x30e471, (void *)vs_counter_1, (void **)&vs_next[1], 0},
         {0x424f5c, (void *)rush_scene_title, &rush_next_scene[0], 0}, {0x3e28d9, (void *)rush_scene_map, &rush_next_scene[1], 0},
         {0x37213b, (void *)rush_win, &rush_next_win, 0}, {0x36d29a, (void *)rush_banner, &rush_next_banner, 0}, {0x3783da, (void *)rush_place, &rush_next_place, 0},
@@ -1447,7 +1535,10 @@ static void rush_install(const wchar_t *config) {
         /* The map without anything on it. */
         {0x43c9a2, (void *)rush_spots, &rush_next_spots, 0}, {0x436300, (void *)rush_walker, &rush_next_walker, 0},
         {0x436a7d, (void *)rush_ring, &rush_next_ring, 0}, {0x433304, (void *)rush_pointer, &rush_next_pointer, 0},
+        {0x2791af, (void *)sq_window, (void **)&sq_next_window, 0},                                        /* a still of our screen over it, below the game's windows */
         /* The class window: who may become what, and which mark it takes (in the list, and when it is used up). */
+        /* Which form of a skill somebody has. */
+        {0x43e9f1, (void *)rush_forms, &rush_next_form[0], 0}, {0x448f57, (void *)rush_forms, &rush_next_form[1], 0}, {0x448fc0, (void *)rush_forms, &rush_next_form[2], 0}, {0x4417d2, (void *)rush_forms_of, &rush_next_form[3], 0},
         {0x3c0224, (void *)pw_rank_with, &pw_next_rank, 0}, {0x3c0236, (void *)pw_finishers, &pw_next_list, 0}, {0x4673d5, (void *)pw_tab_rank, &pw_next_tab, 0},       /* finishing moves out of traits */
         {0x521a4c, (void *)rush_fits, (void **)&rush_next_fits, 0}, {0x521a5a, (void *)rush_mark, &rush_next_mark, 0}, {0x521684, (void *)rush_mark, &rush_next_mark, 0},
         {0x521c71, (void *)rush_figure, (void **)&rush_next_figure, 0},
@@ -1466,6 +1557,11 @@ static void rush_install(const wchar_t *config) {
         {0x44e5d2, (void *)rk_push, &rk_next_push, 0},
         /* "Knock back an enemy." means a push. */
         {0x46cd71, (void *)gl_push, &gl_next_push, 0},
+        {0x46ca28, (void *)gl_tally, &gl_next_tally, 0},
+        /* Two objectives of our own: the moment somebody digs something up, and the words for both. */
+        {0x3b239d, (void *)gl_dug, &gl_next_dug, 0}, {0x4f42da, (void *)gl_words, &gl_next_words, 0},
+        /* No card under anybody: where new ones may fall, and one more look at the end of a turn. */
+        {0x470875, (void *)gl_shut, &gl_next_shut, 0}, {0x3b2c07, (void *)gl_step, &gl_next_step, 0},
         /* Hold the Gate: who is left to be beaten. Strangers: who can be lined up. */
         {0x368379, (void *)le_left_0, (void **)&le_next_left[0], 0}, {0x36cdec, (void *)le_left_1, (void **)&le_next_left[1], 0}, {0x363106, (void *)le_left_2, (void **)&le_next_left[2], 0},
         {0x48219a, (void *)le_list, (void **)&le_next_list, 0},
@@ -1482,6 +1578,24 @@ static void rush_install(const wchar_t *config) {
         {0x32a59b, (void *)sl_front, &sl_next_read, 0}, {0x41d729, (void *)sl_show, &sl_next_row, 0},
         /* The buttons at a counter: when it opens again, and the first time. */
         {0x409497, (void *)sb_rows_0, (void **)&sb_next[0], 0}, {0x40eaa4, (void *)sb_rows_1, (void **)&sb_next[1], 0},
+        /* The song of the Rush screen: where the map begins its own, and the Music page of the report. */
+        {0x3e5da7, (void *)mu_play, (void **)&mu_next_map, 0},
+        /* the report's own music: it opens, it comes back, its Music page is left, a scene has been watched; and its frame */
+        {0x42828b, (void *)mu_play, (void **)&mr_next_play[0], 0}, {0x4291aa, (void *)mu_play, (void **)&mr_next_play[1], 0}, {0x4c36d0, (void *)mu_play, (void **)&mr_next_play[2], 0},
+        {0x4c3a6b, (void *)mu_play, (void **)&mr_next_play[3], 0}, {0x42973a, (void *)mr_frame, (void **)&mr_next_frame, 0},
+        {0x4c2ef9, (void *)ms_menu, (void **)&ms_next_menu, 0},
+        {0x4c2207, (void *)ms_fill, (void **)&ms_next_fill, 0}, {0x4c37ff, (void *)ms_name, (void **)&ms_next_name, 0},
+        /* The trials in the place of the titles (rush_trials.h). */
+        {0x4c4988, (void *)tr_build, (void **)&tr_next_build, 0}, {0x4c5050, (void *)tr_state, (void **)&tr_next_state, 0},
+        {0x4c5124, (void *)tr_new, (void **)&tr_next_new, 0}, {0x4c50cb, (void *)tr_mark, (void **)&tr_next_mark, 0},
+        {0x4c45a6, (void *)tr_wear, (void **)&tr_next_wear, 0}, {0x4c4abd, (void *)tr_head, (void **)&tr_next_head, 0},
+        /* The first page of the report (rush_progress.h): it is made, a line of it, the window beside it from two places; and the objectives of a battle that is over. */
+        {0x428c55, (void *)wp_open, &wp_next_page, 0}, {0x4c8695, (void *)wp_row, &wp_next_line, 0},
+        {0x427a2e, (void *)wp_window, &wp_next_window, 0}, {0x427ab3, (void *)wp_window, &wp_next_window, 0},
+        {0x2ed02d, (void *)wp_judge, &wp_next_judge, 0},
+        {0x4c23ea, (void *)mb_make, (void **)&mb_next_make, 0}, {0xbc679, (void *)mb_layout, (void **)&mb_next_file, 0},
+        {0x4c2bae, (void *)mb_frame_0, (void **)&mb_next_frame[0], 0}, {0x4c2d8d, (void *)mb_frame_1, (void **)&mb_next_frame[1], 0},
+        {0x4c3425, (void *)mb_enter, (void **)&mb_next_enter, 0}, {0x4c14bd, (void *)mb_end, (void **)&mb_next_end, 0},
         /* All coins sold at once, and the end of the music. */
         {0x40e6a0, (void *)rush_coin, (void **)&rush_next_coin, 0}, {0x290086, (void *)mu_close, (void **)&mu_next_close, 0},
         /* An iron run: Continue on the title menu, Load in a battle, and Game Over. */
@@ -1496,8 +1610,8 @@ static void rush_install(const wchar_t *config) {
         memcpy(old[i], mm_base + call[i].site, 5);
         if (!rush_hook(call[i].site, call[i].hook, call[i].next, &relay, call[i].extra)) return;
     }
-    _Static_assert(CALLS * 32 + 32 <= 4096, "relay page");
-    FlushInstructionCache(GetCurrentProcess(), page, 4096);
+    _Static_assert(CALLS * 32 + 32 <= RELAYS, "relay pages");
+    FlushInstructionCache(GetCurrentProcess(), page, RELAYS);
     rush_next_tick = (void (*)(void *))tick; rush_next_input = (void (*)(void *, void *))input;
     rush_next_bar = (void (*)(void *, int))bar; rush_next_menu = (void (*)(void *, int))menu;
     rush_next_rows = (uintptr_t (*)(uint8_t *, uint8_t *, unsigned, int, int, unsigned))rows;
@@ -1508,11 +1622,14 @@ static void rush_install(const wchar_t *config) {
     for (; ok && done < CALLS; ++done) {
         /* Versus owns this call when Multiplayer is on; it asks us for the row. */
         if (call[done].site == 0x48c4c9 && (uint8_t *)rows != mm_base + 0x3ebcd0) { cv_extra_rows = rush_menu_rows; continue; }
+        /* The editor's own fix for Dorgalua XL is on: it brings the file itself. */
+        if (call[done].site == 0x31efb1 && (uint8_t *)vs_next_wait != mm_base + 0x295370) continue;
         ok = mm_speed_call(call[done].site, 5, to[done]);
     }
     MMDispatchFn dispatch = rush_dispatch;
     if (ok) {
         pd_install(config);
+        rw_trials = tr_button; rw_heading = tr_heading;
         rush_next_dispatch = *(MMDispatchFn *)(mm_base + MM_IAT_DISPATCH);
         ok = rush_next_dispatch && mm_write(mm_base + MM_IAT_DISPATCH, &dispatch, sizeof dispatch);
     }
@@ -1522,10 +1639,12 @@ static void rush_install(const wchar_t *config) {
         rush_log("Rush: could not start. The game is unchanged.");
         return;
     }
+    if (!gl_doors_ready()) rush_log("Rush: the game's list of objectives looks different in this version. Five of the bonus objectives will not be offered.");
     if (!gl_ready()) rush_log("Rush: the game's list of objectives looks different in this version. \"Win without using a ranged weapon attack\" may pay before the battle is won.");
     cl_keep_own = rush_keep_own;
+    xl_spare = vs_run;
     InterlockedExchange(&rush.ready, 1);
     rl_start();                                 /* pictures, words and units, out of the game's own files */
-    if (rush_beside(config, L"rush-options.ini", path)) op_ready(path);
+    if (rush_beside(config, L"rush-options.ini", path)) { op_ready(path); ms_ready(path); }
     rush_log("Rush: ready. %u maps, %u starts. Rush is on the title menu.", rush_data.n_maps, rush_data.n_starts);
 }

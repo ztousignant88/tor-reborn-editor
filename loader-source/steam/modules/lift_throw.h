@@ -89,11 +89,24 @@ static int lt_live(const uint8_t *u) {
 }
 static int lt_human(const uint8_t *u) {
     unsigned k=u[VS_CHARACTER+0x49],t=rv_u16(u+VS_CHARACTER);
-    /* Exclude large monster classes and their body families independently.
-     * Special characters and ordinary two-legged nonhumans use the same bank. */
-    return k && t && k!=77 /* the great Dorgalua */ && !(k>=27&&k<=43) && !(k>=157&&k<=163) &&
+    /* Large ones neither lift nor are lifted. The game's class row says who
+     * that is: 1 at +0x55 for whoever goes on two legs, 2 for a large beast,
+     * 3 for the great Dorgalua. A list of classes missed those of the upgraded
+     * dragons and golems. Their sheets are excluded independently. */
+    const uint8_t *row=k?mm_race_row(0xd68338,k,0x56):NULL;
+    return row && t && row[0x55]<2 &&
            !(t>=211&&t<=238) && !(t>=400&&t<=427);
 }
+/* Which set of figures a body has: its place in the game's table, -1 if it is
+ * not in there. Everybody on two legs shares set 0, which has all that lifting
+ * takes. Rodrick and Dorgalua have one of their own (23), in which nobody
+ * struggles in the air. They could lift but not be lifted, so they do neither. */
+enum {LT_SETS=0xd69dd0, LT_SET_COUNT=32};
+static int lt_set(const uint8_t *u) {
+    uintptr_t at=(uintptr_t)rv_ptr(u+0x40)-(uintptr_t)(mm_base+LT_SETS);
+    return at<8*LT_SET_COUNT && !(at&7)?(int)(at/8):-1;
+}
+static int lt_fit(const uint8_t *u) {return lt_human(u) && lt_set(u)<1;}
 static int lt_poses(const uint8_t *u,unsigned count) {
     uint8_t *asset=rv_ptr(u+0x40);
     if (!asset || !mm_readable(asset,8)) return 0;
@@ -138,6 +151,8 @@ static void lt_set_facing(uint8_t *u,unsigned dir) {
     ((void (*)(void *,unsigned))rv_ptr(rv_ptr(u)+8))(u,dir&3);
 }
 enum {LT_SAFE=2, LT_FALL=3, LT_PIT=4, LT_RETURN=5};
+/* Told when somebody was thrown into a pit, or fell and was hurt; empty unless another mod asks. */
+static void (*lt_lost)(const uint8_t *rider,const uint8_t *actor,unsigned kind);
 static int lt_terrain(uint32_t pos);
 static int lt_ground(uint8_t *rider,uint32_t pos) {
     if (!lt_inside(pos)) return 0;
@@ -218,10 +233,10 @@ static int lt_check(uint8_t *u,unsigned what,uint32_t pos,LiftTrace *path,LiftLa
     LiftPair *p=lt_link(u);
     if (what==LT_THROW) return d && lt_can_throw(u,p) && lt_bank(p->rider) &&
         lt_destination(p,pos,path) && lt_forecast(p,pos,hit);
-    if (what!=LT_LIFT || p || d!=1 || !lt_may_act(u) || !lt_level(lt_pos(u),pos)) return 0;
+    if (what!=LT_LIFT || p || d!=1 || !lt_fit(u) || !lt_may_act(u) || !lt_level(lt_pos(u),pos)) return 0;
     uint8_t *other=rv_ptr(lt_cell(pos));
     return lt_live(other) && lt_pos(other)==pos && !lt_link(other) &&
-        other==rv_ptr(lt_cell(pos)+8) && lt_human(other) && lt_bank(other) && !lt_anchored(other);
+        other==rv_ptr(lt_cell(pos)+8) && lt_fit(other) && lt_bank(other) && !lt_anchored(other);
 }
 static int lt_target(uint8_t *u,unsigned what,uint32_t pos) {
     LiftTrace path={0};
@@ -493,7 +508,7 @@ static uintptr_t lt_menu(uint8_t *m,CpAiVector *src) {
     if (rv_ptr(b+0x48)!=u) return build(m,src);
     lt_reconcile();
     LiftPair *p=lt_link(u);
-    if (!lift_enabled || (!p && (!lt_human(u)||!lt_bank(u))) || (p&&p->carrier!=u) || (b[0x1d20]&LT_ACTION))
+    if (!lift_enabled || (!p && (!lt_fit(u)||!lt_bank(u))) || (p&&p->carrier!=u) || (b[0x1d20]&LT_ACTION))
         return build(m,src);
     if (cp_ai_count(src->first,src->end,24,2)!=1) return build(m,src);
     CpAiVector *row=src->first;

@@ -8,11 +8,18 @@ static struct { unsigned visits, stage, asked, heard, landed, turned, turns, fli
 /* ---- bonus objectives ---- */
 /* Nobody could meet this one while the challenge is in force, or only by luck. */
 static int pd_bars(const RushDare *d, unsigned condition) {
-    enum { ACCURATE = 3, CARD = 2, AREA = 4, KNOCK = 5, HEAL_MAGIC = 9, CURE_MAGIC = 10, DEBUFF = 55, RECRUIT = 8, HEAL = 13, GIVE_MP = 14, REVIVE = 17 };
+    enum { ACCURATE = 3, CARD = 2, AREA = 4, KNOCK = 5, HEAL_MAGIC = 9, CURE_MAGIC = 10, DEBUFF = 55, RECRUIT = 8, HEAL = 13, GIVE_MP = 14, REVIVE = 17, EXORCISE = 11, BUFF = 15, TREASURE = 12,
+           HAND = RUSH_HAND, PIT = RUSH_PIT, LEDGE = RUSH_LEDGE, FINISH = RUSH_FINISH, BACK = RUSH_BACK };
     static const uint8_t never[][2] = {{4, CARD}, {13, KNOCK}, {25, HEAL_MAGIC}, {25, CURE_MAGIC}, {25, DEBUFF}, {25, AREA}, {31, KNOCK}, {38, DEBUFF}, {38, AREA},
                                        {39, ACCURATE}, {39, AREA}, {39, KNOCK}, {46, DEBUFF}, {46, AREA},
                                        {36, KNOCK}, {37, KNOCK}, {68, KNOCK}, {43, CURE_MAGIC}, {75, CURE_MAGIC},
-                                       {48, RECRUIT}, {73, RECRUIT}, {73, HEAL_MAGIC}, {73, CURE_MAGIC}, {73, HEAL}, {73, REVIVE}, {80, RECRUIT}, {33, RECRUIT}, {56, RECRUIT}, {56, CURE_MAGIC}, {56, GIVE_MP}, {56, REVIVE}, {63, HEAL}, {63, GIVE_MP}, {63, REVIVE}};
+                                       {48, RECRUIT}, {73, RECRUIT}, {73, HEAL_MAGIC}, {73, CURE_MAGIC}, {73, HEAL}, {73, REVIVE}, {80, RECRUIT}, {33, RECRUIT}, {56, RECRUIT}, {56, CURE_MAGIC}, {56, GIVE_MP}, {56, REVIVE}, {63, HEAL}, {63, GIVE_MP}, {63, REVIVE},
+                                       {25, EXORCISE}, {38, EXORCISE}, {46, EXORCISE}, {56, EXORCISE},
+                                       {25, BUFF}, {56, BUFF}, {63, BUFF}, {56, TREASURE}, {63, TREASURE}, {40, KNOCK},
+                                       /* everybody teleports out of it; nobody can be pushed; the challenge itself */
+                                       {9, PIT}, {13, PIT}, {31, PIT}, {36, PIT}, {37, PIT}, {39, PIT}, {40, PIT}, {56, PIT}, {68, PIT}, {34, PIT},
+                                       {9, LEDGE}, {13, LEDGE}, {31, LEDGE}, {36, LEDGE}, {37, LEDGE}, {39, LEDGE}, {40, LEDGE}, {56, LEDGE}, {68, LEDGE}, {34, LEDGE},
+                                       {15, BACK}, {34, BACK}, {39, BACK}, {56, BACK}, {66, BACK}, {34, FINISH}, {39, FINISH}, {56, FINISH}, {4, HAND}, {56, HAND}};
     for (unsigned i = 0; d && i < sizeof never / sizeof *never; ++i) if (never[i][0] == d->number && never[i][1] == condition) return 1;
     return 0;
 }
@@ -21,9 +28,19 @@ static void rush_other_goal(RushCard *card, unsigned i, unsigned k, const uint8_
     const RushDare *d = rush_dare(pd.sworn);
     uint8_t good[256];
     unsigned n = 0;
-    for (unsigned j = 0; j < rush_data.n_goals; ++j)
-        if (rush_goal_fits(rush_data.goals + j, k, jobs) && !(d && pd_bars(d, rush_data.goals[j].condition))) good[n++] = (uint8_t)j;
+    for (unsigned tier = k;; --tier) {
+        for (unsigned j = 0; j < rush_data.n_goals; ++j)
+            if (rush_data.goals[j].tier == tier && rush_goal_may(card, k, j, jobs) && !(d && pd_bars(d, rush_data.goals[j].condition))) good[n++] = (uint8_t)j;
+        if (n || k != 2 || tier == 1) break;                 /* in the last place one of the middle ones, if there is no hard one */
+    }
     if (n) card->goal[k] = good[(card->map * 31u + card->start * 7u + i) % n];
+}
+static int pd_all_undead(void) { const RushDare *d = rush_dare(pd.sworn); return d && (d->feat == RX_UNDEAD || d->feat == RX_DEAD); }
+/* Undead among the enemies, and somebody who can send them off for good: then that is the hard one of the three (the user, 28 December 2026). No dice. */
+static void rush_undead_goals(RushCard *card, const uint8_t jobs[256]) {
+    unsigned goal = 0;
+    while (goal < rush_data.n_goals && rush_data.goals[goal].condition != RUSH_BY_EXORCISM) ++goal;
+    for (unsigned i = 0; i < RUSH_CARDS; ++i) if (rush_goal_may(card + i, 2, goal, jobs)) card[i].goal[2] = (uint8_t)goal;
 }
 static void rush_fit_goals(RushCard *card, const uint8_t jobs[256]) {
     const RushDare *d = rush_dare(pd.sworn);
@@ -31,9 +48,10 @@ static void rush_fit_goals(RushCard *card, const uint8_t jobs[256]) {
     const int lent = d && d->feat == RX_STRANGERS;           /* other soldiers fight: nothing that takes a class or a spell of ours */
     const unsigned casts = rush_casts;
     if (lent) rush_casts = 0;
-    for (unsigned i = 0; d && i < RUSH_CARDS; ++i)
+    if (d) rush_undead_goals(card, lent ? nobody : jobs);     /* others may stand there now */
+    for (unsigned i = 0; i < RUSH_CARDS; ++i)               /* without one too: a leader or strangers may have come, and with them other enemies */
         for (unsigned k = 0; k < RUSH_GOALS; ++k)
-            if (card[i].goal[k] < rush_data.n_goals && (pd_bars(d, rush_data.goals[card[i].goal[k]].condition) || (lent && !rush_goal_fits(rush_data.goals + card[i].goal[k], k, nobody)))) rush_other_goal(card + i, i, k, lent ? nobody : jobs);
+            if (card[i].goal[k] < rush_data.n_goals && (pd_bars(d, rush_data.goals[card[i].goal[k]].condition) || !rush_goal_may(card + i, k, card[i].goal[k], lent ? nobody : jobs))) rush_other_goal(card + i, i, k, lent ? nobody : jobs);
     rush_casts = casts;
 }
 
@@ -222,7 +240,7 @@ static void ph_hurry(void) { rush.ui.hall.turn_at = rush_ms() - TN_END; }       
 static int ph_step_turn(void) {
     if (!rush.ui.hall.turn || ph.flipped >= RUSH_CARDS) return 0;
     const unsigned n = tn_turned((int64_t)(rush_ms() - rush.ui.hall.turn_at));
-    if (n > ph.flipped) { ph.flipped = n; rush_sound(n == RUSH_CARDS ? RS_BEAT : 1); }
+    if (n > ph.flipped) { ph.flipped = n; rush_sound(1); }
     rush.heard = rush.ui.focus;
     return ph_turning();
 }
@@ -249,8 +267,7 @@ static int ph_step(void) {
                 ReleaseSRWLockExclusive(&rush_lock);
             }
         }
-        if (ph.stage < 2 && since >= PO_GATHER) { ph.stage = 2; rush_sound(0x3c); }       /* the fire closes: the sound a battle begins with */
-        if (ph.stage < 3 && since >= PO_NAME && since < PO_BURNT) { ph.stage = 3; rush_sound(RS_BEAT); }
+        if (ph.stage < 2 && since >= PO_NAME) { ph.stage = 2; rush_sound(RS_AWARD); }         /* its name: the sound a battle begins with */
         if (since < PO_END) return 1;
         const RushDare *d = rush_dare(pd.sworn);
         wchar_t line[128] = L"";
@@ -294,7 +311,7 @@ static int ph_step(void) {
     }
     const int64_t t = (int64_t)(now - h.at);
     const unsigned landed = ph_landed(&h, t), turned = ph_turned(&h, t);
-    if (landed > ph.landed || turned > ph.turned) rush_sound(turned == RD_RANKS && turned > ph.turned && rush_dare(h.card[2]) && rush_dare(h.card[2])->rank == RD_NIGHTMARE ? RS_BEAT : 1);      /* a Nightmare turns last */
+    if (landed > ph.landed || turned > ph.turned) rush_sound(1);
     else if (t >= ph_ready_at(&h) && h.over != ph.heard) rush_sound(1);
     if (h.asked && h.asked != ph.asked) rush_sound(2);
     ph.landed = landed; ph.turned = turned; ph.heard = h.over; ph.asked = h.asked;

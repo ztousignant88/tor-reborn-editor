@@ -18,7 +18,7 @@ static inline RaPart ca_thing(unsigned i) { return (RaPart){(short)(i % 10 * 200
 static inline RaPart ca_digit(unsigned i) { return (RaPart){(short)(1030 + i * 44), 1880, 44, 64}; }
 static struct { short digit[11], goth; } ca_wide;
 static inline int cw_h(const RushOffer *o) { return o->kind == RG_UNIT ? CW_TALL : o->kind == RG_GEAR || o->kind == RG_SPELL ? CW_MORE : CW_H; }
-/* How rare a unit is; 0: a card from before there were tiers. The user's words for all four. */
+/* How rare a unit is; 0: a card from before there were tiers. The user's words for all four. The fifth tier is on no card: it only comes out of a roll (rush_compose_roll). */
 static const wchar_t *const ch_rare[5] = {L"Unit", L"Unit", L"Uncommon Unit", L"Rare Unit", L"Legendary Unit"};
 /* The colour of a tier; places in the shop and in the army have colours of their own. */
 static uint32_t ch_colour(const RushOffer *o) {
@@ -103,7 +103,7 @@ static void ca_line(RiPic *to, int x, int y, int w) {                           
 /* The window: a piece of the title screen's tapestry in the colour of the tier. */
 static void ca_window(RiPic *to, int ox, int oy, const RushOffer *o) {
     const int tall = cw_h(o);
-    static const short from[RG_KINDS][2] = {{0, 0}, {60, 190}, {300, 40}, {520, 150}, {20, 20}, {500, 20}, {260, 90}, {60, 190}};
+    static const short from[RG_KINDS][2] = {{0, 0}, {60, 190}, {300, 40}, {520, 150}, {20, 20}, {500, 20}, {260, 90}, {60, 190}, {300, 40}, {520, 150}, {20, 20}};
     const uint32_t ink = ch_colour(o);
     RiPic cloth = {0}, sent = {0};
     char name[12];
@@ -130,9 +130,8 @@ static void ca_window(RiPic *to, int ox, int oy, const RushOffer *o) {
         }
     free(in.a);
 }
-/* A description in the smallest letters. One that is too long ends with a whole sentence. */
-static void ca_help(RcCanvas *c, int middle, int y, int width, int step, int lines, const wchar_t *text) {
-    wchar_t s[256];
+/* A description in the smallest letters, as much as goes into these lines. One that is too long ends with a whole sentence. */
+static void ca_short(RcCanvas *c, wchar_t s[256], int width, int lines, const wchar_t *text) {
     wcsncpy(s, text, 255);
     s[255] = 0;
     for (;;) {
@@ -148,6 +147,10 @@ static void ca_help(RcCanvas *c, int middle, int y, int width, int step, int lin
         if (n <= lines || !end) break;
         *end = 0;
     }
+}
+static void ca_help(RcCanvas *c, int middle, int y, int width, int step, int lines, const wchar_t *text) {
+    wchar_t s[256];
+    ca_short(c, s, width, lines, text);
     ca_centre(c, RF_TINY, middle, y, width, step, (unsigned)lines, s, rc_ink);
 }
 static void ca_paint(RiPic *to, RcCanvas *c, int k, const RushFrame *f) {
@@ -157,7 +160,7 @@ static void ca_paint(RiPic *to, RcCanvas *c, int k, const RushFrame *f) {
     wchar_t s[80];
     RiPic p;
     ca_copy(to, ca_front(k), "ch_front");
-    wcsncpy(s, o->kind == RG_BOOKS ? f->stand.recipes : rush_word(RTX_KIND + o->kind - RG_PACK), 79);
+    wcsncpy(s, o->kind == RG_BOOKS ? f->stand.recipes : rush_word(RTX_KIND + (o->kind == RG_SCROLLS ? RG_SPELL : o->kind > RG_BOOKS ? RG_GEAR : o->kind) - RG_PACK), 79);
     s[79] = 0;
     CharUpperW(s);
     rc_text(c, RF_HEAD, ox + 32, oy + 36, s, rc_bar, 0);
@@ -196,24 +199,67 @@ static void ca_paint(RiPic *to, RcCanvas *c, int k, const RushFrame *f) {
             else rc_wrap(c, RF_SMALL, ox + 98, y + 34, 236, 25, 2, n, rc_ink);
         }
     } else if (o->kind == RG_BOOKS) {
-        /* The name of the pack, how many books, and the finished pieces that come with them: two, or one big one. */
-        const int one = o->things == 2;
+        /* The name of the pack, how many books, and the finished pieces that come with them: two, or one big one. Without books: two or three pieces. */
+        const int books = o->count[0] != 0, one = books && o->things == 2;
         rc_text(c, ca_fit(c, o->help, CH_W - 36), mid, oy + 384, o->help, rc_ink, RC_CENTRE);
         ca_line(to, ox + 26, oy + 397, CH_W - 52);
-        if (o->count[0] == 1) swprintf(s, 80, L"The recipe book, and %ls:", one ? L"this" : L"one of each"); else swprintf(s, 80, L"%u recipe books, and %ls:", o->count[0], one ? L"this" : L"one of each");
+        if (!books) wcscpy(s, o->things == 2 ? L"Two finished pieces:" : L"Three finished pieces:");
+        else if (o->count[0] == 1) swprintf(s, 80, L"The recipe book, and %ls:", one ? L"this" : L"one of each"); else swprintf(s, 80, L"%u recipe books, and %ls:", o->count[0], one ? L"this" : L"one of each");
         rc_text(c, ca_fit(c, s, CH_W - 40) == RF_TINY ? RF_TINY : RF_SMALL, mid, oy + 430, s, soft, RC_CENTRE);
         if (one) {
             const wchar_t *n = o->thing[1].name;
             ca_small(to, o->thing + 1, 92, ox + 26, oy + 474);
             if (rc_fits(c, RF_NAME, n, 270)) rc_text(c, RF_NAME, ox + 136, oy + 532, n, rc_ink, 0);
             else rc_wrap(c, RF_BODY, ox + 136, oy + 514, 270, 32, 2, n, rc_ink);
-        } else for (int i = 1; i < o->things; ++i) {
-            const int top = oy + 446 + 84 * (i - 1);
-            if (i > 1) ca_line(to, ox + 26, top - 5, CH_W - 52);
-            ca_small(to, o->thing + i, 62, ox + 26, top + 5);
+        } else for (int i = books; i < o->things; ++i) {
+            const int three = o->things - books > 2, top = oy + 446 + (three ? 61 : 84) * (i - books), side = three ? 48 : 62;
+            if (i > books) ca_line(to, ox + 26, top - (three ? 3 : 5), CH_W - 52);
+            ca_small(to, o->thing + i, side, ox + 26, top + 5);
             const wchar_t *n = o->thing[i].name;
-            if (rc_fits(c, RF_BODY, n, 300)) rc_text(c, RF_BODY, ox + 104, top + 45, n, rc_ink, 0);
-            else rc_wrap(c, RF_SMALL, ox + 104, top + 34, 300, 25, 2, n, rc_ink);
+            if (rc_fits(c, RF_BODY, n, 300)) rc_text(c, RF_BODY, ox + 104, top + (three ? 38 : 45), n, rc_ink, 0);
+            else rc_wrap(c, RF_SMALL, ox + 104, top + (three ? 25 : 34), 300, 25, 2, n, rc_ink);
+        }
+    } else if (o->kind == RG_SETS) {
+        /* What one soldier puts on: pictures and names, in two rows side by side. */
+        rc_text(c, RF_SMALL, mid, oy + 386, L"One full set:", soft, RC_CENTRE);
+        for (int j = 0; j < o->parts; ++j) {
+            const int x = ox + 16 + 202 * (j % 2), top = oy + 402 + 76 * (j / 2);
+            const wchar_t *n = o->set[j].name;
+            ca_small(to, o->set + j, 58, x, top);
+            rc_wrap(c, RF_TINY, x + 66, top + (rc_fits(c, RF_TINY, n, 130) ? 36 : 25), 130, 23, 3, n, rc_ink);
+        }
+    } else if (o->kind == RG_PAIR && !o->help[0]) {
+        const int few = o->things > 2;                                                                          /* a weapon and two accessories */
+        for (int i = 1; i < o->things && few; ++i) {
+            const int top = oy + 494 + 68 * (i - 1);
+            ca_small(to, o->thing + i, 58, ox + 26, top);
+            rc_text(c, rc_fits(c, RF_BODY, o->thing[i].name, 300) ? RF_BODY : RF_SMALL, ox + 104, top + 38, o->thing[i].name, rc_ink, 0);
+        }
+        if (few) ca_line(to, ox + 26, oy + 484, CH_W - 52);
+        for (int i = 0; i < (few ? 1 : o->things); ++i) {
+            const RushThing *t = o->thing + i;
+            const int top = oy + (few ? 364 : 372) + 128 * i, x = ox + 134, two = !rc_fits(c, RF_BODY, t->name, 276);
+            const unsigned worth[2] = {t->attack, t->defence};
+            if (i) ca_line(to, ox + 26, top - 2, CH_W - 52);
+            ca_small(to, t, 92, ox + 26, top + 16);
+            rc_wrap(c, RF_BODY, x, top + (two ? 38 : 54), 276, 30, 2, t->name, rc_ink);
+            for (int k = 0, at = x; k < 2; ++k)
+                if (worth[k]) { swprintf(s, 80, L"%u", worth[k]); at += rc_text(c, RF_LABEL, at, top + (two ? 104 : 94), rush_word(RTX_ATK + k), soft, 0) + 10; at += rc_text(c, RF_BODY, at, top + (two ? 104 : 94), s, rc_ink, 0) + 28; }
+        }
+    } else if (o->kind == RG_SCROLLS || o->kind == RG_PAIR) {
+        /* Two spells or accessories with what they do; three spells by their names. */
+        const int three = o->things > 2, tall = three ? 88 : 132, side = three ? 66 : 76, wide = three ? 304 : 304;
+        for (int i = 0; i < o->things; ++i) {
+            const int top = oy + 366 + tall * i, x = ox + 22 + side + 14;
+            const wchar_t *n = o->thing[i].name;
+            if (i) ca_line(to, ox + 26, top, CH_W - 52);
+            ca_small(to, o->thing + i, side, ox + 22, top + (three ? 12 : 26));
+            const unsigned font = rc_fits(c, RF_BODY, n, wide) ? RF_BODY : RF_SMALL;
+            rc_text(c, font, x, top + (three ? 54 : 34), n, rc_ink, 0);
+            if (three) continue;
+            wchar_t told[256];
+            ca_short(c, told, wide, 4, i ? o->more : o->help);
+            rc_wrap(c, RF_TINY, x, top + 57, wide, 21, 4, told, soft);
         }
     } else if (o->kind == RG_GOTH) {
         wchar_t n[16];
@@ -262,7 +308,8 @@ static int rush_compose_choice(uint32_t *pixels, const RushFrame *f) {
             const RaPart at = ca_thing(k * 4 + i);
             if (o->kind == RG_GOTH || o->kind == RG_SHOP) {
                 if (!i && ca_view(&p, o->kind == RG_GOTH ? "ch_goth" : "ch_town")) ca_sized(&to, &p, at.x, at.y, CA_THING, CA_THING);
-            } else if (i < o->things && (o->kind == RG_PACK || o->kind == RG_BOOKS || !i)) ca_small(&to, o->thing + i, CA_THING, at.x, at.y);
+            } else if (o->kind != RG_PACK && o->things == 1 && o->parts) { if (i < o->parts) ca_small(&to, o->set + (i ? 3 - i : 0), CA_THING, at.x, at.y); }          /* one set: the weapon and two more pieces */
+            else if (i < o->things && (o->kind == RG_PACK || o->kind >= RG_BOOKS || !i)) ca_small(&to, o->thing + i, CA_THING, at.x, at.y);
         }
     }
     for (unsigned i = 0; i < RUSH_SHADES; ++i) {
@@ -392,11 +439,12 @@ static void ch_face(ChPen *p, const RushFrame *f, int k, float t, float lift, in
         ch_put(p, who, ((1 - in) * 46 - out * 46) * (1 - fall), mid + tall / 2 - 52 - 768 / 2.f + 18 + (out - (1 - in)) * 150 * fall, 768, 768, 0, 10 + 24 * lift, o->things ? white : RC_RGB(18, 10, 12), in * (1 - out));
         ch_crisp(p, 0);
     } else {
-        const int many = o->kind == RG_PACK || o->kind == RG_BOOKS ? o->things : 1;
+        const int many = min(o->things == 1 && o->parts ? (int)o->parts : o->kind == RG_PACK || o->kind >= RG_BOOKS ? (int)o->things : 1, 3);
         for (int i = many - 1; i >= 0; --i) {
             const float bob = 5 * sinf(turn * 1.9f + (float)(i * 2 + k));
             float size = (many == 1 ? 192.f : i ? 128.f : 160.f) * (1 + .05f * lift), x = many == 1 || !i ? 0 : i == 1 ? -128.f : 128.f, y = mid + (i ? 26 : many == 1 ? -4 : -10) + bob;
-            if (many == 2 && o->kind == RG_BOOKS) { size = (i ? 176.f : 136.f) * (1 + .05f * lift); x = i ? 74.f : -96.f; y = mid + (i ? -4.f : 18.f) + bob; }     /* the piece beside its book */
+            if (many == 2 && !o->count[0]) { size = 156.f * (1 + .05f * lift); x = i ? 88.f : -88.f; y = mid + (i ? 8.f : 0.f) + bob; }      /* two pieces, no book */
+            else if (many == 2 && o->kind == RG_BOOKS) { size = (i ? 176.f : 136.f) * (1 + .05f * lift); x = i ? 74.f : -96.f; y = mid + (i ? -4.f : 18.f) + bob; }     /* the piece beside its book */
             ch_put(p, ca_thing((unsigned)(k * 4 + i)), x, y + 11 + 5 * lift, size * 1.03f, size * 1.03f, 0, 0, 0, .36f);
             ch_put(p, ca_thing((unsigned)(k * 4 + i)), x, y, size, size, 0, 14 + 26 * lift, white, 1);
         }

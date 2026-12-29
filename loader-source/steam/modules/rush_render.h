@@ -686,7 +686,7 @@ static int rr_draw(ID3D11Texture2D *buffer, ID3D11Device *device, const RushFram
         draw.opacity = whole;
     }
     if (hers) { if (f->mouse && !f->reel) draw.quad[n++] = rr_quad(f->pointer_x - 5, f->pointer_y - 5, 210, RC_H + 10, 48, 48, RC_W, RC_TOTAL, 1); goto cards; }
-    if (f->focus >= RU_ICON && f->focus < RU_ICON + 5 && !f->choice && !over) draw.quad[n++] = rr_quad(166, 163 + 74 * rush_icon_row(f, f->focus) - 26, 410, RC_H + 10, 248, 52, RC_W, RC_TOTAL, 1);
+    if (f->focus >= RU_ICON && f->focus < RU_ICON + RU_ICONS && !f->choice && !over) draw.quad[n++] = rr_quad(166, 163 + 74 * rush_icon_row(f, f->focus) - 26, 410, RC_H + 10, 248, 52, RC_W, RC_TOTAL, 1);
     if (over && !awake && !(in && !hall->taken && f->mouse) && !(gate && f->mouse)) ;           /* nothing to point at */
     else if (f->mouse) draw.quad[n++] = rr_quad(f->pointer_x - 5, f->pointer_y - 5, 210, RC_H + 10, 48, 48, RC_W, RC_TOTAL, 1);
     else if (gate) {
@@ -749,6 +749,39 @@ over:
     RR_RELEASE(target);
     return ok;
 }
+/* Our screen once more, without the pointer, as dots in memory. */
+static void rr_still(ID3D11Device *device, RushFrame *f, uint64_t ms, uint64_t now) {
+    uint8_t *to = rush_still_wanted();
+    if (!to) return;
+    D3D11_TEXTURE2D_DESC desc = {.Width = RC_W, .Height = RC_H, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R8G8B8A8_UNORM, .SampleDesc = {1, 0}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_RENDER_TARGET};
+    ID3D11Texture2D *picture = NULL, *copy = NULL;
+    ID3D11DeviceContext *dc = NULL;
+    D3D11_MAPPED_SUBRESOURCE from;
+    int good = 0;
+    f->fade = 255;
+    f->night = f->mouse = 1;
+    f->pointer_x = f->pointer_y = -4000;
+    if (SUCCEEDED(ID3D11Device_CreateTexture2D(device, &desc, NULL, &picture)) && rr_draw(picture, device, f, ms, now)) {
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ID3D11Device_GetImmediateContext(device, &dc);
+        if (SUCCEEDED(ID3D11Device_CreateTexture2D(device, &desc, NULL, &copy))) {
+            ID3D11DeviceContext_CopyResource(dc, (ID3D11Resource *)copy, (ID3D11Resource *)picture);
+            if (SUCCEEDED(ID3D11DeviceContext_Map(dc, (ID3D11Resource *)copy, 0, D3D11_MAP_READ, 0, &from))) {
+                for (unsigned y = 0; y < RC_H; ++y) {
+                    const uint32_t *line = (const uint32_t *)(const void *)((const uint8_t *)from.pData + (size_t)y * from.RowPitch);
+                    uint32_t *out = (uint32_t *)(void *)(to + (size_t)y * RC_W * 4);
+                    for (unsigned x = 0; x < RC_W; ++x) out[x] = line[x] | 0xff000000u;
+                }
+                ID3D11DeviceContext_Unmap(dc, (ID3D11Resource *)copy, 0);
+                good = 1;
+            }
+        }
+    }
+    RR_RELEASE(copy); RR_RELEASE(picture); RR_RELEASE(dc);
+    rush_still_taken(good);
+}
 static void rush_render(IDXGISwapChain *chain) {
     RushFrame f;
     if (!rush_snapshot(&f)) { if (rr.device) rr_release(); return; }
@@ -756,6 +789,7 @@ static void rush_render(IDXGISwapChain *chain) {
     if (FAILED(IDXGISwapChain_GetBuffer(chain, 0, &vs_texture_iid, (void **)&buffer))) return;
     ID3D11Device *device = NULL;
     ID3D11Texture2D_GetDevice(buffer, &device);
-    rr_draw(buffer, device, &f, GetTickCount64(), rush_ms());
+    const uint64_t ms = GetTickCount64(), now = rush_ms();
+    if (rr_draw(buffer, device, &f, ms, now)) rr_still(device, &f, ms, now);
     RR_RELEASE(device); RR_RELEASE(buffer);
 }

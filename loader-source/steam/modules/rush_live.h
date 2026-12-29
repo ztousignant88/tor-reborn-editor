@@ -5,6 +5,7 @@
 #ifndef RUSH_LIVE_H
 #define RUSH_LIVE_H
 #include "rush_pic.h"
+#include "rush_word.h"
 #include "rush_deal.h"
 #include "rush_circle.h"
 
@@ -89,7 +90,20 @@ static RiPic rl_card(const RiPic *sheet, const RiPic *wall, int w, int h, int go
 }
 static RiPic rl_sized(RiPic p, int w, int h) { RiPic q = ri_size(&p, w, h); ri_free(&p); return q; }
 
+/* Only the part with something on it. */
+static RiPic rl_trimmed(RiPic p) {
+    int x0 = p.w, x1 = 0, y0 = p.h, y1 = 0;
+    for (int y = 0; p.p && y < p.h; ++y) for (int x = 0; x < p.w; ++x) if (p.p[y * p.w + x] >> 24 > 24) { x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1); }
+    if (x1 <= x0) return p;
+    RiPic q = ri_new(x1 - x0, y1 - y0);
+    for (int y = y0; q.p && y < y1; ++y) memcpy(q.p + (y - y0) * q.w, p.p + y * p.w + x0, (size_t)q.w * 4);
+    ri_free(&p);
+    return q;
+}
+
 /* ---- first worker: the map table behind everything, cards, places ---- */
+enum { RL_BUTTON = (80 + 64 * 64 + 63) & ~63 };
+static _Alignas(16) uint8_t rl_button[2][RL_BUTTON];
 static void rl_screen(void) {
     const RiFile world = ri_file(L"Data\\worldmap\\Worldmap.dat"), parts = ri_file(L"Data\\menu\\menu_parts.dat"), common = ri_file(L"Data\\menu\\texture_x4\\layout_common.dat"),
                  chip = ri_file(L"Data\\menu\\texture_x4\\layout_chip.dat"), icons = ri_file(L"Data\\menu\\texture_x4\\com_icon.dat");
@@ -120,18 +134,21 @@ static void rl_screen(void) {
     RiPic p = ri_get(common, 0, "com_parts00_com_parts00_helpicon_0");
     ri_over(&base, &p, 102, 49);
     ri_free(&p);
-    static const uint16_t round[5] = {44, 74, 77, 78, 103};
-    RiPic iron = ri_new(96, 156);                            /* the last two of them in an iron run: no Load, Withdraw in its place */
-    for (unsigned k = 0; k < 5; ++k) {
-        char name[24];
-        sprintf(name, "com_icon_%04u_00", round[k]);
-        p = rl_sized(ri_get(icons, 0, name), 64, 64);
-        if (k == 3) for (int y = 0; y < 156 && iron.p && base.p; ++y) memcpy(iron.p + 96 * y, base.p + (size_t)(343 + y) * RC_W + 88, 96 * 4);
-        if (k == 4) ri_shadowed(&iron, &p, 99 - 88, 353 - 343, 3, 3, 200);
-        ri_shadowed(&base, &p, 99, 131 + 74 * (int)k, 3, 3, 200);
-        ri_free(&p);
-    }
-    rl_keep("rowiron", &iron);
+    /* What the Warren Report puts beside somebody new, and beside somebody there is news of. */
+    { const RiFile words = ri_file(L"Data\\menu\\texture_x4\\en-us\\menu_localize.dat"), menus = ri_file(L"Data\\menu\\menu_layout.dat");
+      p = rl_sized(ri_get(words, 0, "new_04"), 66, 30); rl_keep("news", &p);
+      p = rl_sized(rl_trimmed(ri_get(menus, 9, "wr_parts00_update")), 36, 36); rl_keep("changed", &p);
+      if (!rl_trials[0] && !rl_heading(words, rl_trials, rl_trials_of, sizeof rl_trials_of / sizeof *rl_trials_of, "rush_trials")) rush_log("Rush: the heading of the trials could not be made. The page keeps the game's own.");
+      free(words.p); free(menus.p); }
+    /* The two round buttons for the song (rush_music.h), as they are in the file. */
+    { static const char *const name[2] = {"check_btn", "close_btn"}, *const own[2] = {"rush_check", "rush_close"};
+      for (unsigned i = 0; i < 2; ++i) {
+          const RiFile t = ri_named(ri_entry(common, 0), name[i]);
+          if (t.n < 80 || t.n > RL_BUTTON || rf_u32(t.p) != 0x00787462 || rf_u32(t.p + 0x24) != 52 || rf_u32(t.p + 0x18) != 80) continue;
+          memcpy(rl_button[i], t.p, t.n);
+          memset(rl_button[i] + 52, 0, 16);
+          strcpy((char *)rl_button[i] + 52, own[i]);
+      } }
     p = rl_sized(ri_get(icons, 0, "com_icon_0039_00"), 64, 64); rl_keep("leave", &p);        /* the shops' own Exit, for the Palace and the Chaos Gate */
     /* Town drawings of the world map, 128 dots each: column and row. */
     enum { ARENA, CASTLE, CLIFF, FALLS, FLOATING, PALACE, PIT, PORT, RUINS, SHRINE, SNOW, TOMB, TOWN, VOLCANO, WOOD };       /* RushMap.place */
@@ -151,6 +168,26 @@ static void rl_screen(void) {
     ri_free(&p);
     ri_box(&base, 0, 844, RC_W, 3, RI_INK(93, 76, 51, 255));
     ri_box(&base, 0, 847, RC_W, 3, RI_INK(205, 191, 174, 255));
+    /* The round icons at the left, on a strip of the table: without the rivals, with them, the same in an iron run. */
+    static const uint16_t round[RU_ICONS] = {104, 0, 74, 77, 78, 103};      /* the ones the game puts on these commands (list 89 of menu_data.dat; 104 is Warren); 0: the crossed blades of the Rivals, which are ours */
+    RiPic icon[RU_ICONS];
+    for (unsigned k = 0; k < RU_ICONS; ++k) {
+        char name[24];
+        sprintf(name, "com_icon_%04u_00", round[k]);
+        icon[k] = rl_sized(round[k] ? ri_get(icons, 0, name) : ri_unpack((RiFile){(uint8_t *)(uintptr_t)rw_art, RW_BLADE_BYTES}, 0, 0, 0, 0), 64, 64);
+    }
+    for (unsigned way = 0; way < 4; ++way) {
+        char name[12];
+        RiPic strip = ri_new(RC_COLUMN_W, RC_COLUMN_H);
+        for (int y = 0; y < RC_COLUMN_H && strip.p && base.p; ++y) memcpy(strip.p + strip.w * y, base.p + (size_t)(RC_COLUMN_Y + y) * RC_W + RC_COLUMN_X, (size_t)strip.w * 4);
+        for (unsigned k = 0, row = 0; k < RU_ICONS; ++k) {
+            if ((RU_ICON + k == RU_RIVALS && !(way & 1)) || (RU_ICON + k == RU_LOAD && way >= 2)) continue;
+            ri_shadowed(&strip, icon + k, 99 - RC_COLUMN_X, 131 + 74 * (int)row++ - RC_COLUMN_Y, 3, 3, 200);
+        }
+        sprintf(name, "column%u", way);
+        rl_keep(name, &strip);
+    }
+    for (unsigned k = 0; k < RU_ICONS; ++k) ri_free(icon + k);
     rl_keep("base", &base);
     free(soft.a);
     for (unsigned k = 0; k < 15; ++k) {
@@ -614,6 +651,7 @@ static int rl_tables(void) {
             if (r->column == 0x3d) s[r->row].palette = (uint8_t)r->value;
         }
         for (unsigned i = 0; ok && i < b; ++i) { const uint8_t *r = rl_row(classes, i); k[i] = (RushClass){rf_u16(r + 0x90), rf_u16(r + 0x92), r[0x94], r[0x95], r[0x59] == 1 || i == 55, r[0x98]}; }          /* 55, Princess: rush_own_look() */
+        for (unsigned i = 0; ok && i < rush_data.n_rules; ++i) { const RushRule *r = rush_data.rules + i; if (r->table == RUSH_CLASSES && r->column == 0x94 && r->row < b) k[r->row].palette = (uint8_t)r->value; }     /* Aym and Allocer: the colours of their own battles */
         /* The game's small faces of the large monsters; everybody else is cut out of the sprite (rush_heads.h). */
         RiFile small = ri_file(L"Data\\menu\\texture_x4\\com_class.dat");
         const RiFile faces = ri_entry(small, 0);

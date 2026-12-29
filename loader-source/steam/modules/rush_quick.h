@@ -214,10 +214,12 @@ static int qs_turn(uint8_t *battle) {
 }
 static int qs_picked(void) { const int was = qs.picked; qs.picked = 0; return was; }
 /* On the title: is it a battle that Continue goes on with? */
-static int qs_waits(void) {
+static int qs_front(SlNote *n) {                            /* what Continue loads in a casual run. 0: nothing, or nothing is known of it */
     const uint8_t *list = ir_list(), *line = list ? list + QS_SLOT * IR_LINE : NULL;
     if (!line || re_u32(line) != 2) return 0;
-    const SlFront n = sl_find(line + 8);
-    return n.mark == SL_MARK && n.note.flags & SL_BATTLE;
+    const SlFront f = sl_find(line + 8);
+    *n = f.note;
+    return f.mark == SL_MARK;
 }
+static int qs_waits(void) { SlNote n; return qs_front(&n) && n.flags & SL_BATTLE; }
 #endif

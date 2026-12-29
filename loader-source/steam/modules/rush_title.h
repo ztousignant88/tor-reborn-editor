@@ -203,7 +203,7 @@ static void rush_title_leave(uint8_t *menu) {
     ((void (*)(void *, uint32_t *, int, int, unsigned))COOP_ENGINE(0x4ac4f0))(menu, &black, frames, 9, 0);
     ((void (*)(void *, unsigned))COOP_ENGINE(0x279840))(menu, 0);
     rush_put32(menu + 0x234, 0);
-    rush_sound(0x3c);
+    rush_sound(RS_AWARD);
     ((void (*)(void))COOP_ENGINE(0x32b5c0))();
     uint8_t *game = rv_ptr(mm_base + 0xce4e30);
     if (game && mm_readable(game + 0x6a0, 1)) game[0x6a0] = 0;
@@ -278,7 +278,7 @@ static uintptr_t rush_title_step(uint8_t *menu, void *event) {
     if (state == 7 && !rush_title.turn && !rush_title.begin && !rush.ui.ask && !rush.ui.opt.open) rush_title.turn = 2;      /* the same rows again, and they listen */
     /* Continue was chosen and the menu is back: the save could not be read. The one before it, then. */
     if (!state && re_u32(menu + 0x234) == 11 && ir_missed()) { rush_title_quiet(menu); rush_put32(menu + 0x230, 7); rush_title.row = 0; rush_title.turn = 2; }
-    ir_panel(rush_title.menu == 2 && rush_title.shown == 2 && rush_title.turn != 1 && !rush_title.begin && (!state || state == 7));
+    ir_panel(rush_title.menu == rush_title.shown && rush_title.turn != 1 && !rush_title.begin && (!state || state == 7) ? (int)rush_title.menu : 0);
     if (!rush_title.turn) rush_title.since = rush_ms();
     const int late = rush_ms() - rush_title.since > RUSH_READING;                                                             /* never for ever */
     if (rush_title.turn && rush_saver_idle() && (rush_title.turn == 1 ? rush_lines_idle() : late || rush_lines_read())) {

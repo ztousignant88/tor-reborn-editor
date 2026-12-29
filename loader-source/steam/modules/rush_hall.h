@@ -19,6 +19,19 @@ enum { PD_LOANS = 12, PL_MOST = 8 };                         /* PL_MOST: traits 
 typedef struct { uint32_t who; uint16_t sheet, skill[4]; uint8_t job, level, element, sex, what, battle, trait[8]; char name[32]; } PdGrave;
 typedef struct { uint16_t gear[7], spell[4], bag[4]; } PdKit;                      /* what one of ours had on when they fell */
 enum { LE_SIX = 6, LE_LEDGER = 66, LE_NIGHT = 6, LE_ROUNDS = 10 };      /* rush_last.h: strangers, kinds of things they bring, rounds until a dragon wakes, rounds to hold the gate */
+/* The book of the army (rush_book.h). Battles are counted from 1; joined, ended: the last one that was fought then. Sites as in the book of the rivals. */
+enum { PB_PAGES = 64 };
+typedef struct {
+    uint32_t who;                                            /* pw_key(); 0: an empty page */
+    uint16_t battles, slain, rivals, downed, best, now;      /* best, now: slain in one battle, and in this one */
+    uint16_t joined, joined_site, ended, ended_site, actor, face;
+    uint8_t family, palette, job, level, sex, element, flags, fate, trait[4];
+    char name[32], by[32];                                   /* by: whose blow it was */
+} PbPage;
+typedef struct { uint16_t kept, site; uint32_t down[8]; PbPage page[PB_PAGES]; } PbBook;      /* kept: the first battle it knows; down: enemies who lie on the ground */
+/* The last battles, the newest first, and the bonus objectives of the whole run (rush_progress.h). of: PF_LEFT: not fought to its end. */
+enum { PF_LAST = 8, PF_LEFT = 255 };
+typedef struct { uint16_t met, of; uint8_t count, zero[3]; struct { uint16_t site; uint8_t met, of; } last[PF_LAST]; } PdFought;
 typedef struct {
     uint32_t dice;
     uint16_t offer_at;                                       /* victories + 1 that these three cards belong to */
@@ -67,10 +80,14 @@ typedef struct {
     struct { uint16_t bought_at, spare; uint32_t packs; } stand;     /* victories + 1 when something was bought the last time; one bit for each pack of recipe books */
     /* What was on the table lately (rush_crowd.h). A save from before 25 December 2026, 4 o'clock, ends here. */
     PeDeck deck;
+    /* The book of the army. A save from before 27 December 2026 ends here. */
+    PbBook book;
+    /* What has been fought. A save from before 28 December 2026, noon, ends here. */
+    PdFought fought;
 } PdHall;
 enum { PS_PICK, PS_ALL, PS_GOODS, PS_BOTH };                 /* one of pick[], every trait on the challenge's list, goods for the bag, or everything in pick[] */
 _Static_assert(sizeof(PdGrave) == 60, "a grave in the save");
-_Static_assert(sizeof(PdHall) == 44 + 96 + 96 + 24 * 60 + 16 + 40 + 8 + 72 + 12 + 280 + 16 + 720 + 28 + 264 + 244 + 156 + 8 + 184 && sizeof(RushCard) == 86, "the hall in the save");
+_Static_assert(sizeof(PdHall) == 44 + 96 + 96 + 24 * 60 + 16 + 40 + 8 + 72 + 12 + 280 + 16 + 720 + 28 + 264 + 244 + 156 + 8 + 184 + 36 + 64 * 104 + 40 && sizeof(PdFought) == 40 && sizeof(RushCard) == 86, "the hall in the save");
 static PdHall pd;
 static PeDeck *pe_deck(void) { return &pd.deck; }
 static struct {
@@ -134,11 +151,15 @@ static int le_changes(const RushDare *d);
 static int ev_is(unsigned what);
 static void ev_turn(uint8_t *battle);
 static int rr_writable(const uint8_t *p);
+static void pb_blow(const uint8_t *target, const uint8_t *actor);
+static void gl_slain(const uint8_t *target, const uint8_t *actor, const uint8_t *cmd), gl_turn(void);
+static int el_little(uint8_t *node, const char *name);
 #include "rush_kin.h"
 #include "rush_field.h"
 #include "rush_loan.h"
 #include "rush_rules.h"
 #include "rush_event.h"
+#include "rush_book.h"
 static void pd_clear(void) {
     memset(&pd, 0, sizeof pd);
     pf.on = NULL;
@@ -186,6 +207,7 @@ static void pd_load(const uint8_t *data, size_t size) {
     pd.loose_count = (uint8_t)n;
     for (unsigned k = 0; k < 3; ++k) { if (!rush_trait(pd.altar[k])) pd.altar_at = 0; if (!rush_trait(pd.forge[k])) pd.forge_rank = 0; }
     pd.graves = min(pd.graves, PD_GRAVES);
+    pd.fought.count = min(pd.fought.count, PF_LAST);
     if (!rush_dare(pd.sworn)) pd.sworn = 0;
     if (pd.set > PS_BOTH) pd.set = PS_PICK;
     for (unsigned k = 0; k < 2; ++k) if (!rush_trait(pd.trade[k])) memset(pd.trade, 0, sizeof pd.trade);
@@ -574,6 +596,8 @@ static void pd_card(uint8_t *unit, unsigned card) {
 /* Before every turn: whoever is new gets the rule. A condition that was lost comes back. */
 static void pd_turn(uint8_t *battle) {
     const RushDare *d = pf.on;
+    pb_turn(battle);
+    gl_turn();
     if (qs_turn(battle)) return;
     pw_turn(battle);
     ev_turn(battle);
@@ -679,6 +703,7 @@ static void pd_begin(void) {
     memset(pf.lent, 0, sizeof pf.lent);
     memset(pf.called, 0, sizeof pf.called);
     pd_muster();
+    pb_begin();
     if (!pf.on) return;
     rush_log("Rush: this battle is fought under challenge %u (%ls).", pf.on->number, pf.on->name);
     fd_begin(pf.on);
@@ -692,12 +717,13 @@ static void pd_over(int victory) {
     le_same();
     le_return();
     le_farewell(0);
-    if (!d || !victory) { lo_back(NULL); pd_count_fallen(); return; }
+    if (!d || !victory) { lo_back(NULL); pd_count_fallen(); pb_over(); return; }
     pd_mark(pd.beaten, d->number);
     pd.won_count = (uint8_t)min(pd.won_count + 1u, 255u);
     pd.sworn = 0;
     pd_earn(d);                                              /* it may ask who of the rivals fell: before the cast of this battle is forgotten */
     pd_count_fallen();
+    pb_over();
     rush_log("Rush: challenge %u (%ls) is beaten.", d->number, d->name);
 }
 /* DARE, ORDEAL, NIGHTMARE or GENERAL on the unit's panel, where the game writes GUEST; TRAITS on that of a soldier who wears some. */
@@ -725,5 +751,6 @@ static const RvRush pd_rivals = {pd_active, pd_extra, pd_direct, pd_bless, pd_sp
 static void pd_install(const wchar_t *config) {
     pf.pain = GetPrivateProfileIntW(L"PSPSpellRestoration", L"Enabled", 0, config) != 0;
     rv_rush = &pd_rivals;
+    pb_install();
 }
 #endif

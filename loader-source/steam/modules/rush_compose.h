@@ -198,6 +198,12 @@ static void rc_digits(RcCanvas *c, unsigned font, int right, int y, unsigned val
 static int rc_fits(RcCanvas *c, unsigned font, const wchar_t *s, int room) { return rc_width(c, font, s, (int)wcslen(s)) <= room; }
 /* The largest of the three text sizes that fits on one line. */
 static unsigned rc_fit(RcCanvas *c, const wchar_t *s, int room) { return rc_fits(c, RF_BODY, s, room) ? RF_BODY : rc_fits(c, RF_SMALL, s, room) ? RF_SMALL : RF_TINY; }
+/* The names and the help of the round icons are the game's own, but for the rivals. */
+static const wchar_t *rush_icon_word(unsigned at) { return at == RU_RIVALS ? L"Rivals" : rush_word(RTX_ICON + (at < RU_RIVALS ? 0 : at - RU_ICON - 1)); }
+static const wchar_t *rush_icon_help(const RushFrame *f, unsigned at) {
+    static const wchar_t *const book[] = {L"", L"The book of your rivals. Nobody has become one yet.", L"Read about the rivals you have met.", L"Read about the rivals you have met. Somebody new is in the book.", L"Read about the rivals you have met. There is news of them."};
+    return at == RU_RIVALS ? book[f->rivals <= RN_CHANGED ? f->rivals : RN_READ] : rush_word(RTX_ICON_HELP + (at < RU_RIVALS ? 0 : at - RU_ICON - 1));
+}
 static const wchar_t *rush_hint(const RushFrame *f) {
     const unsigned at = f->focus;
     if (f->gate.open) return *f->gate.line ? f->gate.line : L" ";
@@ -208,7 +214,7 @@ static const wchar_t *rush_hint(const RushFrame *f) {
     if (at == RU_ROLL) return f->rolls ? rush_word(RTX_ROLL_HELP) : L"These three stay. New battles come with the next victory.";
     if (at == RU_GO) return rush_word(RTX_GO_HELP);
     if (at >= RU_CARD && at < RU_CARD + RUSH_CARDS) return rush_word(at - RU_CARD == f->selected ? RTX_GO_HELP : RTX_SCOUT_HELP);
-    if (at >= RU_ICON && at < RU_ICON + 5) return rush_word(RTX_ICON_HELP + at - RU_ICON);
+    if (at >= RU_ICON && at < RU_ICON + RU_ICONS) return rush_icon_help(f, at);
     return rush_word(RTX_CARD_HELP);
 }
 #include "rush_heads.h"
@@ -381,10 +387,13 @@ int rush_compose(uint32_t *pixels, const RushFrame *f) {
     memset(pixels, 0, (size_t)RC_W * RC_TOTAL * 4);
     rc_blit(pixels, rc_image("base"), 0, 0);
     hd_light(&c);
-    if (f->iron.on) rc_blit(pixels, rc_image("rowiron"), 88, 343);
+    static const char *const column[2][2] = {{"column0", "column1"}, {"column2", "column3"}};
+    rc_blit(pixels, rc_image(column[f->iron.on != 0][f->rivals != RN_OFF]), RC_COLUMN_X, RC_COLUMN_Y);
     for (unsigned i = 0; i < RUSH_CARDS; ++i) if (i != f->selected) rc_card(&c, f, i);
     rc_card(&c, f, f->selected);
-    if (f->focus >= RU_ICON && f->focus < RU_ICON + 5) rc_blit(pixels, rc_image("ring"), 131 - 46, 163 + 74 * rush_icon_row(f, f->focus) - 46);
+    if (f->focus >= RU_ICON && f->focus < RU_ICON + RU_ICONS) rc_blit(pixels, rc_image("ring"), 131 - 46, 163 + 74 * rush_icon_row(f, f->focus) - 46);
+    if (f->rivals == RN_NEW) rc_blit(pixels, rc_image("news"), 131 - 62, 163 + 74 * rush_icon_row(f, RU_RIVALS) - 46);
+    if (f->rivals == RN_CHANGED) rc_blit(pixels, rc_image("changed"), 131 - 50, 163 + 74 * rush_icon_row(f, RU_RIVALS) - 44);
     for (unsigned i = 0; i < 4; ++i) {
         const int x = RC_LEFT + RC_PLACE * (int)i, hot = f->focus == RU_PLACE + i;
         const wchar_t *name = rush_word(RTX_PLACE + i);
@@ -433,7 +442,7 @@ int rush_compose(uint32_t *pixels, const RushFrame *f) {
             for (unsigned y = 0; y < im->h; ++y)
                 memcpy(pixels + (RC_H + 10 + y) * RC_W + at[k], rush_data.pixels + im->at + y * im->w * 4, im->w * 4u);
     }
-    if (f->focus >= RU_ICON && f->focus < RU_ICON + 5) rc_text(&c, RF_NAME, 410 + 40, RC_H + 46, rush_word(RTX_ICON + f->focus - RU_ICON), rc_ink, 0);
+    if (f->focus >= RU_ICON && f->focus < RU_ICON + RU_ICONS) rc_text(&c, RF_NAME, 410 + 40, RC_H + 46, rush_icon_word(f->focus), rc_ink, 0);
     rc_text(&c, RF_NAME, RC_LEAVE + 80 + 40, RC_H + 46, rush_word(RTX_EXIT), rc_ink, 0);
     for (unsigned i = 0; i < RUSH_CARDS; ++i)                    /* the names of leaders */
         if (f->lead[i][0]) rc_tag(&c, RC_LEAD + RC_LEAD_W * (int)i, RC_H + 10, 250, 206, f->lead[i], rc_ink, 0);
@@ -571,8 +580,8 @@ static int rush_compose_roll(uint32_t *p, const RushFrame *f) {
     return 1;
 }
 unsigned rush_hit(const RushFrame *f, int x, int y) {
-    for (unsigned i = 0; i < 5; ++i) {
-        if (f->iron.on && i == 3) continue;                  /* no Load */
+    for (unsigned i = 0; i < RU_ICONS; ++i) {
+        if (!rush_icon_there(f, RU_ICON + i)) continue;
         const int u = x - 131, v = y - (163 + 74 * rush_icon_row(f, RU_ICON + i));
         if (u * u + v * v <= 34 * 34) return RU_ICON + i;
     }

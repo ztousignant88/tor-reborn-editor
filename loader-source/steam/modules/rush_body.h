@@ -73,6 +73,18 @@ static unsigned ry_walk(RiFile bank, unsigned sequence, const uint8_t *px, unsig
     *loop = (uint8_t)end;
     return steps;
 }
+/* Every kind of body has a pose of its own for the game's menus. For nearly all it is the one they stand in; Dorgalua as the last one of the
+ * Palace, three times as tall in battle as anybody else, has a small figure there. It is a single picture, without a walk. */
+enum { RY_TALL = 250, RY_MENU = 113 };
+static int ry_menu_pose(RushPose *out, RiFile bank, const uint8_t *px, unsigned w, unsigned h, unsigned bits, const uint32_t *colour) {
+    const size_t slot = 16 + 16 * (size_t)RY_MENU, at = bank.n >= slot + 4 && rf_u32(bank.p + 12) > 4 * RY_MENU ? rf_u32(bank.p + slot) >> 1 : 0;
+    if (!at || at + 4 > bank.n || at + 4 + 14ull * bank.p[at] > bank.n) return 0;
+    for (unsigned i = 0; i < bank.p[at]; ++i) {
+        const uint8_t *e = bank.p + at + 4 + 14 * i;
+        if (!e[2]) return ry_pose(out, bank, px, w, h, bits, e[4], colour);
+    }
+    return 0;
+}
 static RushBody *ry_read(unsigned actor, unsigned family, unsigned palette) {
     const char *name = rf_path(rl_body.table, rl_body.n_table, RY_BODIES, actor);
     wchar_t path[160];
@@ -95,7 +107,9 @@ static RushBody *ry_read(unsigned actor, unsigned family, unsigned palette) {
         if ((bits == 4 || bits == 8) && w && h && px <= body.n && size <= body.n - px && size * 8 >= (size_t)w * h * bits) {
             ok = ry_pose(out->pose, bank, body.p + px, w, h, bits, 0, out->colour);
             /* In every kind sequence 0 is walking in place, 2 the same from behind; picture 4 stands with its back to us. */
-            if (ok) {
+            RushPose small;
+            if (ok && out->pose[0].h > RY_TALL && ry_menu_pose(&small, bank, body.p + px, w, h, bits, out->colour)) { out->whole = out->pose[0]; out->pose[0] = small; }
+            else if (ok) {
                 out->steps = (uint8_t)ry_walk(bank, 0, body.p + px, w, h, bits, out->colour, out->pose, out->time, &out->loop);
                 if (ry_pose(out->back, bank, body.p + px, w, h, bits, 4, out->colour)) out->back_steps = (uint8_t)ry_walk(bank, 2, body.p + px, w, h, bits, out->colour, out->back, out->back_time, &out->back_loop);
             }
@@ -142,13 +156,13 @@ void rush_head(const RushBody *b, int above, uint32_t *to) {
     enum { SIDE = 64 };
     /* Where the head of a large monster is, seen from the foot; the first is for people: under the top of the head. */
     static const signed char head[10][2] = {{-32, -100}, {4, -44}, {0, -108}, {0, -76}, {0, -44}, {0, -44}, {-32, -84}, {-8, -88}, {-28, -112}, {-16, -112}};
-    const RushPose *s = b->pose;
+    const RushPose *s = b->whole.px ? &b->whole : b->pose;
     memset(to, 0, SIDE * SIDE * sizeof *to);
     int first = 0, x0 = head[0][0], y0;
     while (first < s->h - 1) { int x = 0; while (x < s->w && !(b->colour[s->px[first * s->w + x]] >> 24)) ++x; if (x < s->w) break; ++first; }
     y0 = max(s->y + first - above, head[0][1]);
     if (b->family && b->family < 10) { x0 = head[b->family][0]; y0 = head[b->family][1]; }
-    const int giant = s->h > 250;                                  /* Dorgalua as the last one of the Palace: his head takes half as much room again */
+    const int giant = s->h > RY_TALL;                                  /* Dorgalua as the last one of the Palace: his head takes half as much room again */
     if (giant) { x0 = 22; y0 = -260; }
     for (int y = 0; y < SIDE; ++y)
         for (int x = 0; x < SIDE; ++x) {

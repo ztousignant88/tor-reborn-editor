@@ -95,12 +95,11 @@ static unsigned rd_element(unsigned job) {
 /* The game picks a caster's first spells by class, and knows none for the four Sorcerers of the Palace:
  * they take what it picks for a Warlock like them. */
 enum { RD_WARLOCK = 15, RD_SORCERER = 97 };
-static void rd_spells(uint8_t *row) {
+static void rd_spells_like(uint8_t *row, unsigned job) {
     _Alignas(16) uint8_t ch[0x800], copy[196];
-    if (row[6] != RD_SORCERER) return;
     memset(ch, 0, sizeof ch);
     memcpy(copy, row, 196);
-    copy[6] = RD_WARLOCK;
+    copy[6] = (uint8_t)job;
     ((void (*)(void *, const void *, void *))COOP_ENGINE(0x335450))(ch, copy, mm_base + RUSH_PARTY + 0x4ea60);
     const EsTable goods = es_table(0xd68318, 0x35);
     for (unsigned i = 0, at = 0; i < 4 && goods.rows; ++i) {                    /* a row names the spell, a unit the item it comes from */
@@ -108,6 +107,70 @@ static void rd_spells(uint8_t *row) {
         if (item > 1000 && item - 1000 < goods.count) memcpy(row + RD_ARCANA + 2 * at++, goods.rows + (item - 1000) * goods.stride + 4, 2);
     }
     if (re_u16(row + RD_ARCANA)) row[0x1b] = 0;                 /* do not pick, take these */
+}
+/* Harvest Dance, which heals, from the first level on for whoever has the war dances. The game waits until level 13, and gives it to all of
+ * them from there. like: the class whose dances they are. */
+static void rd_dance(uint8_t *row, unsigned like) {
+    enum { HARVEST = 250 };
+    const EsTable jobs = es_table(0xd68338, 0x61), lists = es_table(0xd68350, 1);
+    const unsigned list = jobs.rows && like < jobs.count ? jobs.rows[like * jobs.stride + 0x51] : 0;
+    if (!list || !lists.rows || list >= lists.stride || HARVEST >= lists.count) return;                     /* list 0: nobody's */
+    const unsigned need = lists.rows[HARVEST * lists.stride + list];
+    if (!need || need > 50 || need <= row[8]) return;
+    if (row[0x1b]) memset(row + RD_ARCANA, 0, 8);
+    for (unsigned i = 0; i < 4; ++i) if (!re_u16(row + RD_ARCANA + 2 * i)) { row[RD_ARCANA + 2 * i] = HARVEST; row[0x1b] = 0; return; }
+}
+/* The first spells of who joins (the user, 28 December 2026). Whoever sings brings the first four songs of the class; the game
+ * knows only Ardent Conga for them at first, and one more every seven levels. A level only counts for what the game picks by itself: every
+ * one of the four can be sung at once. */
+enum { RD_SONGSTRESS = 62 };                                    /* the pumpkinheads too */
+static void rd_spells(uint8_t *row) {
+    static const uint16_t song[4] = {257, 258, 259, 260};       /* Ardent Conga, Weakening Joropo, Taunting Mambo, Stirring Folclore */
+    if (row[6] == RD_SORCERER) rd_spells_like(row, RD_WARLOCK);
+    else if (row[6] == RD_SONGSTRESS) { memcpy(row + RD_ARCANA, song, 8); row[0x1b] = 0; }
+    else rd_dance(row, row[6]);
+}
+/* The first spell of its kind: Heal for Heal III. By number: the first and how many. */
+static unsigned rd_spell_kind(unsigned spell) {
+    static const uint8_t kind[][2] = {{109, 4}, {113, 4}, {117, 2}, {119, 2}, {121, 2}, {140, 4}, {144, 3}, {147, 2}, {149, 4}, {153, 4}, {157, 2}, {159, 2}, {181, 2}, {183, 2}, {185, 2}, {187, 2}, {189, 2}, {191, 2}, {193, 2}, {195, 2}, {215, 3}, {223, 2}};
+    if (spell && spell < 109) {                                 /* the six elements, eighteen numbers each */
+        const unsigned at = (spell - 1) % 18;
+        return spell - at + (at < 4 ? 0 : at < 8 ? 4 : at < 10 ? 8 : at < 12 ? 10 : at);
+    }
+    for (unsigned i = 0; i < sizeof kind / sizeof *kind; ++i) if (spell >= kind[i][0] && spell < kind[i][0] + kind[i][1]) return kind[i][0];
+    return spell;
+}
+/* A boss who joins brings spells like anybody who can cast, up to four. The game knows none for a class that only one person has: the ones it
+ * picks for the class of their sprite, or, with a list of their own, the newest of each kind. What they cast in the story is not taken over. */
+static const struct { uint16_t sheet; uint8_t spell[4]; } rd_signature[] = {{432, {36, 174, 173, 170}}};         /* Aym: the Petrifog of his own battles, Charm, Sleep, Paralytic Wave (user) */
+static void rd_boss_spells(uint8_t *row, unsigned like) {
+    const EsTable jobs = es_table(0xd68338, 0x61), lists = es_table(0xd68350, 1), goods = es_table(0xd68318, 0x35), effects = es_table(0xd68348, 180);
+    enum { FIRST_BOOK = 150, SPELLS = 264 };
+    memset(row + RD_ARCANA, 0, 8);
+    row[0x1b] = 1;
+    if (!jobs.rows || !lists.rows || !goods.rows || !effects.rows || row[6] >= jobs.count || like >= jobs.count || like == row[6]) return;
+    const unsigned list = jobs.rows[row[6] * jobs.stride + 0x51];
+    if (list >= lists.stride) return;
+    if (list == jobs.rows[like * jobs.stride + 0x51]) { rd_spells_like(row, like); rd_dance(row, like); return; }
+    unsigned have[4] = {0};
+    for (unsigned i = 0; i < sizeof rd_signature / sizeof *rd_signature; ++i) {
+        if (rd_signature[i].sheet != re_u16(row + 2)) continue;
+        for (unsigned n = 0; n < 4; ++n) { const unsigned s = rd_signature[i].spell[n]; if (lists.rows[s * lists.stride + list] <= row[8]) { row[RD_ARCANA + 2 * n] = (uint8_t)s; row[0x1b] = 0; } }
+        return;
+    }
+    for (unsigned n = 0; n < 4; ++n) {
+        unsigned best = 0, high = 0;
+        for (unsigned s = 1; s <= SPELLS && s < lists.count && s < effects.count && FIRST_BOOK + s < goods.count; ++s) {
+            const unsigned need = lists.rows[s * lists.stride + list], kind = rd_spell_kind(s);
+            if (need <= high || need > row[8] || need > 50 || kind == have[0] || kind == have[1] || kind == have[2] || re_u16(goods.rows + (FIRST_BOOK + s) * goods.stride + 4) != s ||
+                !es_figure_moves(re_u16(row + 2), row[6], effects.rows[s * effects.stride + 0x83])) continue;
+            best = s; high = need;
+        }
+        if (!best) break;
+        have[n] = rd_spell_kind(best);
+        memcpy(row + RD_ARCANA + 2 * n, (uint8_t[2]){(uint8_t)best, (uint8_t)(best >> 8)}, 2);
+        row[0x1b] = 0;
+    }
 }
 /* The weapon kinds of a class in the order in which they are tried: drawn as often as the story's soldiers of
  * this class use them, then the others the class can learn. */

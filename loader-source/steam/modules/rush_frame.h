@@ -6,8 +6,10 @@
 #include <windows.h>
 #include <stdint.h>
 
-enum { RUSH_ROLLS = 3, RUSH_ENDLESS = 255, RUSH_CARDS = 3, RUSH_UNITS = 12, RUSH_GOALS = 3, RUSH_FOES = 18, RUSH_LOOKS = 14, RUSH_GIFTS = 3, RUSH_SHADES = 8, RUSH_NAMED = 80, RUSH_GOODS = 9 };
+enum { RUSH_ROLLS = 3, RUSH_ENDLESS = 255, RUSH_CARDS = 3, RUSH_UNITS = 12, RUSH_GOALS = 3, RUSH_FOES = 18, RUSH_LOOKS = 14, RUSH_GIFTS = 3, RUSH_SHADES = 8, RUSH_NAMED = 80, RUSH_LEADERS = 132, RUSH_PEOPLE = RUSH_NAMED + 160 - RUSH_LEADERS, RUSH_GOODS = 9 };
 /* What the pointer, keys and pad can stand on. */
+/* From RU_ICON on the round icons at the left, from the top. */
+enum { RU_REPORT = 1, RU_RIVALS, RU_OPTIONS, RU_SAVE, RU_LOAD, RU_LEAVE, RU_ICONS = 6 };
 enum { RU_NONE, RU_ICON = 1, RU_CARD = 10, RU_GO = 15, RU_ROLL = 16, RU_PLACE = 20, RU_UNIT = 30, RU_BACK = 60 };
 
 enum { EV_NONE, EV_WAVES, EV_THREE, EV_GIANT, EV_HELP, EV_FALLEN, EV_LEADER, EV_KINDS };          /* rush_event.h */
@@ -28,14 +30,18 @@ typedef struct { uint16_t actor; uint8_t family, palette; } RushLook;
 /* A reward after a victory. In the save: the kind, its tier (1 to 3, for a unit 1 to 4, 0 where there is none),
  * and what it holds. Goods: items and how many. Gear and spells: item[0], for the unit in army
  * place count[1] - 1, who has item[1] now. Money: item[0] Goth. Shop: goods of the new shelf. */
-enum { RG_NONE, RG_PACK, RG_GEAR, RG_SPELL, RG_GOTH, RG_SHOP, RG_UNIT, RG_BOOKS, RG_KINDS };       /* RG_BOOKS: only Deneb has it. Recipe books, item[0]: which pack + 1, then the two finished pieces (gold: one) that come with them */
+enum { RG_NONE, RG_PACK, RG_GEAR, RG_SPELL, RG_GOTH, RG_SHOP, RG_UNIT, RG_BOOKS, RG_SETS, RG_PAIR, RG_SCROLLS, RG_KINDS };       /* From books on: only Deneb has them.
+ * RG_BOOKS: recipe books. item[0]: which pack + 1; count[0]: 1 = without books, only what is made from them; then the finished pieces (gold: one).
+ * RG_SETS: a full set of gear. count[0]: army place + 1 of whom it fits; count[3]: the level of the gear; item[0]: the weapon.
+ * RG_PAIR: a weapon and one more piece; count[]: army place + 1 of somebody who can wear it. Or a weapon and two accessories, or those alone.
+ * RG_SCROLLS: two or three spells; count[]: army place + 1 of somebody who can cast it, 0: for later. */
 typedef struct { uint8_t kind, tier; uint16_t item[4]; uint8_t count[4]; } RushGift;
 _Static_assert(sizeof(RushGift) == 14, "a reward in the save");
 /* The same for the screen: pictures by number, names, texts. An arcana has a picture of its own kind: tone and plate are RUSH_ARCANA. */
 enum { RUSH_ARCANA = 255 };
 typedef struct { uint16_t icon; uint8_t tone, plate; uint16_t attack, defence; wchar_t name[40]; } RushThing;
-/* shine: the colour of the covered card it was under + 1, whatever it is (Deneb). */
-typedef struct { uint8_t kind, tier, things, element, count[4], shine; unsigned goth, before, after; RushThing thing[4]; wchar_t help[256]; } RushOffer;
+/* more: the text of the second of two spells or accessories. set, parts: every piece of a full set, the weapon first. shine: the colour of the covered card it was under + 1, whatever it is (Deneb). */
+typedef struct { uint8_t kind, tier, things, element, count[4], shine; unsigned goth, before, after; RushThing thing[4], set[6]; uint8_t parts; wchar_t help[256], more[256]; } RushOffer;
 /* The Palace of the Dead (rush_rite.h). Challenges and traits by number. */
 typedef struct {
     unsigned open, over, taken, held, looked;                /* the hall: its number (0 = none), the card under the cursor, the one that is sworn + 1;
@@ -82,6 +88,7 @@ typedef struct {
 } RushGate;
 /* Iron Mode (rush_iron.h): a run that is kept by itself and never taken back. */
 typedef struct {
+    unsigned casual;                                         /* the panel tells of a casual run, 2: of one saved before the army was written there: battles is how many soldiers it has */
     unsigned on, left;                                       /* the run on the main screen is one; how many battles it was not fought to the end */
     unsigned panel; uint64_t panel_at, panel_out;            /* beside the title menu: its number (0 = none), since when, when it went */
     unsigned lives, ended;                                   /* there is a run to go on with; the last one has ended (neither: there was none) */
@@ -93,10 +100,12 @@ typedef struct {
 } RushIron;
 enum { IT_IN = 320, IT_OUT = 160, IT_X = 1540, IT_Y = 752, IT_W = 660, IT_H = 404,       /* the panel: its middle and size */
        IE_WORD = 500, IE_UNITS = 1300, IE_NEXT = 130, IE_TOLD = 3000, IE_READY = 3500, IE_CLOSE = 900 };        /* the farewell: when what comes */
+/* The book of rivals: switched off in the options, nobody in it yet, everything read, somebody new, something new about somebody. */
+enum { RN_OFF, RN_NOBODY, RN_READ, RN_NEW, RN_CHANGED };
 /* The options of Rush (rush_options.h): a page over the title menu. set: 1 is the word at the left. */
-enum { OP_RIVALS, OP_WHERE, OP_THROW, OP_AI, OP_ARCHERS, OP_MORE, OP_NIGHT, OP_LEGEND, OP_ROLLS, OP_SETS, OP_BACK = OP_SETS, OP_ROWS };
-/* The last two count in casual runs only (user, 25 December 2026). */
-static inline int op_casual(unsigned row) { return row == OP_LEGEND || row == OP_ROLLS; }
+enum { OP_RIVALS, OP_WHERE, OP_THROW, OP_AI, OP_ARCHERS, OP_MORE, OP_MUSIC, OP_NIGHT, OP_LEGEND, OP_ROLLS, OP_SETS, OP_BACK = OP_SETS, OP_ROWS };
+/* These count in casual runs only (user, 25 and 27 December 2026). */
+static inline int op_casual(unsigned row) { return row == OP_NIGHT || row == OP_LEGEND || row == OP_ROLLS; }
 enum { OPW_ON, OPW_OFF, OPW_BACK, OPW_WORDS };
 typedef struct {
     unsigned open;                                           /* its number, 0 = not there */
@@ -117,6 +126,7 @@ typedef struct {
 } RushStand;
 typedef struct {
     unsigned version, open, fade, selected, focus, mouse, battles, won, goth, units;
+    unsigned rivals;                                         /* RN_OFF and so on: what the Rivals icon tells */
     int pointer_x, pointer_y;
     wchar_t message[128];
     RushCard card[RUSH_CARDS];
@@ -159,22 +169,24 @@ typedef struct { uint8_t size, side, x, y, gap, face, tiles, pad, tile[RUSH_FOES
 typedef struct { uint16_t map; uint8_t kinds, people, who[16][3]; } RushArmy;                    /* an army of the story on its map: class, folk, how many of them */
 typedef struct { uint8_t n, front, kind, role[4], zero, at[16]; } RushForm;                      /* a formation: fighters, bows, magic, healers; steps back * 16 + steps to the side + 8 */
 enum { RUSH_OPEN = 1, RUSH_CORRIDOR = 2 };                       /* RushMap.open: under the sky; a dungeon, tower or temple; from bit 8 on the number of the place it belongs to */
-enum { RUSH_LOW = 1, RUSH_CHASM = 2, RUSH_BRINK = 4 };           /* everybody is reached with steps of one; a chasm is close by; steps to fall down everywhere */
+enum { RUSH_LOW = 1, RUSH_CHASM = 2, RUSH_BRINK = 4, RUSH_DROP = 8 };           /* everybody is reached with steps of one; a chasm is close by; steps to fall down everywhere; ledges deep enough to be hurt */
 typedef struct { uint8_t row[196]; uint32_t actor, sprite; uint8_t job, low, gear, pad, later, least, zero[2]; } RushFoe;      /* later: the upgraded class of an enemy; least: a leader who waits for this level of the army */
 enum { RUSH_AURA_LEVEL = 40, RUSH_LAST_LEVEL = 50,               /* bosses with an aura belong to the late part of a run, the great Dorgalua to its end (the user's numbers) */
        RUSH_OGRE = 77, RUSH_OGRE_SHEET = 139,                    /* him: the class and the sheet of the ogre he turns into in the story's last battle */
        RUSH_LEONAR = 46, RUSH_PHALANX_IV = 722 };               /* the undead one: too strong if he has it from the start (the user), see fk_phalanx */
-/* Who can come out of the roll, one for each row of heroes[]. tier: 1 to 4. kind: 1 an ordinary soldier, 2 somebody with a
+/* Who can come out of the roll, one for each row of heroes[]. tier: 1 to 5. kind: 1 an ordinary soldier, 2 somebody with a
  * name (number: which one), 3 a pumpkinhead. Ordinary ones: first a group of the tier by its share, then a class, then a row.
  * weapon: the weapon skill before level 12 where the class has no other weapon yet. skill: what this unit knows from the start.
- * more: an upgraded class, only with the option Upgraded Generics; they are the last ones, from n_roll on. */
+ * more: an upgraded class, only with the option Upgraded Generics; they stand behind the others, from n_roll on. Behind them, from n_more on,
+ * the Mythical units (tier 5) and Nybeth the Lich: bosses of the story, who have other numbers from the moment they are ours.
+ * share: with a boss the class of the sprite. */
 typedef struct { uint16_t sheet; uint8_t job, tier, kind, group, share, number, weapon, more; uint16_t name, skill[4]; } RushWho;
 /* A leader who was beaten may join. hero: the same person in the roll's list + 1; otherwise a tier of their own, and how much
  * lower their main stats are from then on. Both 0: never (an aura, or taken out of the roll by the user). */
 typedef struct { uint16_t hero; uint8_t tier, less; } RushYield;
-enum { RUSH_SHEETS = 5 };                                   /* RR_SHEET of rush_pool.h */
-typedef struct { uint8_t table, column; uint16_t row, value, zero; } RushRule;      /* a change in the game's lists while a run is played, see rush_pool.h */
-typedef struct { uint16_t sheet, skill; uint8_t level, pad; uint16_t zero; } RushLate;    /* a better form of a unit's own skill, from this level on */
+enum { RUSH_CLASSES = 1, RUSH_SHEETS = 5 };                                 /* RR_SHEET of rush_pool.h */
+typedef struct { uint8_t table, column; uint16_t row, value, only; } RushRule;      /* a change in the game's lists while a run is played, see rush_pool.h; only: not before the person with this number is ours */
+typedef struct { uint16_t sheet, skill; uint8_t level, pad; uint16_t zero; } RushLate;    /* a better form of a unit's own skill, from this level on; pad 1: a skill of a Mythical unit, which the class's list is not told of */
 typedef struct { uint32_t at; uint8_t n[6]; uint16_t bytes; } RushSpot;               /* where rivals may stand in one starting layout, see rush_rival.h */
 typedef struct { uint16_t file, row, sheet; uint8_t job, element; } RushDonor;        /* a row of a battle that a companion is made from */
 _Static_assert(sizeof(RushSpot) == 12 && sizeof(RushDonor) == 8, "rush-mode.dat rivals");
@@ -190,7 +202,8 @@ typedef struct { char name[12]; uint16_t w, h; uint32_t bytes, at; } RushImage;
  * place. x and y are a pose's corner seen from the foot point; times are 1/60 s. */
 typedef struct { int16_t x, y; uint16_t w, h; const uint8_t *px; } RushPose;
 typedef struct { uint16_t actor; uint8_t family, palette, steps, loop, time[6]; uint32_t colour[256]; RushPose pose[7];
-               uint8_t back_steps, back_loop, back_time[6]; RushPose back[7]; } RushBody;      /* seen from behind, back_steps 0: this one has no such pictures */
+               uint8_t back_steps, back_loop, back_time[6]; RushPose back[7];      /* seen from behind, back_steps 0: this one has no such pictures */
+               RushPose whole; } RushBody;     /* as on the battlefield, only of somebody who has a smaller figure for the menus */
 typedef struct { uint16_t actor; uint8_t family, palette, sex, pad; uint16_t zero; } RushSheet;
 typedef struct { uint16_t male, female; uint8_t palette, family, own, face; } RushClass;       /* own: its look goes before the person's; face: number of the game's small face of it, 255 none */
 _Static_assert(sizeof(RushMap) == 180 && sizeof(RushStart) == 48 && sizeof(RushArmy) == 52 && sizeof(RushForm) == 24 && sizeof(RushFoe) == 212 && sizeof(RushName) == 672 && sizeof(RushText) == 384 && sizeof(RushObject) == 16 &&
@@ -211,7 +224,7 @@ typedef struct {
     const RushFoe *leads; const RushArmy *lead_armies;                                  /* people of the story who lead a battle there, and the soldiers of that battle */
     unsigned n_rival_bytes, n_rival_kinds, n_rival_donors;
     RushFoe own[RUSH_UNITS]; unsigned n_own;                                           /* copies of the player's soldiers on the other side (rush_kin.h) */
-    unsigned n_maps, n_starts, n_objects, n_foes, n_groups, n_goals, n_prizes, n_images, n_pixels, n_sheets, n_classes, n_heroes, n_roll, n_shelf, n_pool, n_rules, n_late, n_armies, n_forms, n_leads;
+    unsigned n_maps, n_starts, n_objects, n_foes, n_groups, n_goals, n_prizes, n_images, n_pixels, n_sheets, n_classes, n_heroes, n_roll, n_more, n_shelf, n_pool, n_rules, n_late, n_armies, n_forms, n_leads;
 } RushData;
 
 /* The game's own words, in the order of the WORD table. */
@@ -234,6 +247,9 @@ static inline const wchar_t *rush_word(unsigned i) { return rush_data.texts[i].t
 extern wchar_t rush_home[MAX_PATH * 2];    /* the game's folder, with a closing backslash */
 /* Copies the snapshot; 0 when the screen is closed. */
 int rush_snapshot(RushFrame *out);
+/* The still for the game (rush_still.h): room for RC_W * RC_H dots, NULL: none is wanted; and that it is there. */
+uint8_t *rush_still_wanted(void);
+void rush_still_taken(int good);
 unsigned rush_hit(const RushFrame *f, int x, int y);
 int rush_compose(uint32_t *pixels, const RushFrame *f);
 const RushBody *rush_body(unsigned actor, unsigned family, unsigned palette, int *ready);
@@ -248,6 +264,7 @@ enum { RC_W = 1920, RC_H = 1080, RC_HEADS = 1232, RC_TOTAL = RC_HEADS + 130, RC_
        RC_LINE_W = 4096, RC_LINE_H = 64, RC_INFO = 164, RC_INFO_W = 1660,           /* the help line on top; long texts scroll */
        RC_ROW = 244, RC_CELL = 139, RC_BOX = 860, RC_STONE = RC_BOX + 194, RC_PLACE = 330,                   /* unit row, highlight top, the stones for traits, places */
        RC_FACE_X = -54, RC_FACE_Y = 733, RC_FACE = 353, RC_FACE_RISE = 28,          /* portrait, how far it slides up */
+       RC_COLUMN_X = 88, RC_COLUMN_Y = 116, RC_COLUMN_W = 96, RC_COLUMN_H = 470,     /* the round icons at the left with their shadows */
        RC_AGAIN_X = 1674, RC_AGAIN_Y = 330, RC_AGAIN = 45,                           /* middle and reach of the ring for other battles, above the card of a challenge (PS_X) */
        RC_LEAD = 1040, RC_LEAD_W = 290, RC_LEAD_H = 56 };                              /* in that strip too: the names of leaders, one place for each battle; from RC_HEADS on the faces of the enemies (rush_heads.h) */
 /* The game's question window, with the measures of its own (mn_commonwin_confirm): the paper grows upwards with the lines,
@@ -258,8 +275,8 @@ static inline int rq_hit(int x, int y) {
     return x < RQ_ROW_X || x >= RQ_ROW_X + RQ_ROW_W || y < RQ_ROW_Y || y >= RQ_ROW_Y + 2 * RQ_ROW_H ? -1 : (y - RQ_ROW_Y) / RQ_ROW_H;
 }
 /* The page of options: the game's window again. OQ_*: the part of the screen that is painted, then a strip for the cursors. */
-enum { OP_CLOSE = 130, OP_LEFT = 400, OP_TOP = 121, OP_WIDE = 1120, OP_FIRST = OP_TOP + 84, OP_STEP = 56, OP_GAP = 24, OP_BAR_X = OP_LEFT + 44, OP_BAR_W = OP_WIDE - 88, OP_BAR_H = 52,
-       OP_WORD_1 = 1130, OP_WORD_0 = 1346, OP_HELP = 170, OQ_X = OP_LEFT - 10, OQ_Y = OP_TOP - 10, OQ_W = OP_WIDE + 20, OQ_H = 878, OQ_ALL = OQ_H + 70 };
+enum { OP_CLOSE = 130, OP_LEFT = 400, OP_TOP = 93, OP_WIDE = 1120, OP_FIRST = OP_TOP + 84, OP_STEP = 56, OP_GAP = 24, OP_BAR_X = OP_LEFT + 44, OP_BAR_W = OP_WIDE - 88, OP_BAR_H = 52,
+       OP_WORD_1 = 1130, OP_WORD_0 = 1346, OP_HELP = 170, OQ_X = OP_LEFT - 10, OQ_Y = OP_TOP - 10, OQ_W = OP_WIDE + 20, OQ_H = 934, OQ_ALL = OQ_H + 70 };
 static inline int op_row_top(unsigned row) { return OP_FIRST + OP_STEP * (int)row + (row == OP_BACK ? OP_GAP : 0); }
 /* The row under a point, -1: none. */
 static inline int op_hit(int x, int y) {
@@ -268,8 +285,9 @@ static inline int op_hit(int x, int y) {
     return -1;
 }
 static inline int op_side(int x) { return x < OP_WORD_1 - 110 ? -1 : x < (OP_WORD_1 + OP_WORD_0) / 2 ? 1 : 0; }
-/* The icons at the left, from the top. An iron run has no Load: Withdraw stands in its place. */
-static inline int rush_icon_row(const RushFrame *f, unsigned at) { return f->iron.on && at == RU_ICON + 4 ? 3 : (int)(at - RU_ICON); }
+/* Iron Mode has no Load, and without rivals there is no icon for them: what is below moves up. */
+static inline int rush_icon_there(const RushFrame *f, unsigned at) { return at >= RU_ICON && at < RU_ICON + RU_ICONS && !(at == RU_LOAD && f->iron.on) && !(at == RU_RIVALS && f->rivals == RN_OFF); }
+static inline int rush_icon_row(const RushFrame *f, unsigned at) { int row = 0; for (unsigned i = RU_ICON; i < at; ++i) row += rush_icon_there(f, i); return row; }
 /* Where a card shows its battlefield. */
 static inline RECT rush_picture(unsigned selected, unsigned i) {
     int x = RC_LEFT;

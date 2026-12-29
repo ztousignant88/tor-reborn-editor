@@ -17,19 +17,20 @@ static struct {
 static void is_release(void) { RR_RELEASE(is.words); RR_RELEASE(is.army); RR_RELEASE(is.head); memset(&is, 0, sizeof is); }
 static RaPart is_row(unsigned r) { return (RaPart){0, (short)(r * RC_LINE_H), IS_W, RC_LINE_H}; }
 static RaPart is_cell(unsigned r, unsigned k) { return (RaPart){(short)(k * IS_CELL), (short)(r * RC_LINE_H), IS_CELL, RC_LINE_H}; }
-static const uint32_t is_steel = RC_RGB(190, 208, 232);
+static const uint32_t is_steel = RC_RGB(190, 208, 232), is_warm = RC_RGB(230, 212, 176);                /* an iron run, a casual one */
 
 static const wchar_t *is_class(const RushIron *r) { return r->job < rush_data.n_classes ? r->her ? rush_data.names[r->job].her : rush_data.names[r->job].one : L""; }
 static void is_paint(uint32_t *p, const RushIron *r) {
     static const wchar_t *const rule[4] = {L"The run is saved by itself as you play.", L"Earlier saves cannot be loaded.", L"The three battles stay until one of them is won.", L"A lost battle ends the run for good."};
-    const wchar_t *const label[4] = {rush_word(RTX_VICTORIES), rush_word(RTX_BATTLES), L"Retreats", L"Fallen"};
+    const wchar_t *const label[4] = {rush_word(RTX_VICTORIES), r->casual == 2 ? L"Soldiers" : rush_word(RTX_BATTLES), L"Retreats", L"Fallen"};
+    const uint32_t ink = r->casual ? is_warm : is_steel;
     const unsigned value[4] = {r->won, r->battles, r->left, r->fallen};
     wchar_t s[128];
-    ha_words_on(p, IS_W, is_row(IS_HEAD), RF_FUNDS, L"Iron Mode", is_steel, RC_CENTRE);
+    ha_words_on(p, IS_W, is_row(IS_HEAD), RF_FUNDS, r->casual ? L"Casual" : L"Iron Mode", ink, RC_CENTRE);
     if (r->level) swprintf(s, 128, L"%ls, %ls  Lv. %u", r->name, is_class(r), r->level); else wcscpy(s, r->name);
     ha_words_on(p, IS_W, is_row(IS_NAME), RF_INFO, s, rc_white, RC_CENTRE);
     for (unsigned k = 0; k < 4; ++k) {
-        ha_words_on(p, IS_W, is_cell(IS_LABEL, k), RF_LABEL, label[k], is_steel, RC_CENTRE);
+        ha_words_on(p, IS_W, is_cell(IS_LABEL, k), RF_LABEL, label[k], ink, RC_CENTRE);
         rc_number(s, 128, value[k]);
         ha_words_on(p, IS_W, is_cell(IS_VALUE, k), RF_FUNDS, s, rc_gold, RC_CENTRE);
         ha_words_on(p, IS_W, is_row(IS_RULE + k), RF_NAME, rule[k], rc_white, RC_CENTRE);
@@ -110,32 +111,42 @@ static float is_place(unsigned k, unsigned n) {
     const int side = k & 1 ? -(int)(k + 1) / 2 : (int)k / 2;
     return (float)side + (n & 1 ? 0 : .5f);
 }
-static void is_rule(ChPen *p, float x, float y, float w, float a) { ha_put(p, ca_shine, x, y, w, 2, 0, 0, is_steel, a); }
+static void is_rule(ChPen *p, float x, float y, float w, uint32_t ink, float a) { ha_put(p, ca_shine, x, y, w, 2, 0, 0, ink, a); }
 /* Beside the title menu. */
 static void is_draw_panel(ID3D11DeviceContext *dc, const RushFrame *f, uint64_t now) {
     const RushIron *r = &f->iron;
     const float in = ro_ease(ch_part((int64_t)(now - r->panel_at), 0, IT_IN)), out = r->panel_out ? ro_ease(ch_part((int64_t)(now - r->panel_out), 0, IT_OUT)) : 0, all = in * (1 - out);
     const float x = IT_X + 30 * (1 - in), top = IT_Y - IT_H / 2.f;
+    const uint32_t line = r->casual ? is_warm : is_steel, dark = r->casual ? RC_RGB(18, 14, 10) : RC_RGB(10, 13, 20);
     if (!is.words || all <= 0) return;
     ChPen pen = ha_begin(dc, all);
     /* dark all over, soft at both ends */
     const RaPart rise = {ca_shine.x, ca_shine.y, 32, 64}, full = {(short)(ca_shine.x + 31), ca_shine.y, 2, 64}, fall = {(short)(ca_shine.x + 32), ca_shine.y, 32, 64};
-    ha_put(&pen, rise, x - IT_W / 2.f, IT_Y, 100, IT_H, 0, 0, RC_RGB(10, 13, 20), .8f);
-    ha_put(&pen, full, x, IT_Y, IT_W - 100, IT_H, 0, 0, RC_RGB(10, 13, 20), .8f);
-    ha_put(&pen, fall, x + IT_W / 2.f, IT_Y, 100, IT_H, 0, 0, RC_RGB(10, 13, 20), .8f);
-    is_rule(&pen, x, top, IT_W * 1.2f, .9f);
-    is_rule(&pen, x, top + IT_H, IT_W * 1.2f, .9f);
+    ha_put(&pen, rise, x - IT_W / 2.f, IT_Y, 100, IT_H, 0, 0, dark, .8f);
+    ha_put(&pen, full, x, IT_Y, IT_W - 100, IT_H, 0, 0, dark, .8f);
+    ha_put(&pen, fall, x + IT_W / 2.f, IT_Y, 100, IT_H, 0, 0, dark, .8f);
+    is_rule(&pen, x, top, IT_W * 1.2f, line, .9f);
+    is_rule(&pen, x, top + IT_H, IT_W * 1.2f, line, .9f);
     is_say(&pen, is_row(IS_HEAD), x, top + 34, 1, 1);
-    is_rule(&pen, x, top + 62, IT_W * .62f, .45f);
+    is_rule(&pen, x, top + 62, IT_W * .62f, line, .45f);
     if (!r->lives) {
         for (unsigned k = 0; k < 4; ++k) is_say(&pen, is_row(IS_RULE + k), x, top + 112 + 46 * (float)k, .92f, .95f);
-        if (r->ended) { is_rule(&pen, x, top + 312, IT_W * .4f, .35f); is_say(&pen, is_row(IS_LAST), x, top + 350, .92f, 1); }
+        if (r->ended) { is_rule(&pen, x, top + 312, IT_W * .4f, line, .35f); is_say(&pen, is_row(IS_LAST), x, top + 350, .92f, 1); }
+        return;
+    }
+    if (r->casual == 2) {                                    /* the save knows no more than this */
+        is_say(&pen, is_row(IS_NAME), x, top + 160, 1, 1);
+        for (unsigned k = 0; k < 2; ++k) {
+            const float at = x + 180 * ((float)k - .5f);
+            is_say(&pen, is_cell(IS_LABEL, k), at, top + 232, .8f, 1);
+            is_say(&pen, is_cell(IS_VALUE, k), at, top + 270, .9f, 1);
+        }
         return;
     }
     /* Whoever is in the army, six to a row, the later ones behind. */
     const unsigned n = min(is.units, RUSH_UNITS + 0u), front = min(n, 6u);
     ch_blend(&pen, 1);
-    ha_put(&pen, ca_flash, x, top + 170, IT_W * .95f, 230, 0, 0, RC_RGB(70, 96, 140), .42f + .05f * sinf((float)(now % 100000) / 900.f));
+    ha_put(&pen, ca_flash, x, top + 170, IT_W * .95f, 230, 0, 0, r->casual ? RC_RGB(128, 98, 56) : RC_RGB(70, 96, 140), .42f + .05f * sinf((float)(now % 100000) / 900.f));
     ch_blend(&pen, 0);
     for (unsigned k = n; k-- > front;) is_soldier(&pen, k, x + 96 * is_place(k - front, n - front), top + 188, 1, now + 137 * k, .72f, 0);
     for (unsigned k = front; k--;) is_soldier(&pen, k, x + 100 * is_place(k, front), top + (n > 6 ? 232.f : 218.f), 1, now + 137 * k, 1, 0);
@@ -164,7 +175,7 @@ static void is_draw_end(ID3D11DeviceContext *dc, const RushFrame *f, uint64_t no
     if (is.head) {
         const float size = 1.18f - .18f * word;
         ha_view(&pen, is.head, 0, 0, 1, 1, 960, 150, 1024 * size, 100 * size, 0, 0, ha_white(), word);
-        is_rule(&pen, 960, 216, 900 * word, .7f * word);
+        is_rule(&pen, 960, 216, 900 * word, is_steel, .7f * word);
     }
     for (int back = 1; back >= 0; --back) {
         const unsigned from = back ? front : 0, end = back ? n : front;
@@ -176,7 +187,7 @@ static void is_draw_end(ID3D11DeviceContext *dc, const RushFrame *f, uint64_t no
             is_say(&pen, is_cell(IS_NAMES + k / 4, k % 4), x, foot + 28, .92f, v);
         }
     }
-    is_rule(&pen, 960, 768, 1100 * told, .5f * told);
+    is_rule(&pen, 960, 768, 1100 * told, is_steel, .5f * told);
     for (unsigned k = 0; k < 4; ++k) {
         const float at = 960 + 270 * ((float)k - 1.5f);
         is_say(&pen, is_cell(IS_LABEL, k), at, 806, 1, told);

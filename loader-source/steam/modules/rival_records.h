@@ -56,7 +56,7 @@ static RhEntry rh_entries[RH_CAP];
 static unsigned rh_count;
 static RhPending rh_pending;
 static int rh_enabled;
-/* Where a battle of a Rush run really is (rush_rival.h). NULL in the story. */
+/* What a Rush run does differently: where a battle really is, and which commands the Warren Report has (rush_rival.h). NULL in the story. */
 typedef struct {
     void (*enter)(int battle);
     unsigned (*here)(void);

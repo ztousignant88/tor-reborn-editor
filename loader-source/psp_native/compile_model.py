@@ -62,6 +62,15 @@ def build(folder, out, catalog):
             pos,count=spans[k['layout']] if k else (0,0)
             sheets.append('{'+str(offs)+',{'+','.join(map(str,limits))+'},'+str(pos)+','+str(count)+'}')
         header.append('{'+','.join(sheets)+'},')
-    header.extend(['};','#define PF_BYTES '+str(len(data))])
+    header.append('};')
+    # Independent XL model appended after the complete shared v4 parameter block.
+    xl=(base/'dorgalua_xl.bin').read_bytes()
+    if len(xl)!=356352 or hashlib.sha256(xl).hexdigest()!='b080dc88a50784146b8874bfce85207326f6131448ae8362ff53bdf0a0ecdfec':
+        raise ValueError('Incorrect Dorgalua XL weights')
+    data+=bytes((-len(data))%64)
+    header.append('#define PF_XL_OFFSET '+str(len(data)))
+    header.append('#define PF_XL_ACTOR '+str(sorted(catalog).index('DorgaluaXL')))
+    data+=xl
+    header.append('#define PF_BYTES '+str(len(data)))
     (out/'pf_model.h').write_text('\n'.join(header)+'\n',encoding='ascii')
     (out/'pf_model.bin').write_bytes(data)

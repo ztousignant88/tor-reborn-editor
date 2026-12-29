@@ -12,7 +12,11 @@ static int sheet(Px *s,unsigned n,const PfStyle *style,const PfCell *cells){
     unsigned w=get16(tex+20),h=get16(tex+22),q=get32(s+m+24);
     if(get16(tex+24)!=8||!w||!h||w>2048||h>2048||(w|h)&3||size>m-t||
        ofs>size||w*h>size-ofs||q>n-m||4*w*h>n-m-q)return -1;
-    int status=style?restore(style,cells,tex+ofs,s+m+q,w/4,h/4):reduce(tex+ofs,s+m+q,w/4,h/4);
+    /* Only the catalogued primary body has this address. Loose cutscene
+     * sheets use a style copy and keep their existing v4 behavior. */
+    int status;
+    if(style==&pf_style[PF_XL_ACTOR][0])status=xl_restore(tex+ofs,s+m+q,w/4,h/4);
+    else status=style?restore(style,cells,tex+ofs,s+m+q,w/4,h/4):reduce(tex+ofs,s+m+q,w/4,h/4);
     if(status>0&&(status&1)&&ofs==48){
         uint64_t hash=0xcbf29ce484222325ULL;
         for(unsigned i=0;i<size;i++)if(i<32||i>=40)hash=(hash^tex[i])*0x100000001b3ULL;

@@ -160,18 +160,18 @@ static void rh_release_art(void){
     for(unsigned i=0;i<RH_LEN(rh_party);i++)rh_party[i].actor=0;
     rh_replace=0;rh_frames.state=0;rh_frames.size=0;
 }
-static const uint8_t *rh_sprite(unsigned actor,unsigned colour,unsigned phase,unsigned width){
-    static const uint8_t banks[256]={[24]=7,[26]=8,[36]=2,[37]=1,[38]=3,[39]=1,[40]=1,
-        [41]=1,[42]=4,[43]=5,[52]=8,[53]=8,[54]=8,[55]=8,[57]=7,[63]=9,[92]=6};
-    if(!actor||actor>=RH_LEN(banks)||colour>=RH_LEN(rh_frames.palettes)||phase>=4||
-       width!=(banks[actor]?136:84)||!rh_get_frames())return NULL;
+/* family: the kind of body, which has its own list of poses. People are 0 and take less room. */
+static unsigned rh_wide(unsigned family){return family?136:84;}
+static const uint8_t *rh_body(unsigned actor,unsigned family,unsigned colour,unsigned phase){
+    if(!actor||phase>=4||!rh_get_frames()||colour>=rh_frames.colours)return NULL;
+    unsigned width=rh_wide(family);
     for(unsigned i=0;i<RH_LEN(rh_party);i++){
         RhCachedActor *a=rh_party+i;
         if(a->actor==actor&&a->colour==colour)return a->valid&(1u<<phase)?a->poses[phase]:NULL;
     }
     RhCachedActor *a=&rh_party[rh_replace++%RH_LEN(rh_party)];
     a->actor=actor;a->colour=colour;a->valid=0;
-    RhSlice bank=rh_pack_entry((RhSlice){rh_frames.banks,rh_frames.size},banks[actor]);
+    RhSlice bank=rh_pack_entry((RhSlice){rh_frames.banks,rh_frames.size},family);
     uint8_t *raw=rh_native_pack(20,actor);
     RhSheet sheet;
     if(bank.n&&rh_read_sheet(rh_view_pack(raw),&sheet))
@@ -180,4 +180,10 @@ static const uint8_t *rh_sprite(unsigned actor,unsigned colour,unsigned phase,un
     rh_native_release(raw);
     if(!(a->valid&(1u<<phase)))mm_log("Warren Report: sprite unavailable.\r\n");
     return a->valid&(1u<<phase)?a->poses[phase]:NULL;
+}
+static const uint8_t *rh_sprite(unsigned actor,unsigned colour,unsigned phase,unsigned width){
+    static const uint8_t banks[256]={[24]=7,[26]=8,[36]=2,[37]=1,[38]=3,[39]=1,[40]=1,
+        [41]=1,[42]=4,[43]=5,[52]=8,[53]=8,[54]=8,[55]=8,[57]=7,[63]=9,[92]=6};
+    if(!actor||actor>=RH_LEN(banks)||colour>=RH_COLOURS||width!=rh_wide(banks[actor]))return NULL;
+    return rh_body(actor,banks[actor],colour,phase);
 }

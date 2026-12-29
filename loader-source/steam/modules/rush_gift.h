@@ -118,6 +118,12 @@ static int rg_sold(const RushRecord *run, unsigned id) {
     for (unsigned i = 0; i < rush_data.n_shelf; ++i) if (rush_data.shelf[i][0] == id && rush_data.shelf[i][1] <= rush_stock(run)) return 1;
     return 0;
 }
+/* Can this soldier have the spell for the next battle: ready, in the bag, or in that shop? */
+static int rg_at_hand(const uint8_t *ch, unsigned id) {
+    const RushRecord *run = rush_run();
+    for (unsigned k = 0; k < 4; ++k) if (re_u16(ch + 0xfc + 2 * k) == id) return 1;
+    return rg_owned(id) || (run && rg_sold(run, id));
+}
 /* A spell of this tier that somebody can cast, nobody has and no shop sells yet. */
 static int rg_spell(const RushRecord *run, RushGift *g, unsigned tier) {
     const EsTable jobs = es_table(0xd68338, 0x52), fx = es_table(0xd68348, 0x92), sets = es_table(0xd68350, 1), goods = es_table(0xd68318, 0x35);
@@ -208,14 +214,14 @@ static int rg_fill(const RushRecord *run, RushGift *g, unsigned kind) {
     enum { GREAT = 8 };                       /* so many victories before a great spell is among them */
     unsigned tier = rg_tier();
     if (kind == RG_SPELL && tier == 3 && run->won < GREAT) tier = 2;
-    return rg_make(run, g, kind, tier, 1, kind == RG_UNIT ? rush_tier() : 0);
+    return rg_make(run, g, kind, tier, 1, kind != RG_UNIT ? 0 : op_mythical() ? 1 : rush_card_tier());
 }
 /* Three different kinds, each as good as its luck. A unit is among them more often while the army is
- * smaller than usual, and always while there is only one. */
+ * smaller than usual, and always while there is only one (for the trial of the Mythical units: always). */
 static void rush_draw_gifts(RushRecord *run, unsigned army) {
     uint8_t often[RG_KINDS] = {0, 3, 3, 3, 3, 2, 2};
     if (rush_stock(run) >= RUSH_SHELVES) often[RG_SHOP] = 0;
-    const unsigned have = army + run->due, usual = rush_places(run->won), sure = have < 2 ? rush_spin(RUSH_GIFTS) : RUSH_GIFTS;
+    const unsigned have = army + run->due, usual = rush_places(run->won), sure = have < 2 || (op_mythical() && have < RUSH_UNITS) ? rush_spin(RUSH_GIFTS) : RUSH_GIFTS;
     if (have < usual) often[RG_UNIT] = (uint8_t)(often[RG_UNIT] + min(usual - have, 3u));
     if (have >= RUSH_UNITS || sure < RUSH_GIFTS) often[RG_UNIT] = 0;
     for (unsigned k = 0; k < RUSH_GIFTS; ++k) {

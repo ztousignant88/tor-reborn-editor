@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
+#include <psapi.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -50,8 +51,30 @@ static void mm_log(const char *text){
     CloseHandle(f);
     if(size.QuadPart>=MM_LOG_LIMIT)mm_new_log();
 }
+/* Are these pages in memory and open to us? VirtualQuery also says where the block around an address ends and walks through
+ * all of it for that: half a millisecond in the gigabyte the game keeps its things in, and one row of a list asks ten times
+ * (the user, 27 December 2026: "the people screen seems almost laggy"). About single pages Windows answers in two microseconds.
+ * It only knows those that are in memory right now; 0 says nothing about the others, for them VirtualQuery is asked. */
+static int mm_pages(uintptr_t at,uintptr_t end,DWORD never,DWORD one_of){
+    enum { AT_ONCE=64, MOST=4096 };                             /* sixteen megabytes: nothing of the game's is larger that we look at */
+    PSAPI_WORKING_SET_EX_INFORMATION page[AT_ONCE];
+    if(at>=end||((end-1)>>12)-(at>>12)>=MOST)return 0;
+    for(uintptr_t next=at>>12,last=(end-1)>>12;next<=last;){
+        const size_t n=last-next+1<AT_ONCE?(size_t)(last-next+1):AT_ONCE;
+        for(size_t i=0;i<n;i++){page[i].VirtualAddress=(void*)((next+i)<<12);page[i].VirtualAttributes.Flags=0;}
+        if(!K32QueryWorkingSetEx(GetCurrentProcess(),page,(DWORD)(n*sizeof *page)))return 0;
+        for(size_t i=0;i<n;i++){
+            const ULONG_PTR flags=page[i].VirtualAttributes.Flags;
+            const DWORD open=(DWORD)(flags>>4)&0x7ff;           /* bit 0: in memory; bits 4 to 14: how it is protected */
+            if(!(flags&1)||!open||(open&never)||(one_of&&!(open&one_of)))return 0;
+        }
+        next+=n;
+    }
+    return 1;
+}
 static int mm_readable(const void *p,size_t n){
     uintptr_t at=(uintptr_t)p,end=at+n;if(!p||end<at)return 0;
+    if(mm_pages(at,end,PAGE_NOACCESS|PAGE_GUARD,0))return 1;
     while(at<end){MEMORY_BASIC_INFORMATION m;if(!VirtualQuery((void*)at,&m,sizeof(m))||m.State!=MEM_COMMIT||(m.Protect&(PAGE_NOACCESS|PAGE_GUARD)))return 0;
         uintptr_t next=(uintptr_t)m.BaseAddress+m.RegionSize;if(next<=at)return 0;at=next;}
     return 1;

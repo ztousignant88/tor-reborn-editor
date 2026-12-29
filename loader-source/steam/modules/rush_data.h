@@ -58,7 +58,7 @@ static int rush_load(const wchar_t *path) {
     unsigned walk = 0, spots = 0, stand = 0;
     ok = ok && (d.stand = rd_section(file, n, "GRND", 128, &stand)) && stand == d.n_maps && RD(d.armies, "FOLK", d.n_armies) && RD(d.forms, "FORM", d.n_forms);
     unsigned companies = 0;
-    ok = ok && RD(rl_ref.leads, "LEAD", rl_ref.n_leads) && RD(d.lead_armies, "LEDA", companies) && companies == rl_ref.n_leads && companies <= 160;
+    ok = ok && RD(rl_ref.leads, "LEAD", rl_ref.n_leads) && RD(d.lead_armies, "LEDA", companies) && companies == rl_ref.n_leads && companies <= RUSH_LEADERS;
     unsigned yields = 0;
     ok = ok && RD(d.yields, "YILD", yields) && yields == rl_ref.n_leads;
     ok = ok && (d.rival_walk = rd_section(file, n, "RVMP", 256, &walk)) && walk == d.n_maps && RD(d.rival_spots, "RVST", spots) && spots == d.n_starts &&
@@ -67,9 +67,12 @@ static int rush_load(const wchar_t *path) {
     for (unsigned i = 0; ok && i < d.n_maps; ++i)
         ok = d.maps[i].starts && d.maps[i].first + d.maps[i].starts <= d.n_starts && !d.maps[i].file[23];
     for (unsigned i = 0; ok && i < d.n_starts; ++i) ok = d.starts[i].side < 4 && d.starts[i].size < 9 && d.starts[i].tiles <= RUSH_FOES;
-    for (unsigned i = 0; ok && i < d.n_pool; ++i) ok = d.pool[i].tier >= 1 && d.pool[i].tier <= 4 && d.pool[i].number <= RUSH_NAMED && d.pool[i].group < 32 + 224 * (d.pool[i].kind == 2);
+    for (unsigned i = 0; ok && i < d.n_pool; ++i) ok = d.pool[i].tier >= 1 && d.pool[i].tier <= 5 && d.pool[i].number <= RUSH_PEOPLE && d.pool[i].group < 32 + 224 * (d.pool[i].kind == 2);
     while (ok && d.n_roll < d.n_pool && !d.pool[d.n_roll].more) ++d.n_roll;
-    for (unsigned i = d.n_roll; ok && i < d.n_pool; ++i) ok = d.pool[i].more == 1 && d.pool[i].kind == 1 && !d.pool[i].number;      /* the upgraded classes come last */
+    for (d.n_more = d.n_roll; ok && d.n_more < d.n_pool && d.pool[d.n_more].more; ++d.n_more) ok = d.pool[d.n_more].more == 1 && d.pool[d.n_more].kind == 1 && !d.pool[d.n_more].number;      /* the upgraded classes */
+    for (unsigned i = 0; ok && i < d.n_more; ++i) ok = d.pool[i].tier <= 4;
+    for (unsigned i = d.n_more; ok && i < d.n_pool; ++i) ok = !d.pool[i].more && d.pool[i].kind == 2 && d.pool[i].number && d.pool[i].tier >= 4;      /* the bosses come last */
+    for (unsigned i = 0; ok && i < d.n_rules; ++i) ok = d.rules[i].only <= RUSH_PEOPLE;
     for (unsigned i = 0; ok && i < d.n_armies; ++i) ok = d.armies[i].map < d.n_maps && d.armies[i].kinds && d.armies[i].kinds <= 16;
     for (unsigned i = 0; ok && i < rl_ref.n_leads; ++i) ok = d.lead_armies[i].kinds <= 16 && d.yields[i].hero <= d.n_roll && d.yields[i].tier <= 4;
     for (unsigned i = 0; ok && i < d.n_forms; ++i) {

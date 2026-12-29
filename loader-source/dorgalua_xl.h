@@ -52,11 +52,12 @@ static void xl_wait_archive(void *request, void **archive, unsigned sprite, unsi
     mm_log("Dorgalua XL: supplied the roster sprite archive.\r\n");
 }
 
+static int (*xl_spare)(void);               /* a run of Rush has levels of its own for these skills */
 static void xl_preload_roster(uint8_t *character, uint8_t mode) {
     typedef void (*Preload)(uint8_t *, uint8_t);
     uint16_t template_id;
     memcpy(&template_id, character, sizeof template_id);
-    if (template_id == 139 && character[0x49] == 77) {
+    if (template_id == 139 && character[0x49] == 77 && !(xl_spare && xl_spare())) {
         /* The loader receives roster slot + 0x40. The native learning scan
          * writes its bitmap to slot + 0x1fc. Preserve all other learned bits. */
         uint8_t *learned = character + (0x1fc - 0x40);

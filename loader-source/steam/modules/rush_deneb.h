@@ -96,6 +96,17 @@ static DnRecipe dn_recipe(unsigned id) {
     if (row && row[2] && row[2] != 0x25) memcpy(&r, row + (arm ? 0x78 : 0x1e), sizeof r);
     return r;
 }
+/* The book for each thing, read once: a card looks through all of them several times over. */
+static const uint16_t *dn_books(void) {
+    static uint16_t book[2000];
+    static const uint8_t *arms, *goods;
+    const uint8_t *arm = rg_arm(1), *good = rg_good(1001);
+    if (arm != arms || good != goods) {
+        for (unsigned id = 1; id < 2000; ++id) book[id] = dn_recipe(id).book;
+        arms = arm; goods = good;
+    }
+    return book;
+}
 static int dn_in(const WaPack *w, unsigned book) { for (unsigned i = 0; i < WA_BOOKS; ++i) if (book && w->book[i] == book) return 1; return 0; }
 /* A soldier can put this on, and handles such a weapon. */
 static int dn_wears(const uint8_t *ch, unsigned id) {
@@ -116,19 +127,20 @@ static int dn_packs(const RushRecord *run, unsigned colour) { for (unsigned i = 
 /* One of them, and two finished pieces out of its books, one only from the master books behind gold (the user's rule): what the card shows is what is in the bag (the materials were mistaken
  * for a worse prize: the Wand of Lightning starts as a Magus Staff +1). The first one is for somebody in the army, if there is such a piece. */
 static int dn_pack(const RushRecord *run, RushGift *g, unsigned colour) {
+    const uint16_t *const book_of = dn_books();
     unsigned n = 0, pack = 0, mine = 0, any = 0, other = 0, m = 0, a = 0, b = 0;
     for (unsigned i = 0; i < WA_PACKS; ++i) if (dn_pack_there(run, i, colour) && !rush_spin(++n)) pack = i + 1;
     if (!pack) return 0;
     for (unsigned id = 1; id < 2000; ++id) {
-        if (!dn_in(wa_pack + pack - 1, dn_recipe(id).book)) continue;
+        if (!dn_in(wa_pack + pack - 1, book_of[id])) continue;
         if (id < 1000 && dn_worn_by_us(id) && !rush_spin(++m)) mine = id;
     }
     for (unsigned id = 1; id < 2000; ++id) {
-        if (id == mine || !dn_in(wa_pack + pack - 1, dn_recipe(id).book)) continue;
+        if (id == mine || !dn_in(wa_pack + pack - 1, book_of[id])) continue;
         if (!rush_spin(++a)) any = id;
     }
     for (unsigned id = 1; !mine && id < 2000; ++id) {
-        if (id == any || !dn_in(wa_pack + pack - 1, dn_recipe(id).book)) continue;
+        if (id == any || !dn_in(wa_pack + pack - 1, book_of[id])) continue;
         if (!rush_spin(++b)) other = id;
     }
     if (!mine) { mine = any; any = other; }
@@ -137,42 +149,328 @@ static int dn_pack(const RushRecord *run, RushGift *g, unsigned colour) {
     *g = (RushGift){RG_BOOKS, 0, {(uint16_t)pack, (uint16_t)mine, (uint16_t)any}, {0}};
     return 1;
 }
+/* Every pack of this colour has gone: a bundle of finished pieces out of one of them, three, or two from the master books behind gold (user, 27 December 2026). Those for
+ * somebody in the army come first. */
+static int dn_bundle(RushGift *g, unsigned colour) {
+    const uint16_t *const book_of = dn_books();
+    const unsigned want = colour == 2 ? 2 : 3;
+    uint8_t made[WA_PACKS] = {0};
+    unsigned n = 0, pack = 0;
+    for (unsigned id = 1; id < 2000; ++id) {
+        const unsigned book = book_of[id];
+        for (unsigned i = 0; book && i < WA_PACKS; ++i) if (made[i] < want && dn_in(wa_pack + i, book)) ++made[i];
+    }
+    for (unsigned i = 0; i < WA_PACKS; ++i) if (wa_pack[i].colour == colour && made[i] == want && !rush_spin(++n)) pack = i + 1;
+    if (!pack) return 0;
+    *g = (RushGift){RG_BOOKS, 0, {(uint16_t)pack}, {1}};
+    for (unsigned k = 1; k <= want; ++k) for (unsigned ours = 2; ours-- && !g->item[k];) {
+        unsigned m = 0, one = 0;
+        for (unsigned id = 1; id < (ours ? 1000u : 2000u); ++id) {
+            if (id == g->item[1] || id == g->item[2] || !dn_in(wa_pack + pack - 1, book_of[id])) continue;
+            if ((!ours || dn_worn_by_us(id)) && !rush_spin(++m)) one = id;
+        }
+        g->item[k] = (uint16_t)one;
+    }
+    return g->item[want] != 0;
+}
 static void dn_unpack(const RushGift *g) {
     const WaPack *w = wa_pack + g->item[0] - 1;
-    pd.stand.packs |= 1u << (g->item[0] - 1);
-    for (unsigned i = 0; i < WA_BOOKS; ++i) if (w->book[i] && !rg_owned(w->book[i])) rg_give(w->book[i], 1);
-    for (unsigned i = 1; i < 3; ++i) if (g->item[i]) rg_give(g->item[i], 1);
-    rush_log("Rush: Deneb: pack %u, with %u and %u.", g->item[0], g->item[1], g->item[2]);
+    if (!g->count[0]) {
+        pd.stand.packs |= 1u << (g->item[0] - 1);
+        for (unsigned i = 0; i < WA_BOOKS; ++i) if (w->book[i] && !rg_owned(w->book[i])) rg_give(w->book[i], 1);
+    }
+    for (unsigned i = 1; i < 4; ++i) if (g->item[i]) rg_give(g->item[i], 1);
+    rush_log("Rush: Deneb: %s %u, with %u, %u and %u.", g->count[0] ? "bundle" : "pack", g->item[0], g->item[1], g->item[2], g->item[3]);
 }
 
 /* ---- what lies under the cards ---- */
-/* A famous piece that no shop has, for somebody in the army, and not one that is there already. */
-static int dn_famous(RushGift *g) {
+/* Green: full sets. What one soldier puts on by themselves at this level, a +1 where there is one the class can wear: weapon and shield, head, body,
+ * arms, legs. No accessories, and nothing at all for the large ones. At a level at which the class has nothing for its weapon skill yet
+ * it is the weapon of the level before. Returns how many pieces, the weapon first. */
+static unsigned dn_set(const uint8_t *ch, unsigned level, uint16_t set[RG_SLOTS]) {
+    static _Alignas(16) uint8_t copy[RG_CORE];
+    unsigned n = 0, armed = 0;
+    uint16_t cloth[RG_SLOTS];
+    unsigned cloths = 0;
+    for (unsigned at = level; at && !armed; --at) {
+        memcpy(copy, ch, RG_CORE);
+        memset(copy + 0x54, 0, 14);
+        copy[0x4a] = (uint8_t)at;
+        copy[0x115] = 0;
+        ((void (*)(void *, const void *))COOP_ENGINE(0x4444d0))(copy, NULL);
+        for (unsigned slot = 0; slot < 2; ++slot) { const uint8_t *row = rg_arm(re_u16(copy + 0x54 + 2 * slot)); armed |= row && rd_is_weapon(row[2]) && rg_trained(ch, row[2]); }
+        for (unsigned slot = 0; slot < RG_SLOTS; ++slot) {
+            const unsigned id = re_u16(copy + 0x54 + 2 * slot), plus = rg_better(id);
+            const uint8_t *row = rg_arm(id);
+            if (!row || !row[2] || row[2] >= 29 || (slot < 2 ? !armed || (rd_is_weapon(row[2]) && !rg_trained(ch, row[2])) : at != level)) continue;
+            const uint16_t best = (uint16_t)(plus && (((unsigned (*)(unsigned, unsigned))COOP_ENGINE(0x336050))(plus, ch[0x49]) & 0xff) ? plus : id);
+            if (slot > 1) cloth[cloths++] = best;
+            else if (n && !rd_is_weapon(rg_arm(set[0])[2])) { set[n++] = set[0]; set[0] = best; }
+            else set[n++] = best;
+        }
+        if (at == level && !cloths && !armed) return 0;                              /* a beast: the levels below give it nothing either */
+    }
+    for (unsigned i = 0; i < cloths && n < RG_SLOTS; ++i) set[n++] = cloth[i];
+    return armed ? n : 0;
+}
+/* The level of the best gear in the shops at this stock. */
+static unsigned dn_gear_level(unsigned stock) {
+    unsigned best = 0;
+    for (unsigned i = 0; i < rush_data.n_shelf; ++i) {
+        const uint8_t *row = rush_data.shelf[i][1] <= stock ? rg_arm(rush_data.shelf[i][0]) : NULL;
+        if (row && row[2] && row[2] < 29) best = max(best, (unsigned)row[0x60]);
+    }
+    return best;
+}
+/* The level of a piece; a +1 has the level of its plain form, so that nobody is behind for want of a +1 alone. */
+static unsigned dn_level(unsigned id) { const uint8_t *row = rg_arm(id > 1 && rg_better(id - 1) == id ? id - 1 : id); return row ? row[0x60] : 0; }
+/* How far behind these pieces somebody is: levels, for every piece that is above what they wear in its kind of place and does not lie in the bag. */
+static unsigned dn_behind(const uint8_t *ch, const uint16_t *set, unsigned n, unsigned *pieces) {
+    unsigned sum = 0;
+    *pieces = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        const uint8_t *row = rg_arm(set[i]);
+        const unsigned level = dn_level(set[i]);
+        unsigned has = 0;
+        for (unsigned k = 0; k < 7; ++k) {
+            const unsigned id = re_u16(ch + 0x54 + 2 * k);
+            const uint8_t *worn = rg_arm(id);
+            if (worn && (worn[2] == row[2] || (rd_is_weapon(worn[2]) && rd_is_weapon(row[2])))) has = max(has, dn_level(id) + 1u);
+        }
+        if (level < has || rg_owned(set[i]) > rg_in_use(set[i])) continue;
+        sum += level + 1u - has;
+        ++*pieces;
+    }
+    return sum;
+}
+/* One full set (the user, 28 December 2026), for whoever is furthest behind the shops, or the next level where nobody is. It is never worth less than
+ * the price of the card: early on, when the shops have nothing as dear, it is gear of the levels after that. With luck one step up. */
+static int dn_sets(const RushRecord *run, RushGift *g, int luck) {
+    enum { WORTH = 10000 };
+    uint8_t order[RUSH_PLACES];
+    uint16_t set[RG_SLOTS];
+    const unsigned army = rg_shuffle(order);
+    for (unsigned stock = rush_stock(run), was = 0; stock <= RUSH_SHELVES; ++stock) {
+        const unsigned level = dn_gear_level(stock);
+        unsigned most = 0, who = 0, pieces;
+        if (level <= was) continue;
+        was = level;
+        for (unsigned u = 0; u < army; ++u) {
+            const uint8_t *ch = mm_base + RUSH_ARMY + order[u] * RUSH_SOLDIER + 0x40;
+            const unsigned sum = dn_behind(ch, set, dn_set(ch, level, set), &pieces);
+            if (pieces > 1 && sum > most) { most = sum; who = order[u] + 1u; }
+        }
+        if (!who) continue;
+        for (unsigned more = stock, had = 0, up = luck != 0; more <= RUSH_SHELVES; ++more) {
+            const unsigned at = dn_gear_level(more);
+            unsigned worth = 0;
+            if (at <= had) continue;
+            had = at;
+            for (unsigned i = dn_set(mm_base + RUSH_ARMY + (who - 1) * RUSH_SOLDIER + 0x40, at, set); i--;) worth += re_u16(rg_arm(set[i]) + 0x64);
+            if (worth < WORTH) continue;
+            if (up) { up = 0; continue; }
+            *g = (RushGift){RG_SETS, luck ? 2 : 1, {set[0]}, {(uint8_t)who, 0, 0, (uint8_t)at}};
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+/* Such a set as it was drawn: nothing changes in the army while she waits. */
+static unsigned dn_set_of(const RushGift *g, uint16_t set[RG_SLOTS]) { return dn_set(mm_base + RUSH_ARMY + (g->count[0] - 1u) * RUSH_SOLDIER + 0x40, g->count[3], set); }
+/* A piece out of one of her lists for somebody in the army, and not one that is there already nor `but`; 0: there is none. First the kind of piece, each as
+ * often as the next, then the piece: otherwise it would be one more shield, or a robe for one more element. */
+static unsigned dn_pick(unsigned list, uint8_t *who, unsigned but) {
     uint8_t order[RUSH_PLACES];
     const unsigned army = rg_shuffle(order);
     for (unsigned u = 0; u < army; ++u) {
         const uint8_t *ch = mm_base + RUSH_ARMY + order[u] * RUSH_SOLDIER + 0x40;
-        unsigned n = 0;
-        for (unsigned i = 0; i < WA_VAULT; ++i)
-            if (!rg_owned(wa_vault[i]) && dn_wears(ch, wa_vault[i]) && !rush_spin(++n)) *g = (RushGift){RG_GEAR, 3, {wa_vault[i]}, {1, (uint8_t)(order[u] + 1)}};
-        if (n) return 1;
+        unsigned of[32] = {0}, one[32], kinds = 0, kind = 0;
+        for (unsigned i = 0; i < wa_gear[list].n; ++i) {
+            const unsigned id = wa_gear[list].item[i];
+            if (id == but || rg_owned(id) || !dn_wears(ch, id)) continue;
+            const unsigned k = rg_arm(id)[2] & 31;
+            if (!rush_spin(++of[k])) one[k] = id;
+        }
+        for (unsigned k = 0; k < 32; ++k) if (of[k] && !rush_spin(++kinds)) kind = k;
+        if (kinds) { *who = (uint8_t)(order[u] + 1); return one[kind]; }
     }
     return 0;
 }
+/* Is this earring for a kind of weapon somebody in the army uses? */
+static int dn_uses(unsigned id) {
+    for (unsigned i = 0; i < RUSH_PLACES; ++i) {
+        const uint8_t *soldier = mm_base + RUSH_ARMY + i * RUSH_SOLDIER;
+        for (unsigned k = 0; soldier[0] && k < 4; ++k) if (re_u16(soldier + 0x40 + 0xc0 + 6 * k) == rg_arm(id)[0x4c]) return 1;
+    }
+    return 0;
+}
+/* Any accessory of this list that is neither owned nor among these; earrings for the army's own weapons first. Everybody can wear every one. */
+static unsigned dn_charm(unsigned list, const uint16_t *have, unsigned n) {
+    for (unsigned ours = list == WA_EARRINGS ? 2 : 1; ours--;) {
+        unsigned many = 0, one = 0;
+        for (unsigned i = 0; i < wa_gear[list].n; ++i) {
+            const unsigned id = wa_gear[list].item[i];
+            int there = rg_owned(id) != 0 || (ours && !dn_uses(id));
+            for (unsigned k = 0; k < n; ++k) there |= have[k] == id;
+            if (!there && !rush_spin(++many)) one = id;
+        }
+        if (one) return one;
+    }
+    return 0;
+}
+static unsigned dn_plain_charm(const uint16_t *have, unsigned n) {
+    const unsigned first = rush_spin(2) ? WA_RINGS : WA_CHOKERS, id = dn_charm(first, have, n);
+    return id ? id : dn_charm(first == WA_RINGS ? WA_CHOKERS : WA_RINGS, have, n);
+}
+/* Two accessories, written from piece[0] on; 0: there are none. Rings and chokers; one ring that lets its wearer float, fly or teleport and one of
+ * those; or two earrings, each of which makes one kind of weapon stronger. */
+enum { DN_PLAIN, DN_GREAT, DN_EARRINGS };
+static int dn_two_charms(uint16_t piece[2], unsigned what) {
+    piece[0] = (uint16_t)(what == DN_PLAIN ? dn_plain_charm(NULL, 0) : dn_charm(what == DN_GREAT ? WA_WINGS : WA_EARRINGS, NULL, 0));
+    piece[1] = (uint16_t)(what == DN_EARRINGS ? dn_charm(WA_EARRINGS, piece, 1) : dn_plain_charm(piece, 1));
+    if (piece[0] && piece[1]) return 1;
+    piece[0] = piece[1] = 0;
+    return 0;
+}
+/* The loose pieces of a card. */
+static unsigned dn_pieces(const RushGift *g, uint16_t piece[4]) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < 4; ++i) if (g->item[i]) piece[n++] = g->item[i];
+    return n;
+}
+/* Blue: a weapon from just below the legendaries, and with it, each for itself, a piece of armor, one time in four another weapon, or, rarely, two
+ * accessories, one of which lets its wearer float, fly or teleport. With luck a weapon or the armor is a legendary. */
+static int dn_pair(RushGift *g, int luck) {
+    uint16_t two[2] = {0};
+    const unsigned what = rush_spin(20), charms = what < 2 && dn_two_charms(two, DN_GREAT), arms = what >= 2 && what < 7, great = !luck ? 2 : charms ? 0 : rush_spin(2);
+    *g = (RushGift){RG_PAIR, luck ? 3 : 2, {0}, {0}};
+    for (unsigned i = 0; i < 2; ++i) {
+        const unsigned cloth = i && !arms, but = g->item[0];
+        if (i && charms) {
+            g->item[1] = two[0];
+            g->item[2] = two[1];
+            return 1;
+        }
+        if (i == great) g->item[i] = (uint16_t)dn_pick(cloth ? WA_GOLD_CLOTHES : WA_GOLD_ARMS, g->count + i, but);
+        if (!g->item[i]) g->item[i] = (uint16_t)dn_pick(cloth ? WA_BLUE_CLOTHES : WA_BLUE_ARMS, g->count + i, but);
+        if (!g->item[i] && i) g->item[i] = (uint16_t)dn_pick(cloth ? WA_BLUE_ARMS : WA_BLUE_CLOTHES, g->count + i, but);
+        if (!g->item[i]) return 0;
+    }
+    return 1;
+}
+/* Gold: a legendary, three times out of four a weapon. One time in five it is the best of the accessories instead: the Crest of Fire (one of three,
+ * as long as nobody has it) or two earrings. With luck the arms of one of the Twelve Heavenly Generals. */
+static int dn_famous(RushGift *g, int luck) {
+    const unsigned first = rush_spin(4) ? WA_GOLD_ARMS : WA_GOLD_CLOTHES;
+    *g = (RushGift){RG_GEAR, 3, {0}, {1}};
+    if (luck) g->item[0] = (uint16_t)dn_pick(WA_GENERALS, g->count + 1, 0);
+    else if (!rush_spin(5)) {
+        if (!rush_spin(3)) g->item[0] = (uint16_t)dn_pick(WA_CREST, g->count + 1, 0);
+        if (!g->item[0]) {
+            RushGift two = {RG_PAIR, 3, {0}, {0}};
+            if (dn_two_charms(two.item, DN_EARRINGS)) { *g = two; return 1; }
+        }
+    }
+    if (!g->item[0]) g->item[0] = (uint16_t)dn_pick(first, g->count + 1, 0);
+    if (!g->item[0]) g->item[0] = (uint16_t)dn_pick(first == WA_GOLD_ARMS ? WA_GOLD_CLOTHES : WA_GOLD_ARMS, g->count + 1, 0);
+    return g->item[0] != 0;
+}
+/* What a spell is: the school (one of the eight elements, draconic, necromancy, ninjutsu, dances, songs) and its family, which is the same for
+ * Deadshot III and Vulcan Lance III. */
+static unsigned dn_school(unsigned id, unsigned *family) {
+    const EsTable fx = es_table(0xd68348, 0x92);
+    const uint8_t *book = rg_good(id), *e = book && fx.rows && re_u16(book + 4) < fx.count ? fx.rows + re_u16(book + 4) * fx.stride : NULL;
+    *family = e ? re_u16(e + 0x90) : 0;
+    return e ? e[2] : 0;
+}
+/* The spells of a colour: good ones; strong ones and the lower end of the great ones; the greatest. */
+static unsigned dn_scrolls_of(unsigned colour, uint16_t pool[128]) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < wa_spell[colour + 1].n; ++i) {
+        int fine = 0;
+        for (unsigned k = 0; colour == 2 && k < sizeof wa_fine / sizeof *wa_fine; ++k) fine |= wa_fine[k] == wa_spell[3].item[i];
+        if (!fine && n < 128) pool[n++] = wa_spell[colour + 1].item[i];
+    }
+    for (unsigned k = 0; colour == 1 && k < sizeof wa_fine / sizeof *wa_fine; ++k) if (n < 128) pool[n++] = wa_fine[k];
+    return n;
+}
+/* One of them that nobody has, no shop sells and that is of another school and another family than those already on the card. now: for somebody in
+ * the army; otherwise one that none of them can cast, for whoever joins later. who: army place + 1; level: at which that class learns it. */
+static unsigned dn_scroll(const RushRecord *run, const RushGift *g, unsigned colour, int now, uint8_t *who, uint8_t *level) {
+    const EsTable jobs = es_table(0xd68338, 0x52), fx = es_table(0xd68348, 0x92), sets = es_table(0xd68350, 1);
+    uint16_t pool[128];
+    uint8_t order[RUSH_PLACES];
+    const unsigned army = rg_shuffle(order), n = dn_scrolls_of(colour, pool);
+    if (!jobs.rows || !fx.rows || !sets.rows) return 0;
+    unsigned kept = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned family, other;
+        const unsigned school = dn_school(pool[i], &family);
+        int out = !school || rg_owned(pool[i]) || rg_sold(run, pool[i]);
+        for (unsigned k = 0; k < 4 && !out; ++k) if (g->item[k]) out = dn_school(g->item[k], &other) == school || other == family;
+        if (!out) pool[kept++] = pool[i];
+    }
+    unsigned many = 0, one = 0;
+    for (unsigned i = 0; i < kept && !now; ++i) {
+        int cast = 0;
+        for (unsigned u = 0; u < army && !cast; ++u) cast = rg_spell_level((mm_base + RUSH_ARMY + order[u] * RUSH_SOLDIER + 0x40)[0x49], rg_good(pool[i]), &jobs, &fx, &sets) != 0;
+        if (!cast && !rush_spin(++many)) one = pool[i];
+    }
+    for (unsigned u = 0; u < army && now && !one; ++u)
+        for (unsigned i = 0; i < kept; ++i) {
+            const unsigned at = rg_spell_level((mm_base + RUSH_ARMY + order[u] * RUSH_SOLDIER + 0x40)[0x49], rg_good(pool[i]), &jobs, &fx, &sets);
+            if (at && !rush_spin(++many)) { one = pool[i]; *who = (uint8_t)(order[u] + 1); *level = (uint8_t)at; }
+        }
+    return one;
+}
+/* Spells (the user, 28 December 2026: "keep spells to two or rarely three or a legendary one off", and no three ninjutsu for a lone ninja). Green
+ * and blue: two, one time in eight three, each of another kind. The first one is for somebody in the army, the second one as often as not, the third
+ * one for later. With luck the first one is from the next colour. Gold: one of the greatest, for somebody in the army. */
+static int dn_scrolls(const RushRecord *run, RushGift *g, unsigned colour, int luck) {
+    uint8_t who = 0, level = 0;
+    const unsigned want = rush_spin(8) ? 2 : 3;
+    *g = (RushGift){RG_SCROLLS, (uint8_t)(colour + 1), {0}, {0}};
+    unsigned id = luck && colour < 2 ? dn_scroll(run, g, colour + 1, 1, &who, &level) : 0;
+    if (id) ++g->tier; else id = dn_scroll(run, g, colour, 1, &who, &level);
+    if (!id) return 0;
+    if (colour == 2) { *g = (RushGift){RG_SPELL, 3, {(uint16_t)id}, {1, who, level}}; return 1; }
+    g->item[0] = (uint16_t)id;
+    g->count[0] = who;
+    for (unsigned i = 1; i < want; ++i) {
+        const int now = i == 1 && rush_spin(2);
+        for (unsigned turn = 0; turn < 2 && !g->item[i]; ++turn) {
+            who = 0;
+            g->item[i] = (uint16_t)dn_scroll(run, g, colour, now ^ (int)turn, &who, &level);
+            g->count[i] = who;
+        }
+        if (!g->item[i]) return i > 1;
+    }
+    return 1;
+}
 /* The next level of the shops belongs to one colour alone. */
 static unsigned dn_shade(unsigned level) { return level <= 4 ? 0 : level <= 8 ? 1 : 2; }
-/* Soldiers, shop levels and packs come twice as often as gear and spells, and three times as often again where the player is
- * behind. What nobody has a use for does not come. 0: this colour has nothing. */
+/* The user's own table, for gold since 27 December 2026 and for all three since the 28th: one row while the next level of the shops has another
+ * colour, one where it has this one. What nobody has a use for does not come, the rest share its part. 0: this colour has nothing. */
+/* Green: a full set of gear, one time in four two accessories. */
+static int dn_green(const RushRecord *run, RushGift *g, int luck) {
+    const int charms = !rush_spin(4);
+    if (!charms && ((luck && dn_sets(run, g, 1)) || dn_sets(run, g, 0))) return 1;
+    *g = (RushGift){RG_PAIR, luck ? 2 : 1, {0}, {0}};
+    if (luck && dn_two_charms(g->item, DN_GREAT)) return 1;
+    g->tier = 1;
+    return dn_two_charms(g->item, DN_PLAIN) || (charms && dn_sets(run, g, 0));
+}
 static int dn_draw(const RushRecord *run, unsigned colour, RushGift *g) {
-    enum { BEHIND = 3, LUCK = 10 };
-    unsigned often[RG_KINDS] = {0}, army = 0, packs = 0;
-    const unsigned next = rush_stock(run) + 1, tier = colour + 1;
+    enum { LUCK = 10 };
+    unsigned often[RG_KINDS] = {0}, army = 0;
+    static const uint8_t share[2][RG_KINDS] = {{[RG_UNIT] = 10, [RG_GEAR] = 30, [RG_SPELL] = 30, [RG_BOOKS] = 30}, {[RG_UNIT] = 10, [RG_GEAR] = 30, [RG_SPELL] = 25, [RG_BOOKS] = 25, [RG_SHOP] = 20}};
+    const unsigned next = rush_stock(run) + 1;
+    const int fresh = dn_packs(run, colour);
     for (unsigned i = 0; i < RUSH_PLACES; ++i) army += mm_base[RUSH_ARMY + i * RUSH_SOLDIER] != 0;
-    for (unsigned i = 0; i < WA_PACKS; ++i) packs += pd.stand.packs >> i & 1;
-    if (army < RUSH_UNITS && !run->due && !run->show && rush_tier_left(colour + 2)) often[RG_UNIT] = army < rush_places(run->won) ? 2 * BEHIND : 2;
-    if (next <= RUSH_SHELVES && dn_shade(next) == colour) often[RG_SHOP] = run->shelves < run->won / 8 ? 2 * BEHIND : 2;
-    if (dn_packs(run, colour)) often[RG_BOOKS] = packs < run->won / 6u ? 2 * BEHIND : 2;
-    often[RG_GEAR] = often[RG_SPELL] = 1;
+    const uint8_t *row = share[next <= RUSH_SHELVES && dn_shade(next) == colour];
+    for (unsigned i = 0; i < RG_KINDS; ++i) often[i] = row[i];
+    if (army >= RUSH_UNITS || run->due || run->show || !rush_tier_left(colour + 2)) often[RG_UNIT] = 0;
     for (;;) {
         unsigned sum = 0, kind = 0;
         for (unsigned i = 0; i < RG_KINDS; ++i) sum += often[i];
@@ -184,9 +482,9 @@ static int dn_draw(const RushRecord *run, unsigned colour, RushGift *g) {
         const int luck = !rush_spin(LUCK);
         if (kind == RG_UNIT) { *g = (RushGift){RG_UNIT, (uint8_t)(colour + 2), {0}, {0}}; return 1; }
         if (kind == RG_SHOP && rg_shelf(g, next)) return 1;
-        if (kind == RG_BOOKS && dn_pack(run, g, colour)) return 1;
-        if (kind == RG_GEAR && (colour == 2 ? dn_famous(g) : (luck && rg_gear(g, tier + 1)) || rg_gear(g, tier))) return 1;
-        if (kind == RG_SPELL && ((luck && tier < WA_TIERS && rg_spell(run, g, tier + 1)) || rg_spell(run, g, tier))) return 1;
+        if (kind == RG_BOOKS && (fresh ? dn_pack(run, g, colour) : dn_bundle(g, colour))) return 1;
+        if (kind == RG_GEAR && (colour == 2 ? dn_famous(g, luck) : colour ? dn_pair(g, luck) : dn_green(run, g, luck))) return 1;
+        if (kind == RG_SPELL && dn_scrolls(run, g, colour, luck)) return 1;
     }
 }
 /* The dice of this run and this victory: after a reload the same cards lie there. */
@@ -198,15 +496,40 @@ static void dn_borrow_dice(const RushRecord *run, unsigned salt) {
     if (!rush_dice) rush_dice = 1;
     for (unsigned i = 0; i < 8; ++i) rush_spin(0);
 }
+/* What the game says about the first two. */
+static void dn_told(const RushGift *g, RushOffer *o) {
+    for (unsigned i = 0; i < 2; ++i) {
+        const char *help = ((const char *(*)(unsigned))COOP_ENGINE(0x336750))(g->item[i]);
+        if (help && mm_readable(help, 1)) rl_plain(i ? o->more : o->help, 256, help);
+    }
+}
 static void dn_show(const RushGift *g, unsigned colour, RushOffer *o) {
     if (g->kind == RG_BOOKS) {
         const WaPack *w = wa_pack + g->item[0] - 1;
         memset(o, 0, sizeof *o);
         o->kind = RG_BOOKS;
-        for (unsigned i = 0; i < WA_BOOKS; ++i) o->count[0] += w->book[i] != 0;
-        o->thing[o->things++] = rg_thing(w->book[0]);
-        for (unsigned i = 1; i < 3; ++i) if (g->item[i]) o->thing[o->things++] = rg_thing(g->item[i]);
+        for (unsigned i = 0; i < WA_BOOKS && !g->count[0]; ++i) o->count[0] += w->book[i] != 0;
+        if (!g->count[0]) o->thing[o->things++] = rg_thing(w->book[0]);
+        for (unsigned i = 1; i < 4; ++i) if (g->item[i]) o->thing[o->things++] = rg_thing(g->item[i]);
         wcsncpy(o->help, w->name, 255);
+    } else if (g->kind == RG_SETS) {
+        memset(o, 0, sizeof *o);
+        uint16_t set[RG_SLOTS];
+        o->kind = RG_SETS; o->tier = g->tier; o->things = 1;
+        o->parts = (uint8_t)dn_set_of(g, set);
+        for (unsigned i = 0; i < o->parts; ++i) o->set[i] = rg_thing(set[i]);
+        o->thing[0] = o->set[0];
+    } else if (g->kind == RG_PAIR) {
+        const uint8_t *first = rg_arm(g->item[0]);
+        memset(o, 0, sizeof *o);
+        o->kind = RG_PAIR; o->tier = g->tier;
+        if (first && first[2] == 29) dn_told(g, o);
+        for (unsigned i = 0; i < 4 && g->item[i]; ++i) o->thing[o->things++] = rg_thing(g->item[i]);
+    } else if (g->kind == RG_SCROLLS) {
+        memset(o, 0, sizeof *o);
+        o->kind = RG_SCROLLS; o->tier = g->tier;
+        dn_told(g, o);
+        for (unsigned i = 0; i < 4 && g->item[i]; ++i) o->thing[o->things++] = rg_thing(g->item[i]);
     } else rg_show(g, o);
     o->shine = (uint8_t)(colour + 1);
 }
@@ -310,13 +633,20 @@ static void dn_open(RushRecord *run) {
     dn.heard = rush.ui.stand.over;
     rush_log(there ? "Rush: Deneb's Emporium." : "Rush: Deneb's Emporium, nothing left.");
 }
+/* Everything the card shows goes into the bag. */
+static void dn_dress(const RushGift *g) {
+    uint16_t set[RG_SLOTS] = {0};
+    const unsigned n = g->kind == RG_SETS ? dn_set_of(g, set) : dn_pieces(g, set);
+    for (unsigned i = 0; i < n; ++i) rg_give(set[i], 1);
+    rush_log("Rush: Deneb: in the bag: %u %u %u %u %u %u.", set[0], n > 1 ? set[1] : 0, n > 2 ? set[2] : 0, n > 3 ? set[3] : 0, n > 4 ? set[4] : 0, n > 5 ? set[5] : 0);
+}
 static void dn_buy(RushRecord *run, unsigned k) {
     const RushGift *g = dn.gift + k;
     dn_borrow_dice(run, 1 + k);                                                      /* kept until the scene is over: whoever comes is drawn with them */
     rg_money(-(int)sd_price[k]);
     if (run->bought < 255) ++run->bought;
     pd.stand.bought_at = (uint16_t)(run->won + 1u);
-    if (g->kind == RG_BOOKS) dn_unpack(g); else rg_hand_over(run, g);
+    if (g->kind == RG_BOOKS) dn_unpack(g); else if (g->kind > RG_BOOKS) dn_dress(g); else rg_hand_over(run, g);
     if (g->kind == RG_UNIT) rush_line_up_shades(g, 1);
     const unsigned left = dn_goth();
     rush_log("Rush: Deneb sold card %u, her number %u: kind %u, tier %u, %u.", k + 1, run->bought, g->kind, g->tier, g->item[0]);
@@ -337,11 +667,11 @@ static void dn_step_sold(RushRecord *run, const RushStand *s, uint64_t now) {
     if (dn.stage < 1) { dn.stage = 1; dn_buy(run, k); rush_sound(2); }
     rush_counter(since >= SP_COINS && since < SP_PAID);
     if (dn.stage < 2 && since >= SP_PAID) { dn.stage = 2; rush_sound(9); }
-    if (dn.stage < 3 && since >= CS_TURN - 420) { dn.stage = 3; rush_sound(0x3c); }
+    if (dn.stage < 3 && since >= CS_TURN - 420) { dn.stage = 3; if (!k) rush_sound(RS_AWARD); }
     if (dn.stage < 4 && since >= CS_TURN + CH_TURN / 2) {
         dn.stage = 4;
-        rush_sound(k ? RS_BEAT : 9);
-        dn_tell(g->kind == RG_UNIT ? DL_RECRUIT : g->kind == RG_BOOKS ? DL_RECIPES : g->kind == RG_SHOP ? DL_HERE : DL_CARE, -1);
+        rush_sound(k ? RS_AWARD : 9);
+        dn_tell(g->kind == RG_UNIT ? DL_RECRUIT : g->kind == RG_BOOKS && !g->count[0] ? DL_RECIPES : g->kind == RG_SHOP ? DL_HERE : DL_CARE, -1);
     }
     if (rush.ui.choice) {
         if (!rush.ui.taken) return;
@@ -393,8 +723,7 @@ static int dn_step_stand(RushRecord *run) {
     if (!dn.greeted && t >= SD_HELLO) { dn.greeted = 1; dn_tell(DL_HELLO, -1); }
     if (s.none) { if (!dn.told && t >= SD_NOTHING) { dn.told = 1; dn_tell(DL_SOLD_OUT, -1); } dn_speak(now); return 1; }
     if (!dn.lid && t >= SD_LID) { dn.lid = 1; rush_sound(2); }
-    if (landed > dn.landed) rush_sound(landed == sd_landed(&s, 99999) ? RS_BEAT : 1);
-    else if (s.over != dn.heard) rush_sound(1);
+    if (landed > dn.landed || s.over != dn.heard) rush_sound(1);
     if (s.asked && s.asked != dn.asked) { rush_sound(2); dn_tell(DL_AGREED, sd_price[s.asked - 1]); }
     if (did & DN_CANCELLED) { rush_sound(3); dn_tell(DL_CHANGED, -1); }
     if (did & DN_POOR) { rush_sound(3); dn_tell(DL_POOR, -1); }

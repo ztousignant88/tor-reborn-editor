@@ -5,7 +5,7 @@
 static struct { unsigned open, over; uint8_t set[OP_SETS]; ID3D11ShaderResourceView *art; } oq;
 static void oq_release(void) { RR_RELEASE(oq.art); oq.open = 0; }
 static const wchar_t *oq_label(const RushOptions *o, unsigned row) {
-    static const wchar_t *const label[OP_SETS] = {L"Rivals", L"Rival frequency", L"Throw units", L"AI Plus", L"Enemy archers shoot downhill", L"Upgraded Generics", L"Palace: always a Nightmare", L"Legendary start", L"Unlimited battle rolls"};
+    static const wchar_t *const label[OP_SETS] = {L"Rivals", L"Rival frequency", L"Throw units", L"AI Plus", L"Enemy archers shoot downhill", L"Upgraded Generics", L"Random Music", L"Palace: always a Nightmare", L"Legendary start", L"Unlimited battle rolls"};
     return row < OP_SETS ? label[row] : o->word[OPW_BACK];
 }
 static const wchar_t *oq_help(const RushOptions *o) {
@@ -16,8 +16,9 @@ static const wchar_t *oq_help(const RushOptions *o) {
         {L"As in the original game: the AI sees no use in spells and skills that cause conditions.", L"The AI gives spells and skills that cause conditions their full worth, and uses them."},
         {L"Enemy archers keep to their usual range.", L"Enemy archers also hit targets below them beyond their usual range, if the arrow gets there."},
         {L"Upgraded classes such as Gladiator, Night Crow or Titan are only met as enemies.", L"New units can also be of an upgraded class, from Gladiator and Night Crow to Phoenix and Titan."},
-        {L"The Palace of the Dead offers Dares and Ordeals, and a Nightmare one time in three.", L"The Palace of the Dead always offers one of each: a Dare, an Ordeal and a Nightmare."},
-        {L"The first unit of a new casual run is rolled from all four tiers.", L"The first unit of a new casual run is always a Legendary one."},
+        {L"A new run begins with the usual song of the Rush Mode screen.", L"Every new run gets its own song at random. You can still change it in the Warren Report."},
+        {L"The Palace of the Dead offers Dares and Ordeals, and a Nightmare one time in three.", L"In a casual run the Palace of the Dead always offers one of each: a Dare, an Ordeal and a Nightmare."},
+        {L"The first unit of a new casual run is a true random roll.", L"The first unit of a new casual run is always a Legendary one."},
         {L"In a casual run you can ask for three new battles three times after each victory.", L"In a casual run you can ask for three new battles as often as you like."}};
     if (o->over >= OP_SETS) return L"Return to the menu.";
     return o->can[o->over] ? help[o->over][o->set[o->over] != 0] : L"This part of the mod could not be put in place. Check menu-mods.log.";

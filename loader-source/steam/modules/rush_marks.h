@@ -67,8 +67,9 @@ static int rm_came_as(unsigned sheet, unsigned job) {
 }
 /* The figure beside a class in the window. The game has one for each class of its list, and none for a former boss's class.
  * Somebody with a sprite of their own keeps it in every class, so beside a class that belongs to single people stands that
- * very sprite: Vyce as the Hanged Man looks like Vyce as the Hanged Man. The same for Templars, and for the upgraded soldiers in
- * their own colours beside every class. It is read from the player's game (rush_body.h) and
+ * very sprite: Vyce as the Hanged Man looks like Vyce as the Hanged Man. The same for Templars, and for the dark humans in
+ * their own colours beside every class. An upgraded soldier who takes the ordinary classes (the Crimson Uhlan, the beast people) is
+ * like somebody with a name (the user, 28 December 2026): the class's own figure beside each of them, although they keep their look. It is read from the player's game (rush_body.h) and
  * cut the way the game has cut its own figures: 68 by 128 dots, 32 left of the foot and 108 above it. Whoever is wider has 96 dots,
  * and the large beasts are made smaller until they fit.
  * The window keeps the number of a picture in one byte, and the game's end at 110. Those from RM_FIGURES on are ours. */
@@ -80,7 +81,9 @@ static int rm_figure(unsigned job, const uint8_t *unit, int picture) {
     if (picture < 0 || job >= rush_data.n_classes || sheet >= rush_data.n_sheets || (!upgraded && (job < RM_OWN || rush_own_look(job)))) return picture;
     const RushSheet *s = rush_data.sheets + sheet;
     const RushClass *k = rush_data.classes + job;
-    unsigned actor = s->actor, family = s->family, palette = s->palette;
+    const int common = upgraded && s->actor && job != upgraded;
+    if (common && picture) return picture;                   /* 0: the game has none, for a dragon */
+    unsigned actor = common ? 0 : s->actor, family = s->family, palette = s->palette;
     if (!actor) {                                            /* the look of the class, as on the field */
         if (!upgraded && !rm_templar(job)) return picture;
         actor = ((int (*)(const void *))COOP_ENGINE(0x333440))(unit) == 1 && k->female ? k->female : k->male;

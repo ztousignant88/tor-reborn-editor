@@ -19,6 +19,7 @@ static struct {
     IrNote note; int slot, alive, none;                      /* what the title menu found; -1: nothing. none: no run goes on, as far as the list or the last save says */
     unsigned load; uint64_t time;                            /* Continue was chosen: slot + 1, and the hour the list has for it */
     unsigned panels, ends, gone; uint32_t panel;             /* panel: the number of the save it tells of, + 1 */
+    SlNote casual;                                           /* the save the same panel tells of in the menu of a casual run */
     uint32_t sum; uint64_t wrote, since;                     /* of what was saved last, and when; since when something waits for a save */
     unsigned wish, tell, then, stage;                        /* save soon; and say so; what comes once it is written: IR_*; 1 to be written, 2 on its way */
     RushUnit unit[RUSH_UNITS]; unsigned units, lost;         /* who was there when the battle began; it was lost */
@@ -59,13 +60,9 @@ static int ir_sign(IrNote *n, const RushUnit *unit, unsigned shown, unsigned arm
     n->fallen = (uint8_t)min(ir.units && pd.iron.over ? ir.buried + (unsigned)__builtin_popcount(ir.fell) : ir_graves(), 255u);
     n->flags = (uint8_t)((pd.iron.over ? IR_OVER : 0) | (rush.phase ? IR_BATTLE : 0) | (qs_worth() ? IR_QUICK : 0));
     if (!shown) return 1;
-    char name[128] = "";
     n->level = unit[0].level; n->job = unit[0].job; n->her = unit[0].sex != 0;
     for (unsigned i = 0; i < shown && i < RUSH_UNITS; ++i) n->look[i] = (RushLook){unit[i].actor, unit[i].family, unit[i].palette};
-    if (!WideCharToMultiByte(CP_UTF8, 0, unit[0].name, -1, name, sizeof name, NULL, NULL)) name[0] = 0;
-    size_t length = strlen(name);
-    if (length > sizeof n->name - 1) for (length = sizeof n->name - 1; length && (name[length] & 0xc0) == 0x80;) --length;       /* a whole letter */
-    memcpy(n->name, name, length);
+    sl_name(n->name, sizeof n->name, unit[0].name);
     return 1;
 }
 static void ir_seen(const IrNote *n) {                     /* on the thread that reads the files */
@@ -126,7 +123,7 @@ static int ir_restore(unsigned army, const uint8_t jobs[256]) {
     for (unsigned i = 0; i < RUSH_CARDS; ++i) if (!ir_sound(card + i)) { rush_log("Rush: battle card %u of this iron run is not usable any more. Three new ones.", i + 1); pd.iron.at = 0; return 0; }
     for (unsigned i = 0; i < RUSH_CARDS && pd.iron.held; ++i) {
         card[i].bring = (uint16_t)max(1u, min(army, (unsigned)max(pd.iron.bring[i], 1)));
-        for (unsigned k = 0; k < RUSH_GOALS; ++k) if (!rush_goal_fits(rush_data.goals + card[i].goal[k], k, jobs)) rush_other_goal(card + i, i, k, jobs);
+        for (unsigned k = 0; k < RUSH_GOALS; ++k) if (!rush_goal_may(card + i, k, card[i].goal[k], jobs)) rush_other_goal(card + i, i, k, jobs);
     }
     for (unsigned i = 0; i < RUSH_CARDS; ++i) if (card[i].foe_row[0] >= RUSH_OWN) fk_mirror(card + i);           /* copies of the army as it is now */
     AcquireSRWLockExclusive(&rush_lock);
@@ -445,19 +442,40 @@ static unsigned ir_answer(void) {
     rx.over = over;
     return chosen;
 }
-/* The panel beside the menu, every frame of it. */
+/* The panel beside the menu, every frame of it. shown: 1 beside the casual menu, 2 beside that of Iron Mode. In a casual run it tells of
+ * the one save that Continue loads there, the game's quick save (rush_quick.h), and stays away when there is none. */
 static void ir_panel(int shown) {
     RushIron *r = &rush.ui.iron;
     const uint64_t now = rush_ms();
+    SlNote c = {0};
+    if (shown == 1 && !qs_front(&c)) shown = 0;
+    if (r->panel && !r->panel_out && shown && !r->casual != (shown == 2)) shown = 0;                 /* the other one goes first */
     if (!shown) {
         if (r->panel && !r->panel_out) { AcquireSRWLockExclusive(&rush_lock); r->panel_out = now; ReleaseSRWLockExclusive(&rush_lock); }
         return;
     }
-    if (r->panel && !r->panel_out && ir.panel == ir.note.serial + 1u) return;
+    if (r->panel && !r->panel_out && (shown == 1 ? !memcmp(&c, &ir.casual, sizeof c) : ir.panel == ir.note.serial + 1u)) return;
+    if (r->panel && r->panel_out && !r->casual != (shown == 2) && now - r->panel_out < IT_OUT) return;
     RushIron p = {0};
     const IrNote *n = &ir.note;
     p.panel = ++ir.panels;
     p.panel_at = r->panel && !r->panel_out ? r->panel_at : now;
+    if (shown == 1) {
+        const int army = c.flags & SL_ARMY;                                                          /* not in a save from before it was written */
+        p.casual = army ? 1 : 2;
+        p.lives = 1;
+        p.won = c.won; p.level = c.level; p.job = c.job; p.her = c.her;
+        p.battles = army ? c.army.battles : c.units; p.fallen = army ? c.army.fallen : 0; p.left = army && p.battles > p.won ? p.battles - p.won : 0;
+        p.units = army ? min(c.units, RUSH_UNITS + 0u) : 0;
+        if (army) memcpy(p.look, c.army.look, sizeof p.look);
+        if (!MultiByteToWideChar(CP_UTF8, 0, c.name, -1, p.name, 32)) p.name[0] = 0;
+        p.name[31] = 0;
+        ir.casual = c;
+        AcquireSRWLockExclusive(&rush_lock);
+        *r = p;
+        ReleaseSRWLockExclusive(&rush_lock);
+        return;
+    }
     p.lives = ir.alive;
     p.ended = ir.slot >= 0 && !ir.alive;
     p.won = n->won; p.battles = n->battles; p.left = n->left; p.fallen = n->fallen; p.level = n->level; p.job = n->job; p.her = n->her;

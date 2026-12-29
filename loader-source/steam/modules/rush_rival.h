@@ -19,6 +19,7 @@ static struct {
 } rr;
 static int rush_lend_picture(uint8_t *image, int id, int owned);
 static CoopTexture *rush_load_image(CoopTexture *art, uint8_t *btx);
+static void bx_start(void);
 static const RushSpot *rr_spot(unsigned stage) {
     if (stage != RUSH_STAGE || !rush.phase || rush.battle.start >= rush_data.n_starts || rush.battle.map >= rush_data.n_maps) return NULL;
     const RushSpot *s = rush_data.rival_spots + rush.battle.start;
@@ -193,6 +194,7 @@ static const char *rr_place(unsigned n) {
 static const RhSites rr_sites = {rr_enter, rr_here, rr_place};
 /* Once, after every module is in place. Rivals can be off for the story: then the mod only wakes up for a run. */
 static void rush_rivals_ready(int story) {
+    bx_start();                              /* the faces of the Warren Report */
     rr.story = story != 0;
     rr.ready = rv_live && rush.ready && rush_data.rival_spots != NULL;
     rr.usual = rr.run = rv_rules;
@@ -229,6 +231,17 @@ static RvRules rr_rules(void) {
     return r;
 }
 static void rr_follow(void) { if (rr.on) rv_rules = rr_rules(); }
+/* What the icon on the main screen tells of the book. Somebody new goes before news of somebody known. */
+static unsigned rr_news(void) {
+    unsigned mark = RN_NOBODY;
+    if (!rr.on || !rh_enabled || !op.set[OP_RIVALS]) return RN_OFF;
+    rh_file_sightings();                                     /* as the Warren Report does when it opens the book: whoever got away is in it */
+    for (unsigned i = 0; i < rh_count; ++i) {
+        if (!rh_entries[i].seen) return RN_NEW;
+        mark = max(mark, rh_entries[i].seen == 2 ? (unsigned)RN_CHANGED : (unsigned)RN_READ);
+    }
+    return mark;
+}
 /* When the save files change over: a run's rivals and the story's never meet. */
 static void rush_rivals_on(int on) {
     if (!rr.ready || rr.on == (on != 0)) return;

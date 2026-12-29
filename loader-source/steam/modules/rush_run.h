@@ -8,7 +8,7 @@ enum { RUSH_RECORD = 0xd524e0, RUSH_PLAY = 0xd520a0, RUSH_PARTY = 0xed3960, RUSH
  * game writes and reads them with every save. */
 typedef struct {
     char mark[4];
-    uint8_t version, fight, show, spare;      /* fight: a battle was entered; show: army place + 1 of a unit still to be presented */
+    uint8_t version, fight, show, song;       /* fight: a battle was entered; show: army place + 1 of a unit still to be presented; song: rush_music.h, 0 in a save from before 27 December 2026 */
     uint16_t won, battles;
     uint32_t seed;                            /* the three battles on offer come from this number */
     uint8_t shelves, bought;                  /* rewards: shop levels ahead of time; upgrades bought from Deneb, each makes the next one dearer */
@@ -32,7 +32,11 @@ static void rush_flag(unsigned id, unsigned value) {
 /* 1 cursor, 2 confirm, 3 cancel, 9 money, 0x3c start. Two belong to the class change: its drums, which go on until they
  * are stopped (rush_drums), and the beat at their end. The money counter 0x1d is the only other one of ours without an
  * end (rush_counter). Game thread only. */
-enum { RS_BEAT = 0x10, RS_DRUMS = 0x11, RS_COUNTER = 0x1d };
+enum { RS_BEAT = 0x10, RS_DRUMS = 0x11, RS_COUNTER = 0x1d, RS_AWARD = 0x3c };
+/* Where the two big sounds belong was picked by the user from a list (28 December 2026). The beat: a unit lands, a Legendary turns over,
+ * the prize of a challenge, the last card of a merge, the new trait of a farewell. The award: a card bought from Deneb turns over, the
+ * name of a sworn challenge, a trait given or merged, a run begins. Every other card that lands or turns has the click, the last of
+ * three like the two before it. */
 static void rush_sound(unsigned id) {
     ((void (*)(unsigned, unsigned, float, unsigned))COOP_ENGINE(0x288830))(id, 0, 1.f, 1);
 }
@@ -184,18 +188,23 @@ static unsigned rush_join_as(const RushFoe *f, unsigned level, unsigned guest) {
     uint8_t row[196], *first = mm_base + RUSH_ARMY;
     const RushWho *who = rush_who(f);
     const unsigned led = !guest && who >= rush_data.crew_who && who < rush_data.crew_who + rush_data.n_leads ? (unsigned)(who - rush_data.crew_who) + 1 : 0;
+    const unsigned boss = !guest && who >= rush_data.pool + rush_data.n_more && who < rush_data.pool + rush_data.n_pool ? who->number : 0;
     if (led) rush_met()->crew[(led - 1) >> 3] |= (uint8_t)(1u << ((led - 1) & 7));             /* before the unit is made: their stats follow from it */
+    rush_meet(boss);
     rush_rules(1);
     memcpy(row, f->row, 196);
     row[8] = (uint8_t)(level < 1 ? 1 : level > 50 ? 50 : level);
     if (guest >> 8) row[6] = (uint8_t)(guest >> 8);
     if (who && who->weapon && row[8] < 12 && row[6] == who->job) rd_put_skill(row, who->weapon);
     rush_dress(row, row[8], 0);
-    if (who) { rush_own_skills(row, who); rd_spells(row); }
+    if (who) { rush_own_skills(row, who); if (boss) rd_boss_spells(row, who->share); else rd_spells(row); }
+    /* No katana before level 14, and somebody with Double Attack gets two light weapons: then the weapon of the first levels. */
+    if (boss && who->weapon && !(rd_skills(row) & rd_hands(row, row[8]))) { memset(row + RD_GEAR, 0, 8); rd_put_skill(row, who->weapon); rd_ranks(row, row[8], 1); }
     if (who && who->kind == 3) row[0] = (uint8_t)(guest ? guest : rush_punkin(who->job == 62));
     uint8_t *soldier = ((uint8_t *(*)(void *, const void *))COOP_ENGINE(0x31bb50))(mm_base + RUSH_PARTY, row);
     if (!soldier || soldier < first || soldier >= first + RUSH_PLACES * RUSH_SOLDIER || !soldier[0]) {
         if (led) rush_met()->crew[(led - 1) >> 3] &= (uint8_t)~(1u << ((led - 1) & 7));
+        rush_unmeet(boss);
         return 0;
     }
     uint8_t *ch = soldier + 0x40;
@@ -255,13 +264,13 @@ static int rush_bodies_there(const RushLook *look, unsigned n) {
 }
 
 static int rush_lined_up(void) { return rush_bodies_there(rush.look, RUSH_LOOKS); }
-/* The dark figures on the card of a new unit: people of its tier, or anybody. */
+/* The dark figures on the card of a new unit: people of its tier, or anybody on the grey one. */
 static void rush_line_up_shades(const RushGift *gift, unsigned n) {
     unsigned tier = 0;
     const RushFoe *ally = NULL;
     for (unsigned i = 0; i < n; ++i) if (gift[i].kind == RG_UNIT) { tier = gift[i].tier; ally = rush_comer(gift[i].item[0]); }
     for (unsigned i = 0; i < RUSH_SHADES; ++i) {
-        const RushFoe *h = ally ? ally : tier ? rush_pick(tier, tier == 4 || (tier > 1 && (i & 1))) : NULL;
+        const RushFoe *h = ally ? ally : tier > 1 ? rush_pick(tier, tier == 4 || (tier > 1 && (i & 1))) : NULL;
         rush.shade[i] = rush_look(h ? h : rush_anybody());
     }
     rush.shaded = 1;
@@ -294,6 +303,7 @@ static void rush_forget(void) {
     op_battle_over();
     qs_forget();
 }
+static unsigned ms_begin(void);
 static void rush_sync(RushRecord *run) {
     rush.loaded = 0;
     rush.won = run ? run->won : 0;
@@ -368,13 +378,14 @@ static int rush_begin(void) {
     memcpy(mm_base + RUSH_GOTH, &goth, 4);
     unsigned place = 0;
     for (unsigned attempt = 0; attempt < 16 && !place; ++attempt) {
-        const RushFoe *who = rush_recruit(op_counts(OP_LEGEND) && attempt < 12 ? 4 : 0);
+        const RushFoe *who = rush_recruit(op_counts(OP_LEGEND) && !op_mythical() && attempt < 12 ? 4 : 0);
         if (who && (place = rush_join(who, 1))) rush_line_up(who);
     }
     if (!place) rush_log("Rush: no unit could be created.");
     memcpy(run->mark, "RUSH", 4);
     run->version = 1;
     run->show = (uint8_t)place;
+    run->song = (uint8_t)ms_begin();
     rush_limits(run);
     rush.loaded = 1;
     rush_log("Rush: a new run begins.");

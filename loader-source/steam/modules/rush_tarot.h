@@ -47,7 +47,8 @@ static struct {
     float lift[3], yaw[3], pitch[3], heat; uint64_t last, idle, there, formed;
     wchar_t said[96]; int said_wide, gate;                    /* gate: the pictures of the Chaos Gate are wanted */
 } ha = {.lock = SRWLOCK_INIT};
-static RiFile ha_skills[3];
+static RiFile ha_skills[4];
+static const wchar_t *const ha_files[4] = {L"Data\\menu\\texture_x4\\skill_icon.dat", L"Data\\menu\\texture_x4\\en-us\\skill_icon.dat", L"Data\\menu\\texture_x4\\finishblow_icon.dat", L"Data\\menu\\texture_x4\\st_icon.dat"};
 
 /* "MLZ0", the unpacked size, then LZ4 in one block. */
 static uint8_t *ha_unpack(const uint8_t *in, size_t n, size_t *size) {
@@ -118,18 +119,244 @@ static int ha_painting(HaPic *out, RiFile t) {
     ri_free(&part);
     return out->data != NULL;
 }
+/* ---- a picture of our own for a skill that has none ----
+ * Counterattack, Parry, Swiftfoot, Jump and Wade have only the mark over a unit's head, in colours and on nothing. The pictures of the other passive
+ * skills are flat dark shapes with a pale edge on a plate of stone. So: the plate, the shape of the mark, and the numeral of the rank, everything
+ * out of the player's files (user, 27 December 2026: "put that counter attack on background", "we may need that process for other skills later").
+ * Picture RUSH_MARK + 1000 * rank + number of the mark. */
+typedef struct { uint8_t dot[64][64][4]; } HaIcon;
+static int ha_icon(unsigned number, HaIcon *out) {
+    char name[32];
+    int fine = 0;
+    snprintf(name, sizeof name, "icon_skill_%04u", number);
+    for (unsigned k = 0; k < 2 && !fine; ++k) {
+        if (!ha_skills[k].p) ha_skills[k] = ri_file(ha_files[k]);
+        RiPic p = ri_unpack(ri_named(ri_entry(ha_skills[k], 0), name), 0, 0, 0, 0);
+        fine = p.p && p.w == 64 && p.h == 64;
+        if (fine) memcpy(out->dot, p.p, sizeof out->dot);
+        ri_free(&p);
+    }
+    return fine;
+}
+/* The plate alone stands in no file, but the game painted all its pictures of passive skills on the same one: whatever these fifty, which show different
+ * things, have in common is the plate, dot for dot. Where hardly any of them is bare, the dots around say how bright it must be. */
+enum { HP_ALL = 49, HP_TERMS = 7 };
+typedef struct { HaIcon dot; float bare[64][64][3], ring[64][64]; } HaPlate;        /* bare: without the ring of the little cross at the lower left; ring: how much of a dot it covers */
+static const float hp_ink[2][3] = {{14, 32, 46}, {180, 224, 222}}, hp_dark[3] = {4, 20, 24};         /* what is drawn on the plate: dark, with a pale edge; the ring */
+static float hp_off(const uint8_t *a, const float *b) { return max(fabsf(a[0] - b[0]), max(fabsf(a[1] - b[1]), fabsf(a[2] - b[2]))); }
+static int hp_stone(const uint8_t *d) { return hp_off(d, hp_ink[0]) > 12 && hp_off(d, hp_ink[1]) > 12; }
+static void hp_terms(double *f, int x, int y) { const double u = (x - 32) / 20., v = (y - 32) / 20.; f[0] = 1; f[1] = u; f[2] = v; f[3] = v * v; f[4] = v * v * v; f[5] = u * u; f[6] = u * v; }
+/* A smooth surface through the dots known so far. */
+static int hp_smooth(const int16_t *known, const HaIcon *all, float to[64][64][3]) {
+    double f[HP_TERMS];
+    for (int c = 0; c < 3; ++c) {
+        double m[HP_TERMS][HP_TERMS + 1] = {{0}};
+        for (int at = 0; at < 64 * 64; ++at) if (known[at] >= 0) {
+            hp_terms(f, at % 64, at / 64);
+            for (int i = 0; i < HP_TERMS; ++i) {
+                m[i][HP_TERMS] += f[i] * all[known[at]].dot[at / 64][at % 64][c];
+                for (int j = 0; j < HP_TERMS; ++j) m[i][j] += f[i] * f[j];
+            }
+        }
+        for (int i = 0; i < HP_TERMS; ++i) for (int r = 0; r < HP_TERMS; ++r) {
+            if (m[i][i] < 1e-6) return 0;
+            const double q = r == i ? 0 : m[r][i] / m[i][i];
+            for (int j = 0; r != i && j <= HP_TERMS; ++j) m[r][j] -= q * m[i][j];
+        }
+        for (int at = 0; at < 64 * 64; ++at) {
+            double v = 0;
+            hp_terms(f, at % 64, at / 64);
+            for (int i = 0; i < HP_TERMS; ++i) v += m[i][HP_TERMS] / m[i][i] * f[i];
+            to[at / 64][at % 64][c] = (float)v;
+        }
+    }
+    return 1;
+}
+static int hp_panel(int x, int y) { return x >= 12 && x < 52 && y >= 12 && y < 52 && min(x - 12, 51 - x) + min(y - 12, 51 - y) >= 6; }      /* inside the frame, whose corners are round */
+static int hp_make(HaPlate *plate, HaIcon *all, uint8_t *votes, float (*even)[64][3]) {
+    static const uint16_t from[HP_ALL] = {1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 42, 43, 44, 45, 46, 47, 51, 52, 53, 80, 146, 151, 166, 167, 168, 169, 171, 172, 173, 174, 175, 176, 178, 179, 188,
+                                          191, 192, 194, 195, 200, 229, 787};
+    static const uint8_t limit[5] = {40, 30, 22, 16, 13};
+    static int16_t known[64 * 64];
+    unsigned n = 0;
+    for (unsigned i = 0; i < HP_ALL; ++i) n += (unsigned)ha_icon(from[i], all + n);
+    if (n < 30) return 0;
+    for (int at = 0; at < 64 * 64; ++at) {                    /* how many have the same dot here; the ring; the first dots known for sure */
+        const int x = at % 64, y = at / 64;
+        uint8_t *vote = votes + at * HP_ALL;
+        unsigned best = 0;
+        for (unsigned i = 0; i < n; ++i) {
+            const uint8_t *d = all[i].dot[y][x];
+            vote[i] = 0;
+            for (unsigned k = 0; k < n; ++k) { const uint8_t *e = all[k].dot[y][x]; vote[i] += abs(d[0] - e[0]) <= 3 && abs(d[1] - e[1]) <= 3 && abs(d[2] - e[2]) <= 3; }
+            if (vote[i] > vote[best]) best = i;
+        }
+        const uint8_t *d = all[best].dot[y][x];
+        const int light = d[0] + d[1] + d[2];
+        plate->ring[y][x] = max(0.f, min(1.f, 11.7f - sqrtf((x - 15.5f) * (x - 15.5f) + (y - 47.5f) * (y - 47.5f))));
+        known[at] = (int16_t)(x >= 14 && x < 50 && y >= 14 && y < 50 && plate->ring[y][x] <= 0 && vote[best] >= 12 && light > 180 && light < 555 ? (int)best : -1);
+    }
+    for (unsigned turn = 0; turn <= 5; ++turn) {
+        if (!hp_smooth(known, all, even)) return 0;
+        for (int at = 0; at < 64 * 64 && turn < 5; ++at) {
+            const int x = at % 64, y = at / 64;
+            const uint8_t *vote = votes + at * HP_ALL;
+            unsigned most = 3;
+            known[at] = -1;
+            if (x < 14 || x >= 50 || y < 14 || y >= 50 || plate->ring[y][x] > 0) continue;
+            for (unsigned i = 0; i < n; ++i)
+                if (vote[i] > most && hp_off(all[i].dot[y][x], even[y][x]) <= limit[turn] && hp_off(all[i].dot[y][x], hp_ink[1]) > 12) { most = vote[i]; known[at] = (int16_t)i; }
+        }
+    }
+    static uint8_t open[64][64];                              /* dots nobody has: made up below, with the grain of one close by */
+    memset(open, 0, sizeof open);
+    for (int y = 0; y < 64; ++y) for (int x = 0; x < 64; ++x) {
+        const uint8_t *vote = votes + (y * 64 + x) * HP_ALL;
+        const float ring = plate->ring[y][x], far_ = hypotf(x - 15.5f, y - 47.5f);
+        float want[3];
+        int best = -1;
+        for (int c = 0; c < 3; ++c) {                         /* the surface, set right by what is known around: the middle one of the differences */
+            float d[81], v = 0;
+            int k = 0;
+            for (int t = max(y - 4, 0); t < min(y + 5, 64); ++t) for (int u = max(x - 4, 0); u < min(x + 5, 64); ++u) {
+                const int i = known[t * 64 + u];
+                if (i < 0 || (t == y && u == x)) continue;
+                v = all[i].dot[t][u][c] - even[t][u][c];
+                int j = k++;
+                for (; j && d[j - 1] > v; --j) d[j] = d[j - 1];
+                d[j] = v;
+            }
+            plate->bare[y][x][c] = even[y][x][c] + (k > 5 ? d[k / 2] : 0);
+            want[c] = plate->bare[y][x][c] + (hp_dark[c] - plate->bare[y][x][c]) * ring;
+        }
+        if (far_ < 10 || ring >= 1 || !(hp_panel(x, y) || (far_ < 12.6f && y < 51 && x > 11))) {          /* the frame, the rim, the little cross: what most of them have */
+            for (unsigned i = 0; i < n; ++i) if ((best < 0 || vote[i] > vote[best]) && (far_ < 11.2f || hp_stone(all[i].dot[y][x]))) best = (int)i;
+            if (best < 0) { best = 0; for (unsigned i = 1; i < n; ++i) if (vote[i] > vote[best]) best = (int)i; }
+            memcpy(plate->dot.dot[y][x], all[best].dot[y][x], 4);
+            continue;
+        }
+        float least = 1e9f;
+        for (unsigned i = 0; i < n; ++i) {
+            const uint8_t *d = all[i].dot[y][x];
+            const float off = hp_off(d, want), score = off - (float)min(vote[i], 10) * .4f;
+            if (vote[i] >= 3 && off <= (ring > 0 ? 20 : 9) && (ring > 0 || hp_stone(d)) && score < least) { least = score; best = (int)i; }
+        }
+        open[y][x] = best < 0;
+        for (int c = 0; c < 3; ++c) plate->dot.dot[y][x][c] = best < 0 ? (uint8_t)max(0, min(255, (int)lrintf(want[c]))) : all[best].dot[y][x][c];
+        plate->dot.dot[y][x][3] = 255;
+    }
+    static const int8_t side[10] = {2, -2, 4, -4, 6, -6, 8, -8, 10, -10};
+    for (int y = 12; y < 52; ++y) for (int x = 12; x < 52; ++x) for (unsigned k = 0; k < 10 && open[y][x] == 1; ++k) {
+        const int u = x + side[k], v = y + (int)(k / 2 % 2);
+        if (!hp_panel(u, v) || open[v][u] || plate->ring[v][u] > 0) continue;
+        for (int c = 0; c < 3; ++c) plate->dot.dot[y][x][c] = (uint8_t)max(0, min(255, (int)lrintf(plate->dot.dot[y][x][c] + (plate->dot.dot[v][u][c] - plate->bare[v][u][c]) * (1 - plate->ring[y][x]))));
+        open[y][x] = 2;
+    }
+    for (int y = 8; y < 54; ++y) for (int x = 12; x < 53; ++x) {      /* a dot alone, unlike both beside it: the plate itself has two */
+        uint8_t *d = plate->dot.dot[y][x], *l = d - 4, *r = d + 4;
+        const float left[3] = {l[0], l[1], l[2]}, right[3] = {r[0], r[1], r[2]};
+        if (plate->ring[y][x] > 0 || hp_off(d, left) <= 16 || hp_off(d, right) <= 16 || hp_off(l, right) > 14) continue;
+        for (int c = 0; c < 3; ++c) d[c] = (uint8_t)((l[c] + r[c]) / 2);
+    }
+    return 1;
+}
+static const HaPlate *ha_plate(void) {
+    static HaPlate plate;
+    static int made;
+    if (!made) {
+        HaIcon *all = malloc(HP_ALL * sizeof *all);
+        uint8_t *votes = malloc(64 * 64 * HP_ALL);
+        float (*even)[64][3] = malloc(64 * sizeof *even);
+        made = all && votes && even && hp_make(&plate, all, votes, even) ? 1 : -1;
+        free(all); free(votes); free(even);
+    }
+    return made > 0 ? &plate : NULL;
+}
+/* The numeral of a rank with its black outline, out of a picture that has it. What is white in there says where the outline is: the picture has a
+ * shape of its own close below. */
+static void hp_numeral(HaIcon *to, const HaIcon *from) {
+    enum { L = 38, R = 58, T = 4, B = 26 };
+    uint8_t white[64][64] = {{0}};
+    for (int y = 7; y < 22; ++y) for (int x = L + 2; x < R - 2; ++x) {
+        const uint8_t *d = from->dot[y][x];
+        const int most = max(d[0], max(d[1], d[2])), least = min(d[0], min(d[1], d[2]));
+        white[y][x] = most >= 60 && most - least <= 10;
+    }
+    for (int y = T; y < B; ++y) for (int x = L; x < R; ++x) {
+        static const uint8_t ink[2][3] = {{17, 16, 17}, {30, 31, 46}};
+        static const float cover[2][9] = {{1, 1, 1, 0}, {0, 0, 0, 0, 1, .86f, 0, 0, .45f}};     /* by the square of the distance */
+        int close = 99;
+        for (int v = max(T, y - 3); v < min(B, y + 4); ++v) for (int u = max(L, x - 3); u < min(R, x + 4); ++u)
+            if (white[v][u]) close = min(close, (u - x) * (u - x) + (v - y) * (v - y));
+        if (!close) { memcpy(to->dot[y][x], from->dot[y][x], 3); continue; }
+        if (close > 10) continue;
+        const int outer = close > 2;
+        const float a = close > 8 ? .22f : cover[outer][close];
+        for (int c = 0; c < 3; ++c) to->dot[y][x][c] = (uint8_t)lrintf((float)to->dot[y][x][c] * (1 - a) + (float)ink[outer][c] * a);
+    }
+}
+/* A mark as a picture. Its bright parts are the shape, its dark outline the space between them. 0: it stays as it is. */
+static int ha_mounted(uint32_t *mark, unsigned number, unsigned rank) {
+    enum { FINE = 8, SIDE = 64 * FINE };
+    const HaPlate *plate = ha_plate();
+    HaIcon with, to;
+    if (!plate || rank > 4 || (rank && !ha_icon(79 + rank, &with))) return 0;
+    RiPic p = {64, 64, mark}, big = ri_size(&p, SIDE, SIDE);
+    uint8_t *shape = calloc(2, SIDE * SIDE);                  /* how much of the shape is here; how much of it lies in the shade */
+    if (!big.p || !shape) { ri_free(&big); free(shape); return 0; }
+    int x0 = SIDE, x1 = 0, y0 = SIDE, y1 = 0;
+    for (int y = 0; y < SIDE; ++y) for (int x = 0; x < SIDE; ++x) {
+        const uint32_t d = big.p[y * SIDE + x];
+        if (number >= 96 && x >= (rank == 1 ? 45 : 40) * FINE && y < 19 * FINE) continue;       /* the mark's own numeral */
+        const int light = (int)max(d & 255, max(d >> 8 & 255, d >> 16 & 255)), in = max(0, min(255, (light - 76) * 255 / 56)) * (int)(d >> 24) / 255;
+        if (in < 8) continue;
+        shape[2 * (y * SIDE + x)] = (uint8_t)in;
+        shape[2 * (y * SIDE + x) + 1] = (uint8_t)max(0, min(160, (178 - light) * 2));
+        x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1);
+    }
+    ri_free(&big);
+    to = plate->dot;
+    const float size = .8f, mid_x = 32 * FINE - (float)(x0 + x1) * size / 2, mid_y = 31 * FINE - (float)(y0 + y1) * size / 2;
+    for (int y = 2; y < 62 && x1; ++y) for (int x = 2; x < 62; ++x) {
+        enum { EDGE = 6, WIDE = FINE + 2 * EDGE };
+        unsigned in = 0, dim = 0, all = 0;
+        const float ring = plate->ring[y][x];                 /* the little cross lies on top */
+        if (ring >= 1) continue;
+        for (int v = -EDGE; v < FINE + EDGE; ++v) for (int u = -EDGE; u < FINE + EDGE; ++u) {
+            const int sx = (int)(((float)(x * FINE + u) + .5f - mid_x) / size), sy = (int)(((float)(y * FINE + v) + .5f - mid_y) / size);
+            if (sx < x0 || sx >= x1 || sy < y0 || sy >= y1) continue;
+            const uint8_t *s = shape + 2 * (sy * SIDE + sx);
+            all += s[0];
+            if (u >= 0 && u < FINE && v >= 0 && v < FINE) { in += s[0]; dim += s[0] * s[1] / 255u; }
+        }
+        static const float edge[3] = {176, 222, 220}, dark[3] = {17, 34, 50}, shade[3] = {52, 84, 98};
+        if (!all) continue;
+        const float a = min(1.f, 1.7f * (float)all / (255.f * WIDE * WIDE)) * .62f, b = (float)in / (255.f * FINE * FINE), c = in ? (float)dim / (float)in : 0;
+        for (int k = 0; k < 3; ++k) {
+            float v = ring > 0 ? plate->bare[y][x][k] : to.dot[y][x][k];
+            v += (edge[k] - v) * a;
+            const float ink = dark[k] - (float)y / 12 + (shade[k] - dark[k]) * c;
+            v += (ink - v) * b;
+            to.dot[y][x][k] = (uint8_t)lrintf(v + (hp_dark[k] - v) * ring);
+        }
+    }
+    free(shape);
+    if (rank) hp_numeral(&to, &with);
+    memcpy(mark, to.dot, sizeof to.dot);
+    return 1;
+}
 /* The picture of a skill, a finishing move or a trait, 64 by 64 dots. Worker only. */
 static int ha_skill(unsigned picture, uint32_t *out) {
-    static const wchar_t *const path[3] = {L"Data\\menu\\texture_x4\\skill_icon.dat", L"Data\\menu\\texture_x4\\en-us\\skill_icon.dat", L"Data\\menu\\texture_x4\\finishblow_icon.dat"};
-    const int blow = picture >= RUSH_BLOW;
+    const unsigned kind = picture / RUSH_BLOW;                /* 0 a skill, 1 a finishing move, 2 a mark */
     char name[32];
-    snprintf(name, sizeof name, blow ? "icon_finishblow_%04u" : "icon_skill_%04u", picture % 10000);
-    for (unsigned k = blow ? 2 : 0; k < (blow ? 3u : 2u); ++k) {
-        if (!ha_skills[k].p) ha_skills[k] = ri_file(path[k]);
+    snprintf(name, sizeof name, kind == 2 ? "st_icon01_%04u_00" : kind ? "icon_finishblow_%04u" : "icon_skill_%04u", picture % (kind == 2 ? 1000 : RUSH_BLOW));
+    for (unsigned k = kind ? kind + 1 : 0; k < (kind ? kind + 2 : 2u) && k < 4; ++k) {
+        if (!ha_skills[k].p) ha_skills[k] = ri_file(ha_files[k]);
         RiPic p = ri_unpack(ri_named(ri_entry(ha_skills[k], 0), name), 0, 0, 0, 0);
         const int fine = p.p && p.w == 64 && p.h == 64;
         if (fine) memcpy(out, p.p, 64 * 64 * 4);
         ri_free(&p);
+        if (fine && kind == 2) ha_mounted(out, picture % 1000, picture / 1000 % 10);
         if (fine) return 1;
     }
     return 0;

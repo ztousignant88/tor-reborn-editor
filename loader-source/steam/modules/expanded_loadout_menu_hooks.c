@@ -84,7 +84,7 @@ static const LoadoutJump loadout_menu_jumps[] = {
     LOADOUT_CALL(0x333785, 0x448200, loadout_battle_skill_details),
     LOADOUT_CALL(0x333ce9, 0x448200, loadout_skill_details),
     LOADOUT_CALL(0x333ea3, 0x448200, loadout_skill_details),
-    LOADOUT_CALL(0x334636, 0x448200, loadout_skill_details),
+    LOADOUT_CALL(0x334636, 0x448200, loadout_battle_skill_details),
     LOADOUT_CALL(0x330774, 0x448b30, loadout_recheck_weapon_skills),
     LOADOUT_CALL(0x3348bd, 0x447750, loadout_weapon_skill_rewards),
     /* Attack resolution marks the equipped slot in a 16-bit XP mask. */

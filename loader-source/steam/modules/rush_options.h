@@ -10,7 +10,7 @@
  * Upgraded Generics lets the upgraded classes into the roll: the dark humans, the upgraded beast people, all large monsters
  * (rush_may_come). "Palace: always a Nightmare" is the first rule of the Palace, one card of each kind in every hand (pd_hand; the user wanted it back as
  * an option on 26 December 2026). Legendary start is Rush's own too: the first roll of a new run comes from the highest tier (rush_begin). So are unlimited
- * battle rolls: other battles as often as one likes (pe_rolls). Both are for casual runs only.
+ * battle rolls: other battles as often as one likes (pe_rolls). Both are for casual runs only. Random Music gives every new run a song of its own (ms_begin).
  *
  * Part of rush_mode.h, game thread. The page is drawn by rush_optpage.h. */
 #ifndef RUSH_OPTIONS_H
@@ -21,11 +21,12 @@ static struct {
     unsigned pages, over;
     unsigned act, refused;                                   /* under rush_lock: Back was chosen; something that cannot be changed */
     wchar_t file[MAX_PATH * 4];
-} op = {.set = {1, 0, 0, 1, 0, 0, 0, 0, 0}, .ai = 256};
+} op = {.set = {[OP_RIVALS] = 1, [OP_AI] = 1}, .ai = 256};
 static const struct { const wchar_t *key; int usual; } op_ini[OP_SETS] = {      /* the user's choice, 26 December 2026: rivals, often, and AI Plus; the rest is off until the player asks for it */
-    {L"Rivals", 1}, {L"RivalsEverywhere", 0}, {L"Throw", 0}, {L"AIPlus", 1}, {L"DownhillArchers", 0}, {L"UpgradedGenerics", 0}, {L"PalaceNightmare", 0}, {L"LegendaryStart", 0}, {L"UnlimitedRolls", 0}};
+    {L"Rivals", 1}, {L"RivalsEverywhere", 0}, {L"Throw", 0}, {L"AIPlus", 1}, {L"DownhillArchers", 0}, {L"UpgradedGenerics", 0}, {L"RandomMusic", 0}, {L"PalaceNightmare", 0}, {L"LegendaryStart", 0}, {L"UnlimitedRolls", 0}};
 static int op_counts(unsigned row) { return op.set[row] && (!op_casual(row) || rush_saves != 2); }
 static int op_endless(void) { return op_counts(OP_ROLLS); }
+static int op_mythical(void) { return 0; }
 static void rush_sound(unsigned id);
 static void rr_follow(void);
 
@@ -40,11 +41,11 @@ static void op_apply(void) {
 }
 static int op_rivals_ready(void);
 static void op_can(uint8_t can[OP_SETS]) {
-    const uint8_t is[OP_SETS] = {op_rivals_ready() != 0, op_rivals_ready() != 0, lt_ready != 0, ais_ready != 0, ar_ready != 0, rush_data.n_heroes > rush_data.n_roll, 1, 1, 1};
+    const uint8_t is[OP_SETS] = {op_rivals_ready() != 0, op_rivals_ready() != 0, lt_ready != 0, ais_ready != 0, ar_ready != 0, rush_data.n_more > rush_data.n_roll, 1, 1, 1, 1};
     memcpy(can, is, sizeof is);
 }
 static void op_log(void) {
-    static const char *const name[OP_SETS] = {"rivals", "everywhere", "throw", "AI Plus", "downhill archers", "upgraded generics", "always a Nightmare", "legendary start", "unlimited battle rolls"};
+    static const char *const name[OP_SETS] = {"rivals", "everywhere", "throw", "AI Plus", "downhill archers", "upgraded generics", "random music", "always a Nightmare", "legendary start", "unlimited battle rolls"};
     uint8_t can[OP_SETS];
     op_can(can);
     char line[420];

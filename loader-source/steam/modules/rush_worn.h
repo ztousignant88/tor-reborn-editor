@@ -37,6 +37,7 @@ static const RvTrait *pw_trait(unsigned id) {
 static unsigned pw_finisher(unsigned id) { return id >= RD_OWN_FIRST && id < RD_OWN_FIRST + RD_OWN ? rush_own_finisher[id - RD_OWN_FIRST] : 0; }
 /* A finishing move needs a body that can show it (beasts have no such movement, and the battle would wait for it for ever) and its
  * own kind of weapon in a hand, but no rank with it (the user, 26 December 2026). */
+static unsigned rush_boss(unsigned sheet);                     /* rush_pool.h: one of the bosses who is ours */
 static int pw_moves(const uint8_t *ch, unsigned finisher) {
     const EsTable fx = es_table(0xd68348, 0x84);
     return finisher && fx.rows && finisher < fx.count && es_figure_moves(re_u16(ch), ch[0x49], fx.rows[finisher * fx.stride + 0x83]);
@@ -143,6 +144,12 @@ static unsigned pw_finishers(uint16_t *out, unsigned most, unsigned job, const u
     unsigned n = ((unsigned (*)(uint16_t *, unsigned, unsigned, const uint16_t *))pw_next_list)(out, most, job, with);
     uint16_t given[RD_OWN];
     const unsigned more = pw_fighter ? pw_given(pw_fighter, pw_arm, given) : 0;
+    if (pw_fighter && rush_run() && rush_boss(re_u16(pw_fighter))) {
+        unsigned kept = 0;
+        for (unsigned i = 0; i < n; ++i) if (pw_moves(pw_fighter, out[i])) out[kept++] = out[i];
+        for (unsigned i = kept; i < n; ++i) out[i] = 0;                       /* with two weapons of one kind the game takes all eight, whatever the count */
+        n = kept;
+    }
     pw_fighter = NULL;
     for (unsigned i = 0; i < more; ++i) {
         int there = 0;
@@ -151,11 +158,21 @@ static unsigned pw_finishers(uint16_t *out, unsigned most, unsigned job, const u
     }
     return n;
 }
+/* Rodrick and both Dorgaluas have pictures for the moves of the swords only (the user, 28 December 2026: denied like the ones the beasts cannot
+ * show). One of the bosses who is ours never gets a move his figure cannot show; the battle would wait for it for ever. */
+static int pw_poses(const uint8_t *ch, unsigned skill) {     /* any move of this kind of weapon that the figure can show */
+    const EsTable fx = es_table(0xd68348, 0x84);
+    if (!fx.rows || !rush_boss(re_u16(ch))) return 1;
+    if (skill > 16) skill += 2;                              /* blowguns, bows, crossbows, fusils: the moves count two more kinds before them */
+    for (unsigned id = 1; id < fx.count; ++id) if (pw_blow_kind(id) == skill && (!re_u16(fx.rows + id * fx.stride + 0x7c) || re_u16(fx.rows + id * fx.stride + 0x7c) == ch[0x49]) && pw_moves(ch, id)) return 1;
+    return 0;
+}
 /* The page of a unit in the camp has one tab for each weapon whose rank is enough for a move; the lowest moves of the game need rank
  * 10. With a move of ours the weapon it belongs to has its tab in any case. */
 static unsigned pw_tab_rank(const uint8_t *ch, unsigned skill) {
     const unsigned rank = ((unsigned (*)(const uint8_t *, unsigned))pw_next_tab)(ch, skill);
     uint16_t given[RD_OWN];
+    if (ch && rush_run() && !pw_poses(ch, skill & 0xffff)) return 0;
     return (rank & 0xffff) < 10 && ch && pw_given(ch, skill & 0xffff, given) && pw_holds(ch, skill & 0xffff) ? 10 : rank;
 }
 /* The unit keeps its list, eight numbers at +0x34; the game makes it anew when the equipment changes. */

@@ -168,7 +168,8 @@ static uint8_t *loadout_skill_details(const uint8_t *status, uint8_t *result, ui
     return get(extra, result, id, identity, roster_slot, learned);
 }
 
-/* The rank check at 333730 reads status from a full character. Other
+/* The rank check at 333730 and the has-skill check at 3345E0 (steps, climbing,
+ * wading, walking on water) read status from a full character. Other
  * callers of 448200 can have temporary four-record banks and must not
  * see battle-only traits. Preserve equipment and extended-slot results. */
 static void rv_direct_skill(const uint8_t *unit, uint16_t id, uint8_t *result);

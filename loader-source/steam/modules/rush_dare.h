@@ -51,7 +51,7 @@ static const RushTeam rush_teams[RUSH_TEAMS] = {
     {L"Old Friends", L"Your army stays home. You lead six old friends: no stars, but everybody remembers them.", L"Voltare, Sara, Tamuz, Felicia, Chamos and Phaesta.", {62, 61, 66, 63, 64, 65}},
     {L"The Pumpkin Choir", L"Your army stays home. You lead six pumpkinheads, and one of them sings.", L"You will laugh until they win.", {RUSH_SINGER, RUSH_PUMPKIN, RUSH_PUMPKIN, RUSH_PUMPKIN, RUSH_PUMPKIN, RUSH_PUMPKIN}}};
 typedef struct { uint8_t number, rank; uint16_t picture; const wchar_t *name, *line, *needs; } RushTrait;     /* needs: what the soldier must have for it to do anything */
-enum { RUSH_BLOW = 10000 };                                                  /* a picture from here on is that of a finishing move */
+enum { RUSH_BLOW = 10000, RUSH_MARK = 20000 };                               /* a picture from here on is that of a finishing move; from there on, one made from the mark the game shows over a unit (ha_mounted) */
 static const RushDare rush_dares[] = {
     {1, RD_DARE, 3, 0, {0}, 0, 0, 0, 0, 0, L"Harvest Festival", L"An army of pumpkinheads, singing.", L"Break up the choir before the songs pile up.", 0, RX_PUMPKINS, RP_SONGS, {0}, L"Songs and class marks", L"Seven songs and two Songstress's Marks."},
     {2, RD_DARE, 11, 1, {0}, 0, 0, 0, 0, 0, L"An Even Trade", L"You pick a trait for your whole army. Then the Palace picks one for theirs.", L"Pick what your army already does best.", 0, RX_TRADE, RP_TRADE, {0}, L"The trait you picked", L"It stays with you after the battle."},
