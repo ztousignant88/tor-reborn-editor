@@ -79,7 +79,14 @@ static unsigned rg_shuffle(uint8_t order[RUSH_PLACES]) {
     for (unsigned i = n; i > 1; --i) { const unsigned j = rush_spin(i); const uint8_t t = order[i - 1]; order[i - 1] = order[j]; order[j] = t; }
     return n;
 }
-/* A piece `tier` steps above what one of the units wears, or above what its level gives if it wears less. */
+/* One of Deneb's great pieces: a legendary, or one from just below. */
+static int rg_fine(unsigned id) {
+    for (unsigned l = WA_GOLD_ARMS; l <= WA_GENERALS; ++l) for (unsigned i = 0; i < wa_gear[l].n; ++i) if (wa_gear[l].item[i] == id) return 1;
+    return 0;
+}
+/* A piece `tier` steps above what one of the units wears, or above what its level gives if it wears less. Nothing on these steps is better than
+ * a piece of Deneb's, so that place is left alone (28 December 2026: The Headsman, attack 110, came for the owner of her Gaia Blade, 115). A
+ * weapon is as likely as any other piece (it was twice as likely; the user: "i get the weapon for my character too often"). */
 static int rg_gear(RushGift *g, unsigned tier) {
     uint8_t order[RUSH_PLACES];
     const unsigned army = rg_shuffle(order);
@@ -92,12 +99,10 @@ static int rg_gear(RushGift *g, unsigned tier) {
             const unsigned worn = re_u16(ch + 0x54 + 2 * slot);
             unsigned now = l.now[slot];
             for (unsigned i = 0; worn && i < l.n[slot]; ++i) if (l.step[slot][i] == worn && i + 1 > now) now = i + 1;
-            if (!now || now - 1 + tier >= l.n[slot]) continue;
+            if (!now || now - 1 + tier >= l.n[slot] || rg_fine(worn)) continue;
             const unsigned id = l.step[slot][now - 1 + tier];
             if (rg_owned(id) > rg_in_use(id)) continue;                  /* one lies in the bag already */
-            const unsigned often = slot < 2 ? 2 : 1;
-            n += often;
-            if (rush_spin(n) < often) *g = (RushGift){RG_GEAR, (uint8_t)tier, {(uint16_t)id, (uint16_t)worn}, {1, (uint8_t)(order[u] + 1), (uint8_t)slot}};
+            if (!rush_spin(++n)) *g = (RushGift){RG_GEAR, (uint8_t)tier, {(uint16_t)id, (uint16_t)worn}, {1, (uint8_t)(order[u] + 1), (uint8_t)slot}};
         }
         if (n) return 1;
     }

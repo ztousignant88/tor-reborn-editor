@@ -29,7 +29,7 @@ static void hd_lay(const RushFrame *f, unsigned i, HdRow *to) {
     memset(to, 0, sizeof *to);
     for (unsigned at = 0; at < card->foes && at < RUSH_FOES; ++at) {
         const RushFoe *foe = rush_foe(card->foe_row[at]);
-        const int lead = !at && card->what == EV_LEADER;
+        const int lead = rush_leads(card, at);
         unsigned k = 0;
         if (!foe) continue;
         const RushLook look = hd_look(foe, &own);
@@ -135,7 +135,9 @@ enum { HD_NAME_W = 620, HD_NAME_H = 58 };
 static int hd_name(uint32_t *pixels, const RushFrame *f, unsigned i, const HdKind *who) {
     const RushFoe *foe = rush_foe(who->row);
     const RushName *job = rush_data.names + foe->job;
-    const wchar_t *class_ = rush_data.sheets[hd_sheet(foe)].sex == 1 && job->her[0] ? job->her : job->one, *name = who->lead && f->lead[i][0] ? f->lead[i] : NULL;
+    const wchar_t *class_ = rush_data.sheets[hd_sheet(foe)].sex == 1 && job->her[0] ? job->her : job->one, *name = NULL;
+    for (unsigned at = 0, n = 0; who->lead && at < f->card[i].foes && n < 3; ++at)
+        if (rush_leads(f->card + i, at)) { const wchar_t *s = n ? f->led[i][n - 1] : f->lead[i]; ++n; if (s[0] && who->row == f->card[i].foe_row[at]) name = s; }
     wchar_t many[8] = L"";
     RcCanvas c;
     memset(pixels, 0, (size_t)HD_NAME_W * HD_NAME_H * 4);

@@ -117,6 +117,19 @@ static int dn_worn_by_us(unsigned id) {
     for (unsigned i = 0; i < RUSH_PLACES; ++i) { const uint8_t *soldier = mm_base + RUSH_ARMY + i * RUSH_SOLDIER; if (soldier[0] && dn_wears(soldier + 0x40, id)) return 1; }
     return 0;
 }
+/* Whom a weapon is for (the user, 28 December 2026: "it doesnt feel random", "i just kept getting good 2 hand weapon one after the next"; every
+ * weapon was one somebody in the army is trained in, for a lone knight always the same kind). 0: for somebody who is trained in it. 1: somebody's
+ * class can hold it. 2: any, for whoever comes later. Each one time in three. */
+enum { DN_TRAINED, DN_HOLDS, DN_ANY, DN_WAYS };
+static int dn_suits(unsigned id, unsigned way) {
+    if (way == DN_ANY) return 1;
+    if (way == DN_TRAINED) return dn_worn_by_us(id);
+    for (unsigned i = 0; i < RUSH_PLACES; ++i) {
+        const uint8_t *soldier = mm_base + RUSH_ARMY + i * RUSH_SOLDIER;
+        if (soldier[0] && (((unsigned (*)(unsigned, unsigned))COOP_ENGINE(0x336050))(id, soldier[0x40 + 0x49]) & 0xff)) return 1;
+    }
+    return 0;
+}
 /* A pack of this colour that was not sold yet and has a book in it that is new: neither owned nor in the shops by now. */
 static int dn_pack_there(const RushRecord *run, unsigned i, unsigned colour) {
     if (wa_pack[i].colour != colour || (pd.stand.packs >> i & 1)) return 0;
@@ -125,15 +138,14 @@ static int dn_pack_there(const RushRecord *run, unsigned i, unsigned colour) {
 }
 static int dn_packs(const RushRecord *run, unsigned colour) { for (unsigned i = 0; i < WA_PACKS; ++i) if (dn_pack_there(run, i, colour)) return 1; return 0; }
 /* One of them, and two finished pieces out of its books, one only from the master books behind gold (the user's rule): what the card shows is what is in the bag (the materials were mistaken
- * for a worse prize: the Wand of Lightning starts as a Magus Staff +1). The first one is for somebody in the army, if there is such a piece. */
+ * for a worse prize: the Wand of Lightning starts as a Magus Staff +1). The first one by dn_suits, the second one is any. */
 static int dn_pack(const RushRecord *run, RushGift *g, unsigned colour) {
     const uint16_t *const book_of = dn_books();
     unsigned n = 0, pack = 0, mine = 0, any = 0, other = 0, m = 0, a = 0, b = 0;
     for (unsigned i = 0; i < WA_PACKS; ++i) if (dn_pack_there(run, i, colour) && !rush_spin(++n)) pack = i + 1;
     if (!pack) return 0;
-    for (unsigned id = 1; id < 2000; ++id) {
-        if (!dn_in(wa_pack + pack - 1, book_of[id])) continue;
-        if (id < 1000 && dn_worn_by_us(id) && !rush_spin(++m)) mine = id;
+    for (unsigned way = rush_spin(DN_WAYS); way < DN_WAYS && !mine; ++way) for (unsigned id = 1; id < (way == DN_ANY ? 2000u : 1000u); ++id) {
+        if (dn_in(wa_pack + pack - 1, book_of[id]) && dn_suits(id, way) && !rush_spin(++m)) mine = id;
     }
     for (unsigned id = 1; id < 2000; ++id) {
         if (id == mine || !dn_in(wa_pack + pack - 1, book_of[id])) continue;
@@ -149,8 +161,8 @@ static int dn_pack(const RushRecord *run, RushGift *g, unsigned colour) {
     *g = (RushGift){RG_BOOKS, 0, {(uint16_t)pack, (uint16_t)mine, (uint16_t)any}, {0}};
     return 1;
 }
-/* Every pack of this colour has gone: a bundle of finished pieces out of one of them, three, or two from the master books behind gold (user, 27 December 2026). Those for
- * somebody in the army come first. */
+/* Every pack of this colour has gone: a bundle of finished pieces out of one of them, three, or two from the master books behind gold (user, 27 December 2026). The
+ * first one is for somebody in the army where there is such a piece, the others by dn_suits. */
 static int dn_bundle(RushGift *g, unsigned colour) {
     const uint16_t *const book_of = dn_books();
     const unsigned want = colour == 2 ? 2 : 3;
@@ -163,11 +175,11 @@ static int dn_bundle(RushGift *g, unsigned colour) {
     for (unsigned i = 0; i < WA_PACKS; ++i) if (wa_pack[i].colour == colour && made[i] == want && !rush_spin(++n)) pack = i + 1;
     if (!pack) return 0;
     *g = (RushGift){RG_BOOKS, 0, {(uint16_t)pack}, {1}};
-    for (unsigned k = 1; k <= want; ++k) for (unsigned ours = 2; ours-- && !g->item[k];) {
+    for (unsigned k = 1; k <= want; ++k) for (unsigned way = k > 1 ? rush_spin(DN_WAYS) : DN_TRAINED; way < DN_WAYS && !g->item[k]; ++way) {
         unsigned m = 0, one = 0;
-        for (unsigned id = 1; id < (ours ? 1000u : 2000u); ++id) {
+        for (unsigned id = 1; id < (way == DN_ANY ? 2000u : 1000u); ++id) {
             if (id == g->item[1] || id == g->item[2] || !dn_in(wa_pack + pack - 1, book_of[id])) continue;
-            if ((!ours || dn_worn_by_us(id)) && !rush_spin(++m)) one = id;
+            if (dn_suits(id, way) && !rush_spin(++m)) one = id;
         }
         g->item[k] = (uint16_t)one;
     }
@@ -278,9 +290,43 @@ static int dn_sets(const RushRecord *run, RushGift *g, int luck) {
 }
 /* Such a set as it was drawn: nothing changes in the army while she waits. */
 static unsigned dn_set_of(const RushGift *g, uint16_t set[RG_SLOTS]) { return dn_set(mm_base + RUSH_ARMY + (g->count[0] - 1u) * RUSH_SOLDIER + 0x40, g->count[3], set); }
+/* A weapon out of one of her lists, not one that is there already and not of the kind of `but`. First the kind, each as often as the next, then
+ * the piece. A trained soldier who has a weapon of hers needs no other of that kind. who: somebody trained in it, 0 if there is nobody. */
+static unsigned dn_weapon(unsigned list, uint8_t *who, unsigned but) {
+    unsigned hers[32] = {0};
+    for (unsigned l = WA_GOLD_ARMS; l <= WA_GENERALS; ++l) for (unsigned i = 0; i < wa_gear[l].n; ++i) {
+        const uint8_t *row = rg_arm(wa_gear[l].item[i]);
+        if (row) hers[row[2] & 31] += rg_owned(wa_gear[l].item[i]);
+    }
+    const uint8_t *beside = but ? rg_arm(but) : NULL;
+    for (unsigned way = rush_spin(DN_WAYS); way < DN_WAYS; ++way) {
+        unsigned of[32] = {0}, one[32], kinds = 0, kind = 0;
+        for (unsigned i = 0; i < wa_gear[list].n; ++i) {
+            const unsigned id = wa_gear[list].item[i];
+            const uint8_t *row = rg_arm(id);
+            if (!row || rg_owned(id) || (beside && beside[2] == row[2]) || !dn_suits(id, way)) continue;
+            const unsigned k = row[2] & 31;
+            if (way == DN_TRAINED) {
+                unsigned hands = 0;
+                for (unsigned u = 0; u < RUSH_PLACES; ++u) { const uint8_t *soldier = mm_base + RUSH_ARMY + u * RUSH_SOLDIER; hands += soldier[0] && dn_wears(soldier + 0x40, id); }
+                if (hands <= hers[k]) continue;
+            }
+            if (!rush_spin(++of[k])) one[k] = id;
+        }
+        for (unsigned k = 0; k < 32; ++k) if (of[k] && !rush_spin(++kinds)) kind = k;
+        if (!kinds) continue;
+        uint8_t order[RUSH_PLACES];
+        const unsigned army = rg_shuffle(order);
+        *who = 0;
+        for (unsigned u = 0; u < army && !*who; ++u) if (dn_wears(mm_base + RUSH_ARMY + order[u] * RUSH_SOLDIER + 0x40, one[kind])) *who = (uint8_t)(order[u] + 1);
+        return one[kind];
+    }
+    return 0;
+}
 /* A piece out of one of her lists for somebody in the army, and not one that is there already nor `but`; 0: there is none. First the kind of piece, each as
  * often as the next, then the piece: otherwise it would be one more shield, or a robe for one more element. */
 static unsigned dn_pick(unsigned list, uint8_t *who, unsigned but) {
+    if (list == WA_GOLD_ARMS || list == WA_BLUE_ARMS || list == WA_GENERALS) return dn_weapon(list, who, but);
     uint8_t order[RUSH_PLACES];
     const unsigned army = rg_shuffle(order);
     for (unsigned u = 0; u < army; ++u) {
@@ -487,12 +533,13 @@ static int dn_draw(const RushRecord *run, unsigned colour, RushGift *g) {
         if (kind == RG_SPELL && dn_scrolls(run, g, colour, luck)) return 1;
     }
 }
-/* The dice of this run and this victory: after a reload the same cards lie there. */
+/* The dice of this run and this victory: the same cards lie there however often she is visited. After a load a casual run gets others (rush_day);
+ * in Iron Mode, with its one save, they stay. */
 static void dn_borrow_dice(const RushRecord *run, unsigned salt) {
     dn_return_dice();
     dn.dice = rush_dice;
     dn.borrowed = 1;
-    rush_dice = (run->seed ^ 0xdeeb1e55u) + (run->won * 256u + salt + 1u) * 2654435761u;
+    rush_dice = (run->seed ^ 0xdeeb1e55u ^ (ir_on() ? 0 : rush_day)) + (run->won * 256u + salt + 1u) * 2654435761u;
     if (!rush_dice) rush_dice = 1;
     for (unsigned i = 0; i < 8; ++i) rush_spin(0);
 }

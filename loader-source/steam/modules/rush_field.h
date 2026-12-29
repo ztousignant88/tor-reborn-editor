@@ -64,6 +64,7 @@ static void fd_enlist(const RushDare *d, RushCard *card, unsigned level) {
     /* Giants are worth more than one soldier each, but there are never fewer of them than of ours. */
     if ((d->feat == RX_GOLEMS || d->feat == RX_DRAGONS) && card->foes > card->bring) card->foes = max(card->bring, (uint16_t)((card->foes * 3u + 2) / 4));
     for (unsigned i = 0; i < card->foes; ++i) {
+        if (ps_on() && ps_boss(card->foe_row[i])) continue;                       /* the bosses of these battles lead them */
         const unsigned row = fd_soldier(d, level, kind, kinds, i);
         if (row != 0xffff && rush_foe(row)) card->foe_row[i] = (uint16_t)row;
     }
@@ -155,6 +156,7 @@ static void fd_fit(RushCard *card, unsigned level) {
         else if (d->feat == RX_CHAMPION) { card[i].bring = 1; card[i].foes = min(card[i].foes, (uint16_t)3); fd_three(card + i); }
         else if (d->feat == RX_MIRROR) fk_mirror(card + i);
         else if (le_changes(d)) le_fit(d, card + i, card, RUSH_CARDS);          /* the later ones may stay where they are: not onto them either */
+        if (d->feat != RX_KIN && d->feat != RX_SHADOW && d->feat != RX_MIRROR) pe_once(card + i, level);
         rush_log("Rush: battle card %u under challenge %u: map %u, start %u, %u enemies, the first of class %u.", i + 1, d->number, rush_data.maps[card[i].map].id, card[i].start, card[i].foes,
                  rush_foe(card[i].foe_row[0]) ? rush_foe(card[i].foe_row[0])->job : 0);
     }

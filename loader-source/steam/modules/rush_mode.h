@@ -300,44 +300,68 @@ static unsigned rush_odds(const RushCard *c) {               /* 100: as many as 
 }
 /* How hard a battle is for this part of the run, 0 to 2: about every third one is harder than usual, about every tenth much harder. */
 static unsigned rush_hard(const RushCard *c, unsigned won) {
+    if (won + 1 >= PS_FROM) { const unsigned share = ps_share(c, won); return share >= 109 ? 2 : share >= 103; }       /* by the strength of everybody in it */
     const unsigned odds = rush_odds(c), usual = 112 + min(won, 30u) * 11 / 5;
     return odds >= usual + 35 ? 2 : odds >= usual;
+}
+/* A run speeds up twice (the user, 29 December 2026: "keep the beginning basically as it is and accelerate a little around level 20 and a little more
+ * around level 30 to 35", meant as victories; "do middle for now"; and the objectives with it, "when exp starts ramping and the enemy difficulty starts
+ * ramping and the store starts costing more money"). Nothing changes up to victory from[0]; then two climbs, each over a few victories so that no
+ * battle jumps. exp: for everybody who fought, 100 before. coins: of the objectives, in percent; gear for one soldier costs 14,000 in the shop at
+ * victory 21 and 44,500 at 39, so what a battle's coins buy stays the same instead of falling by a third. The plan: output/rush-mode/exp-plan.md. */
+enum { RUSH_CLIMBS = 2 };
+static struct { int from[RUSH_CLIMBS], over[RUSH_CLIMBS], exp[RUSH_CLIMBS], coins[RUSH_CLIMBS]; } rush_ramp = {{17, 29}, {6, 7}, {250, 600}, {120, 160}};
+static int rush_climb(int victory, int is, const int to[RUSH_CLIMBS]) {
+    for (unsigned k = 0; k < RUSH_CLIMBS && victory > rush_ramp.from[k]; ++k) is += (to[k] - is) * min(victory - rush_ramp.from[k], rush_ramp.over[k]) / rush_ramp.over[k];
+    return is;
 }
 /* A victory pays no Goth (user, 25 December 2026): the money of a run is in the coins of the bonus objectives. What an objective comes to grows with
  * the run; the easy one pays one and a half times that sum, the next one two and a half, the hard one three and a half times. A harder battle pays a
  * little more, and rush_better gives it better prizes. */
 static unsigned rush_worth(const RushCard *c, unsigned won) {
     const unsigned w = min(won, 40u);
-    return (900 + 140 * w + 11 * w * w / 2) * (100 + 15 * rush_hard(c, won)) / 100;
+    return (900 + 140 * w + 11 * w * w / 2) * (100 + 15 * rush_hard(c, won)) / 100 * (unsigned)rush_climb((int)won + 1, 100, rush_ramp.coins) / 100 * ps_pay(won + 1) / 100;
 }
 static unsigned rush_coins(const RushCard *c, unsigned won, const RushPrize *p) {
     if (p->kind != 1 || p->count || !p->goth) return 0;
     return min(max((rush_worth(c, won) * (2 * p->tier + 3u) / 2 + p->goth / 2u) / p->goth, 1u), 99u);
 }
 static int rush_pays_coins(const RushCard *card) { for (unsigned k = 0; k < RUSH_GOALS; ++k) if (card->prize[k] < rush_data.n_prizes && rush_coins(card, 0, rush_data.prizes + card->prize[k])) return 1; return 0; }
-static unsigned rush_coin_prize(const RushCard *card, unsigned tier) {      /* the coins this comes to a handful of */
-    unsigned n = 0, pick = 255;
+static unsigned rush_coin_prize(const RushCard *card, unsigned tier) {      /* the coins this comes to a handful of; if none does, the dearest: no pile holds more than 99 */
+    unsigned n = 0, pick = 255, least = 0;
     for (int strict = 1; strict >= 0 && !n; --strict)
         for (unsigned i = 0; i < rush_data.n_prizes; ++i) {
             const RushPrize *p = rush_data.prizes + i;
             const unsigned coins = p->tier == tier ? rush_coins(card, rush.won, p) : 0;
-            if (coins && (!strict || (coins >= 2 && coins <= 20)) && !rush_random(++n)) pick = i;
+            if (strict ? coins >= 2 && coins <= 20 && !rush_random(++n) : coins && p->goth > least) { pick = i; least = p->goth; n += !strict; }
         }
     return pick;
 }
-static unsigned rush_thing(unsigned tier, unsigned level, const RushCard *card, unsigned have) {       /* anything but coins; none of the first ones on the card */
+/* Level Up Charms help those who stayed behind (the user: "they help the player manage levels"). Once everybody is at 50 there is nobody they could help. */
+enum { RUSH_LEVEL_UP = 1626 };
+static int rush_behind(void) {
+    for (unsigned i = 0; i < RUSH_PLACES; ++i) { const uint8_t *soldier = mm_base + RUSH_ARMY + i * RUSH_SOLDIER; if (soldier[0] && soldier[0x8a] < 50) return 1; }
+    return 0;
+}
+static unsigned rush_thing_of(unsigned tier, unsigned level, const RushCard *card, unsigned have, int behind) {       /* behind: one of those behind the door */
     unsigned n = 0, pick = 255;
     for (unsigned i = 0; i < rush_data.n_prizes; ++i) {
         const RushPrize *p = rush_data.prizes + i;
-        int taken = p->tier != tier || p->level > level || (p->top && p->top < level) || (p->kind == 1 && !p->count);
+        int taken = p->tier != tier || p->level > level || (p->top && p->top < level) || (p->kind == 1 && !p->count) || (p->door == RP_NEVER) != behind;
         for (unsigned k = 0; k < have; ++k) {
             const RushPrize *q = rush_data.prizes + card->prize[k];
             taken |= q->item == p->item && q->kind == p->kind;
         }
+        taken |= p->kind == 1 && p->item == RUSH_LEVEL_UP && !rush_behind();
         taken |= p->kind == 1 && p->item == PG_OBERYTH;                      /* rush_roll puts it on one of the three */
         if (!taken && !rush_random(++n)) pick = i;
     }
     return pick;
+}
+/* Anything but coins; none of the first ones on the card. */
+static unsigned rush_thing(unsigned tier, unsigned level, const RushCard *card, unsigned have) {
+    const unsigned pick = rush_thing_of(tier, level, card, have, 0), stat = pick < rush_data.n_prizes && rush_data.prizes[pick].door == RP_DOOR ? rush_thing_of(tier, level, card, have, 1) : 255;
+    return stat != 255 ? stat : pick;
 }
 static unsigned rush_prize(unsigned tier, unsigned level, const RushCard *card, unsigned have) {
     return rush_random(100) < (tier ? 35u : 45u) ? rush_coin_prize(card, tier) : rush_thing(tier, level, card, have);
@@ -1525,6 +1549,7 @@ static void rush_install(const wchar_t *config) {
         {0x47b413, (void *)vs_pose, (void **)&vs_next_pose, 0}, {0x529768, (void *)vs_pose_army, (void **)&vs_next_pose_army, 0},
         {0x30e4c5, (void *)vs_counter_0, (void **)&vs_next[0], 0}, {0x30e471, (void *)vs_counter_1, (void **)&vs_next[1], 0},
         {0x424f5c, (void *)rush_scene_title, &rush_next_scene[0], 0}, {0x3e28d9, (void *)rush_scene_map, &rush_next_scene[1], 0},
+        {0x376be4, (void *)rush_aura, &rush_next_aura, 0}, {0x376eaa, (void *)rush_aura, &rush_next_aura, 0},
         {0x37213b, (void *)rush_win, &rush_next_win, 0}, {0x36d29a, (void *)rush_banner, &rush_next_banner, 0}, {0x3783da, (void *)rush_place, &rush_next_place, 0},
         {0x373ba6, (void *)rush_chariot, &rush_next_chariot, 0}, {0x459eec, (void *)rush_chariot, &rush_next_chariot, 0},
         {0x4c81e6, (void *)rush_chariot, &rush_next_chariot, 0}, {0x4dc5c8, (void *)rush_chariot, &rush_next_chariot, 0},

@@ -328,15 +328,6 @@ static void rr_quads(ID3D11DeviceContext *dc, RrDraw *draw, unsigned n, ID3D11Sh
     ID3D11DeviceContext_PSSetShaderResources(dc, 0, 1, &from);
     ID3D11DeviceContext_Draw(dc, 6 * n, 0);
 }
-/* On the picture of each battle: who leads the enemies. */
-static void rr_tags(ID3D11DeviceContext *dc, RrDraw *draw, const RushFrame *f) {
-    unsigned n = 0;
-    for (unsigned i = 0; i < RUSH_CARDS; ++i) {
-        const RECT r = rush_picture(f->selected, i);
-        if (f->lead[i][0]) draw->quad[n++] = rr_quad(r.left - 6, r.bottom - RC_LEAD_H + 6, (float)(RC_LEAD + RC_LEAD_W * (int)i), RC_H + 10, min(RC_LEAD_W, (int)(r.right - r.left)), RC_LEAD_H, RC_W, RC_TOTAL, 1);
-    }
-    if (n) rr_quads(dc, draw, n, rr.art);
-}
 /* The faces of the enemies: a leader stands in a light that comes and goes; the one under the pointer steps forward and says who it is. */
 static struct { ID3D11ShaderResourceView *name; unsigned at, version; int wide; uint64_t since; } rr_head;
 static void rr_forget_name(void) { RR_RELEASE(rr_head.name); rr_head.at = 0; }
@@ -677,7 +668,7 @@ static int rr_draw(ID3D11Texture2D *buffer, ID3D11Device *device, const RushFram
     int drop = 0;
     float shown = 0;
     ID3D11ShaderResourceView *face = rr_faces(device, f, ms, &drop, &shown);
-    if (!turns && !gate) { rr_tags(dc, &draw, f); rr_heads(dc, f, ms, !over && !f->choice && !f->stall && !f->reel && !f->ask && !f->ended && !f->opt.open && !f->iron.panel); }
+    if (!turns && !gate) { rr_heads(dc, f, ms, !over && !f->choice && !f->stall && !f->reel && !f->ask && !f->ended && !f->opt.open && !f->iron.panel); }
     if (face) {
         const float whole = draw.opacity;
         draw.opacity *= shown;

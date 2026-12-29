@@ -10,14 +10,14 @@
  * there comes first. Part of rush_hall.h; game thread. */
 #ifndef RUSH_EVENT_H
 #define RUSH_EVENT_H
-enum { EV_FEW = 6, EV_LEADERS = 4, EV_LEAD_LUCK = 17, EV_IDLE = 16 };      /* two halves of three; so many victories before the first leader; one in six choices has one: three in 25 battles, for never two in a row */
+enum { EV_FEW = 6, EV_LEADERS = 4, EV_LEAD_LUCK = 17, EV_IDLE = 16, EV_JOINS = 4 };      /* two halves of three; so many victories before the first leader; one in six choices has one: three in 25 battles, for never two in a row */
 static int rush_was_met(unsigned number);
 static struct {
     unsigned shown, came, turns, first, here;                /* a turn was seen; the others were called; turns, units at the beginning, enemies seen */
     unsigned due, idle;                                      /* so many are still on their way; turns without an enemy */
-    unsigned who, saved, fallen;                             /* the stranger: hero + 1; whoever may join now, by their number (rush_comer); who of the enemies was one of ours, a bit each */
+    unsigned who, saved, by, fallen;                         /* the stranger: hero + 1; whoever may join now, by their number (rush_comer), and which of the enemies that was; who of the enemies was one of ours, a bit each */
 } ev;
-static uint16_t ev_led[RUSH_CARDS];                          /* whose portrait the three cards have, + 1 */
+static uint32_t ev_led[RUSH_CARDS];                          /* who leads on the three cards: a number for all of them together */
 static const char *const ev_words[EV_KINDS] = {"nothing else", "reinforcements", "three armies", "a giant asleep", "somebody needs help", "the fallen", "a leader"};
 static int ev_is(unsigned what) { return rush.phase && rush.battle.what == what; }
 /* Those of the first army; of reinforcements those who are there from the start: no fewer than we are, and two at least are still to come. */
@@ -98,20 +98,23 @@ static int ev_fallen(const RushCard *card) {
 static int ev_left_out(unsigned k) {                         /* leader k belongs to this run, as they are or as the roll has them */
     return rush_crewed(k) || (rush_data.yields[k].hero && rush_was_met(rush_data.pool[rush_data.yields[k].hero - 1].number));
 }
-/* One of the shuffled deck who fits now: not one who is here or was here already. */
+/* Whoever fits now: not one who is here or was here already. */
+static int ev_fits(unsigned k, unsigned level) {
+    const RushFoe *f = rush_data.leads + k;
+    const unsigned sheet = re_u16(f->row + 2);
+    if (f->pad || !f->actor || rush.won < f->low || level < ps_least(k) || ev_left_out(k)) return 0;
+    if (pe_upgraded(f->job) && level < RUSH_LATER && rush.won < RUSH_LATE) return 0;                 /* like everybody of these classes */
+    for (unsigned i = 0; i < rush_data.n_pool; ++i) if (rush_data.pool[i].sheet == sheet && rush_was_met(rush_data.pool[i].number)) return 0;
+    for (unsigned i = 0; i < RUSH_PLACES; ++i) { const uint8_t *s = mm_base + RUSH_ARMY + i * RUSH_SOLDIER; if (s[0] && re_u16(s + 0x40) == sheet) return 0; }
+    return 1;
+}
+/* One of the shuffled deck. */
 static unsigned ev_choose(unsigned level) {
     PeDeck *d = pe_deck();
     for (unsigned again = 0; again < 2; ++again) {
         unsigned n = 0, pick = ~0u;
         for (unsigned k = 0; k < rush_data.n_leads; ++k) {
-            const RushFoe *f = rush_data.leads + k;
-            const unsigned sheet = re_u16(f->row + 2);
-            int fits = !f->pad && f->actor && rush.won >= f->low && level >= f->least && !(d->led[k >> 3] >> (k & 7) & 1);
-            if (pe_upgraded(f->job) && level < RUSH_LATER && rush.won < RUSH_LATE) fits = 0;                 /* like everybody of these classes */
-            for (unsigned i = 0; fits && i < rush_data.n_pool; ++i) fits = !(rush_data.pool[i].sheet == sheet && rush_was_met(rush_data.pool[i].number));
-            if (ev_left_out(k)) fits = 0;
-            for (unsigned i = 0; fits && i < RUSH_PLACES; ++i) { const uint8_t *s = mm_base + RUSH_ARMY + i * RUSH_SOLDIER; fits = !(s[0] && re_u16(s + 0x40) == sheet); }
-            if (fits && !rush_random(++n)) pick = k;
+            if (!(d->led[k >> 3] >> (k & 7) & 1) && ev_fits(k, level) && !rush_random(++n)) pick = k;
         }
         if (n) return pick;
         memset(d->led, 0, sizeof d->led);                    /* everybody was there once */
@@ -119,12 +122,12 @@ static unsigned ev_choose(unsigned level) {
     return ~0u;
 }
 /* Somebody with a name, far back, and their own soldiers around them; who has none in the story leads the people of this place. */
-static int ev_lead(RushCard *card, unsigned level) {
-    const unsigned n = max((unsigned)card->foes, min(card->bring + 1u, (unsigned)RUSH_FOES)), k = n >= 3 ? ev_choose(level) : ~0u;
+static int ev_led_by(RushCard *card, unsigned level, unsigned k) {
+    const unsigned n = max((unsigned)card->foes, min(card->bring + 1u, (unsigned)RUSH_FOES));
     PeCrowd crowd;
     PePerson who[RUSH_FOES];
     uint8_t role[RUSH_FOES];
-    if (k >= rush_data.n_leads || !tr_field(card, 1)) return 0;
+    if (n < 3 || k >= rush_data.n_leads || !tr_field(card, 1)) return 0;
     pe_army(&crowd, rush_data.lead_armies + k, level);
     if (crowd.n < 2 && !pe_find(&crowd, card->map, level) && !pe_find(&crowd, rush_data.n_maps, level)) return 0;
     card->foes = (uint16_t)n;
@@ -148,23 +151,43 @@ static int ev_lead(RushCard *card, unsigned level) {
     }
     return 1;
 }
+static int ev_lead(RushCard *card, unsigned level) { return max((unsigned)card->foes, min(card->bring + 1u, (unsigned)RUSH_FOES)) >= 3 && ev_led_by(card, level, ev_choose(level)); }
+#include "rush_push.h"
+/* What there is besides, for these two dice. */
+static void ev_roll(RushCard *c, unsigned d, unsigned old, unsigned level) {
+    if (d < 120) c->what = ev_waves(c) ? EV_WAVES : EV_NONE;
+    else if (d < 190) c->what = ev_three(c, level) ? EV_THREE : EV_NONE;
+    else if (d < 230) c->what = ev_giant(c, level) ? EV_GIANT : EV_NONE;
+    else if (d < 260) c->what = ev_help(c) ? EV_HELP : EV_NONE;
+    else if (!old && ev_fallen(c)) c->what = EV_FALLEN;
+}
+/* From victory 76 on: how strong they are is given, who they are is not. */
+static void ev_push(RushCard *card, unsigned level) {
+    uint8_t percent[RUSH_CARDS] = {94, 100, (uint8_t)(rush_random(10) < 7 ? 106 : 111)};
+    const int lead = !pe_deck()->calm && rush_random(100) < EV_LEAD_LUCK;
+    for (unsigned i = RUSH_CARDS; i > 1; --i) { const unsigned j = rush_random(i); const uint8_t t = percent[i - 1]; percent[i - 1] = percent[j]; percent[j] = t; }
+    for (unsigned i = 0; i < RUSH_CARDS; ++i) {
+        RushCard c = card[i];
+        const unsigned d = rush_random(1000), old = rush_random(8);
+        ev_roll(&c, d, old, level);
+        if (!c.what) c = card[i];
+        ps_gather(level, card, i);
+        if (ps_army(&c, level, percent[i], lead && percent[i] == 100)) card[i] = c;
+        rush_log("Rush: battle card %u: %s, strength %u of %u for %u of ours (%u%%), %u enemies, with a name:%s.", i + 1, ev_words[card[i].what], ps_strength(card + i), ps_line(rush.won + 1) * card[i].bring / 12, card[i].bring,
+                 ps_share(card + i, rush.won), card[i].foes, ps_names(card + i));
+    }
+}
 /* After the three battles were rolled, with the run's own dice: the same ones after a load. Nothing in the first three battles, one thing a battle at most. */
 static void ev_plan(RushCard *card, unsigned level) {
     if (!rush_run() || rush.won < PE_CALM) return;
+    if (ps_on()) { ev_push(card, level); return; }
     const unsigned luck = rush_random(100), at = rush_random(RUSH_CARDS);
     const int lead = rush.won >= EV_LEADERS && !pe_deck()->calm && luck < EV_LEAD_LUCK;
     for (unsigned i = 0; i < RUSH_CARDS; ++i) {
         RushCard c = card[i];
         const unsigned d = rush_random(1000), old = rush_random(8);
         if (lead && i == at && ev_lead(&c, level)) c.what = EV_LEADER;
-        else {
-            c = card[i];
-            if (d < 120) c.what = ev_waves(&c) ? EV_WAVES : EV_NONE;
-            else if (d < 190) c.what = ev_three(&c, level) ? EV_THREE : EV_NONE;
-            else if (d < 230) c.what = ev_giant(&c, level) ? EV_GIANT : EV_NONE;
-            else if (d < 260) c.what = ev_help(&c) ? EV_HELP : EV_NONE;
-            else if (!old && ev_fallen(&c)) c.what = EV_FALLEN;
-        }
+        else { c = card[i]; ev_roll(&c, d, old, level); }
         if (!c.what) continue;
         card[i] = c;
         rush_log("Rush: battle card %u: %s.", i + 1, ev_words[c.what]);
@@ -177,14 +200,16 @@ static void ev_seen(const RushCard *card) {
     if (!rush_run() || !card->foes) return;
     d->calm = 0;
     for (unsigned i = 0; i < RUSH_CARDS; ++i) {
-        const unsigned k = ev_leads(card + i) ? card[i].foe_row[0] - rush_data.n_foes - rush_data.n_roll : ~0u;
-        if (k >= PE_LEADERS) continue;
-        d->led[k >> 3] |= (uint8_t)(1u << (k & 7));
-        d->calm = 1;
+        for (unsigned j = 0; ev_leads(card + i) && j < card[i].foes; ++j) {
+            const unsigned k = rush_leads(card + i, j) ? ps_lead(card[i].foe_row[j]) : ~0u;
+            if (k >= PE_LEADERS) continue;
+            d->led[k >> 3] |= (uint8_t)(1u << (k & 7));
+            d->calm = 1;
+        }
     }
 }
 static void ev_drop(RushCard *card) {
-    if (ev_leads(card)) card->foe_row[0] = card->foe_row[1 % card->foes];
+    if (ev_leads(card) && !ps_on()) card->foe_row[0] = card->foe_row[1 % card->foes];       /* later they fight like the others: no challenge makes an easy battle of it */
     card->what = EV_NONE;
 }
 /* The tile of somebody who belongs to neither side, where no rival may stand. */
@@ -284,7 +309,7 @@ static unsigned ev_third(uint8_t *rows, uint8_t *pairs, const RushCard *card, un
 /* The rows of the card are written and dressed: what is different about them. Returns how many there are. */
 static unsigned ev_rows(uint8_t *rows, uint8_t *pairs, const RushCard *card, unsigned level, unsigned room) {
     const unsigned n = card->foes, h = ev_half(card);
-    for (unsigned i = 0; i < n; ++i) rows[196 * i + 0x12] = card->what == EV_LEADER && !i;
+    for (unsigned i = 0; i < n; ++i) rows[196 * i + 0x12] = (uint8_t)rush_leads(card, i);
     switch (card->what) {
     case EV_WAVES: for (unsigned i = h; i < n; ++i) { uint8_t *r = rows + 196 * i; r[0x0d] = 2; r[0x0e] = 20; r[0x1a] = 0; } break;             /* what the game draws reinforcements from */
     case EV_THREE: for (unsigned i = h; i < n; ++i) rows[196 * i + 0x10] = 3; break;
@@ -348,6 +373,7 @@ static void ev_turn(uint8_t *battle) {
         break;
     case EV_THREE: if (first) rk_say(0, L"Two armies, and no love between them.", NULL, NULL); break;
     case EV_GIANT: le_doze(pool, first, 1); break;
+    case EV_LEADER: if (first && ps_leaders(card) > 1) rk_say(0, ps_leaders(card) == 2 ? L"Two leaders. Both of them have to fall." : L"Three leaders. All of them have to fall.", NULL, NULL); break;
     case EV_FALLEN: if (first && ev.fallen) rk_say(0, L"Some of these faces you know.", NULL, NULL); break;
     case EV_HELP:
         if (!first || !ev.who) break;
@@ -356,12 +382,13 @@ static void ev_turn(uint8_t *battle) {
     }
     ev.here |= here;
 }
-/* What is still to be beaten, after the game's own count: nobody any more when the leader has fallen, and not nobody while others are on their way. */
+/* What is still to be beaten, after the game's own count: nobody any more when all who lead have fallen, and not nobody while others are on their way. */
 static unsigned ev_left(const uint8_t *pool, unsigned mask, unsigned n) {
     if (!(mask & 4) || !rush.phase || !ev.shown) return n;
     if (rush.battle.what == EV_WAVES && ev.due) return max(n, 1u);
-    if (rush.battle.what != EV_LEADER || !n || !(ev.here & 1)) return n;
-    for (unsigned i = 0; i < rk_units(); ++i) { const uint8_t *u = pool + i * VS_UNIT_STRIDE; if (rk_stands(u, i) && fd_enemy(u) && !u[VS_CHARACTER + 9]) return n; }
+    if (rush.battle.what != EV_LEADER || !n) return n;
+    for (unsigned i = 0; i < rush.battle.foes; ++i) if (rush_leads(&rush.battle, i) && !(ev.here >> i & 1)) return n;
+    for (unsigned i = 0; i < rk_units(); ++i) { const uint8_t *u = pool + i * VS_UNIT_STRIDE; if (rk_stands(u, i) && fd_enemy(u) && rush_leads(&rush.battle, u[VS_CHARACTER + 9])) return n; }
     return 0;
 }
 /* The battle is won, everybody still stands where they are. */
@@ -369,7 +396,12 @@ static void ev_won(void) {
     const uint8_t *pool = rv_primary(), *u = pool && ev_is(EV_HELP) && ev.who ? le_third((uint8_t *)(uintptr_t)pool) : NULL;
     ev.saved = u && rv_u16(u + 0x148) ? rush_ticket(ev.who - 1) : 0;
     if (ev_is(EV_HELP) && ev.who) rush_log("Rush: the one who needed help %s.", ev.saved ? "lives" : "has fallen");
-    if (ev_leads(&rush.battle)) ev.saved = rush_yield(rush.battle.foe_row[0] - rush_data.n_foes - rush_data.n_roll);
+    if (ev_leads(&rush.battle)) ev.saved = rush_yield(rush.battle.foe_row[ev.by = 0] - rush_data.n_foes - rush_data.n_roll);
+    else if (ps_on() && !ev_is(EV_HELP) && !rush_spin(EV_JOINS))                 /* several of them were there: one of those who can join, now and then */
+        for (unsigned i = 0, n = 0; i < rush.battle.foes; ++i) {
+            const unsigned k = ps_lead(rush.battle.foe_row[i]), is = k == ~0u ? 0 : rush_yield(k);
+            if (is && !rush_spin(++n)) { ev.saved = is; ev.by = i; }
+        }
 }
 /* They are one of the three rewards, in the place of a unit nobody knows yet: whoever was helped, and a leader who was beaten
  * (the user, 25 December 2026), unless that one was talked over during the battle. */
@@ -377,12 +409,12 @@ static void ev_thanks(RushRecord *run, unsigned army) {
     const unsigned who = ev.saved;
     unsigned k = 0;
     const RushFoe *f = rush_comer(who);
-    const int led = ev_leads(&rush.battle);
+    const int led = !ev_is(EV_HELP) && ps_lead(rush.battle.foe_row[ev.by]) != ~0u;
     ev.saved = 0;
     if (!f) return;
     for (unsigned i = 0; led && i < RUSH_PLACES; ++i) {
         const uint8_t *s = mm_base + RUSH_ARMY + i * RUSH_SOLDIER;
-        if (s[0] && (re_u16(s + 0x40) == re_u16(f->row + 2) || re_u16(s + 0x40) == re_u16(rush_foe(rush.battle.foe_row[0])->row + 2))) return;
+        if (s[0] && (re_u16(s + 0x40) == re_u16(f->row + 2) || re_u16(s + 0x40) == re_u16(rush_foe(rush.battle.foe_row[ev.by])->row + 2))) return;
     }
     if (army + run->due >= RUSH_UNITS) { rush_log("Rush: there is no place for the one who %s.", led ? "led them" : "was helped"); return; }
     while (k < RUSH_GIFTS && run->gift[k].kind != RG_UNIT) ++k;
@@ -408,7 +440,7 @@ static const uint16_t ev_banners[][2] = {                    /* sheet, banner */
 static unsigned ev_banner(unsigned picture) {
     if (picture != EV_BANNER + RUSH_STAGE) return picture;
     const RushFoe *f = rush.battle.what == EV_LEADER ? rush_foe(rush.battle.foe_row[0]) : NULL;
-    for (unsigned i = 0; f && i < sizeof ev_banners / sizeof *ev_banners; ++i) if (rv_u16(f->row + 2) == ev_banners[i][0]) return EV_BANNER + ev_banners[i][1];
+    for (unsigned i = 0; f && ps_leaders(&rush.battle) < 2 && i < sizeof ev_banners / sizeof *ev_banners; ++i) if (rv_u16(f->row + 2) == ev_banners[i][0]) return EV_BANNER + ev_banners[i][1];
     return EV_BANNER + EV_ANY_LEADER;
 }
 static void *rush_next_banner;
@@ -433,6 +465,13 @@ static uintptr_t rush_place(uint8_t *texture, uint8_t *btx, uintptr_t zero) {
 }
 
 /* ---- the leader on the card ---- */
+static void ev_title(const RushFoe *f, wchar_t to[24]) {
+    const uint8_t *r = f->row;
+    const char *name = ev_name(rv_u16(r));
+    to[0] = 0;
+    if (name) rl_plain(to, 24, name);
+    if (!to[0]) { wcsncpy(to, r[6] < rush_data.n_classes && rush_data.names[r[6]].one[0] ? rush_data.names[r[6]].one : L"?", 23); to[23] = 0; }
+}
 /* The name, the game's own, for the three cards. Under rush_lock, with every step. */
 static void ev_faces(void) {
     const uint8_t left = (uint8_t)pe_rolls();
@@ -443,17 +482,16 @@ static void ev_faces(void) {
             const uint8_t coins = (uint8_t)(c->foes && c->prize[k] < rush_data.n_prizes ? rush_coins(c, rush.won, rush_data.prizes + c->prize[k]) : 0);
             if (coins != rush.ui.coins[i][k]) { rush.ui.coins[i][k] = coins; ++rush.ui.version; }
         }
-        const uint16_t is = ev_leads(c) ? (uint16_t)(c->foe_row[0] + 1) : 0;
+        const RushFoe *f = ev_leads(c) ? rush_foe(c->foe_row[0]) : NULL;
+        uint32_t is = 0;
+        for (unsigned j = 0; f && j < c->foes; ++j) if (rush_leads(c, j)) is = is * 0x10001u + c->foe_row[j] + 1u;
         if (is == ev_led[i] && !rush.ui.lead[i][0] == !is) continue;
         ev_led[i] = is;
-        rush.ui.lead[i][0] = 0;
+        rush.ui.lead[i][0] = rush.ui.led[i][0][0] = rush.ui.led[i][1][0] = 0;
         ++rush.ui.version;
-        const RushFoe *f = is ? rush_foe(is - 1u) : NULL;
         if (!f) continue;
-        const uint8_t *r = f->row;
-        const char *name = ev_name(rv_u16(r));
-        if (name) rl_plain(rush.ui.lead[i], 24, name);
-        if (!rush.ui.lead[i][0]) { wcsncpy(rush.ui.lead[i], r[6] < rush_data.n_classes && rush_data.names[r[6]].one[0] ? rush_data.names[r[6]].one : L"?", 23); rush.ui.lead[i][23] = 0; }
+        ev_title(f, rush.ui.lead[i]);
+        for (unsigned j = 1, n = 0; j < c->foes && n < 2; ++j) if (rush_leads(c, j)) ev_title(rush_foe(c->foe_row[j]), rush.ui.led[i][n++]);
     }
 }
 #endif

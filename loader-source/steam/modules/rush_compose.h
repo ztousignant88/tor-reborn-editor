@@ -314,21 +314,6 @@ static void rc_army(RcCanvas *c, const RushFrame *f) {
         rc_text(c, RF_NAME, left + 42 + first, 829, class_name, RC_RGB(128, 112, 100), 0);
     }
 }
-/* A strip of the game's paper with a line on it, for the edge of a battle's picture. Its two ends are as far apart as the line is long. */
-static void rc_tag(RcCanvas *c, int x, int top, int most, int room, const wchar_t *s, uint32_t ink, int right) {
-    const RushImage *plate = rc_image("plate");
-    if (!plate || plate->bytes != 4 || plate->h > RC_LEAD_H || (uint64_t)plate->at + plate->w * plate->h * 4u > rush_data.n_pixels) return;
-    const unsigned font = rc_fit(c, s, room);
-    const int text = rc_width(c, font, s, (int)wcslen(s)), whole = plate->w, w = min(min(max(text + 44, 96), whole), most) & ~1;
-    if (right) x += most - w;
-    for (unsigned y = 0; y < plate->h; ++y) {
-        const uint8_t *from = rush_data.pixels + plate->at + y * plate->w * 4;
-        uint32_t *to = c->p + (top + (int)y) * RC_W + x;
-        memcpy(to, from, (size_t)w / 2 * 4);
-        memcpy(to + w / 2, from + (whole - w / 2) * 4, (size_t)w / 2 * 4);
-    }
-    rc_text(c, font, x + (w - text) / 2, top + 35, s, ink, 0);
-}
 /* Other battles for the asking: the game's own sign in a ring of three lights that go out one after the other, the number beside it. */
 static float rc_again_at(unsigned k, int end) { return .125f + (float)(k + (end != 0)) / RUSH_ROLLS + (end ? -.024f : .024f); }      /* in turns; a gap at the number */
 /* The sign for "without end", a loop lying on its side, around a point. */
@@ -444,8 +429,6 @@ int rush_compose(uint32_t *pixels, const RushFrame *f) {
     }
     if (f->focus >= RU_ICON && f->focus < RU_ICON + RU_ICONS) rc_text(&c, RF_NAME, 410 + 40, RC_H + 46, rush_icon_word(f->focus), rc_ink, 0);
     rc_text(&c, RF_NAME, RC_LEAVE + 80 + 40, RC_H + 46, rush_word(RTX_EXIT), rc_ink, 0);
-    for (unsigned i = 0; i < RUSH_CARDS; ++i)                    /* the names of leaders */
-        if (f->lead[i][0]) rc_tag(&c, RC_LEAD + RC_LEAD_W * (int)i, RC_H + 10, 250, 206, f->lead[i], rc_ink, 0);
     rc_close(&c);
     return 1;
 }

@@ -4,6 +4,7 @@
 #ifndef RUSH_CROWD_H
 #define RUSH_CROWD_H
 #include "rush_troop.h"
+#include "rush_scale.h"
 /* In the save (rush_hall.h). Newest first; everything is a number + 1, 0: nothing yet. */
 enum { PE_MAPS = 70, PE_SITES = 8, PE_PLANS = 6, PE_FRONTS = 3, PE_KINDS = 2, PE_LEADERS = 160 };
 typedef struct { uint16_t map[PE_MAPS]; uint8_t site[PE_SITES], plan[PE_PLANS], front[PE_FRONTS], kind[PE_KINDS], calm, led[PE_LEADERS / 8]; uint16_t ally, rolled; } PeDeck;          /* calm: a leader was among the last three; ally: hero + 1 who joins next, because they were helped;
@@ -221,6 +222,7 @@ static void pe_slots(unsigned army, uint8_t out[RUSH_CARDS]) {
  * three, or four; from the twentieth battle on twelve meet fourteen to sixteen. */
 enum { PE_MORE = 4 };
 static unsigned pe_foes(unsigned bring) {
+    if (ps_on()) return ps_number(bring);
     if (bring < 2) return 1 + !rush_random(3);
     const unsigned lo = min(rush.won, 30u), hi = min(15 + rush.won * 3 / 2, 60u), part = lo + rush_random(hi - lo + 1);
     return min(bring + min((bring * part + 50) / 100, (unsigned)PE_MORE), (unsigned)RUSH_FOES);
@@ -279,6 +281,7 @@ static int pe_start(RushCard *card) {
     }
     return all != 0;
 }
+static unsigned pe_grow(RushCard *card, unsigned n);
 /* The enemies of this card on ground of this map: who and how. */
 static int pe_people(RushCard *card, unsigned level, const RushCard *others, unsigned n_others) {
     /* The first two units meet one or two; if there are more of them than of ours, weak ones. */
@@ -286,7 +289,7 @@ static int pe_people(RushCard *card, unsigned level, const RushCard *others, uns
     const int ground = tr_field(card, 1), more = card->foes > card->bring;
     PeCrowd crowd, guests;
     PePerson who[RUSH_FOES];
-    const unsigned dice = rush_random(100), n = card->foes;
+    const unsigned dice = rush_random(100), all = card->foes, n = card->foes = (uint8_t)min(all, ps_on() ? 16u : all);      /* the formations are for sixteen at most: the others come beside them */
     if (!pe_find(&crowd, dice < PE_LOCALS + PE_VISITORS ? card->map : rush_data.n_maps, level) && !pe_find(&crowd, rush_data.n_maps, level)) return 0;
     if (card->bring < 3) {
         const uint8_t *list = more ? weak : plain;
@@ -298,7 +301,7 @@ static int pe_people(RushCard *card, unsigned level, const RushCard *others, uns
         if (!crowd.n) return 0;
     }
     int stands = 0;
-    if (ground && n >= 3 && rush_random(100) < PE_FORMATION) stands = pe_form(card, &crowd, level, who, others, n_others);
+    if (ground && n >= 3 && rush_random(100) < ps_formed(PE_FORMATION)) stands = pe_form(card, &crowd, level, who, others, n_others);
     if (!stands) pe_draw(&crowd, who, n);
     /* Visitors: one kind that does not belong here, a quarter of them. In a formation they take places they are good for. */
     if (card->bring > 2 && dice >= PE_LOCALS && dice < PE_LOCALS + PE_VISITORS && pe_find(&guests, rush_data.n_maps, level)) {
@@ -315,6 +318,7 @@ static int pe_people(RushCard *card, unsigned level, const RushCard *others, uns
         if (row == 0xffff) return 0;
         card->foe_row[i] = (uint16_t)row;
     }
+    if (all > card->foes) pe_grow(card, all);
     return 1;
 }
 /* A challenge has changed who they are or where: the same people find their places anew. low: with steps of one only. */
@@ -324,6 +328,22 @@ static void pe_again(RushCard *card, int low) {
     for (unsigned i = 0; i < card->foes; ++i) { const RushFoe *f = rush_foe(card->foe_row[i]); who[i] = (PePerson){f ? f->job : 1, 0}; }
     RushCard trial = *card;
     if (pe_scatter(&trial, who)) *card = trial;
+}
+
+/* A challenge that needs more of them takes the same ones again. Whoever has a name is there only once: a soldier who belongs to the place stands in. */
+static void pe_once(RushCard *card, unsigned level) {
+    for (unsigned i = 1; i < card->foes; ++i) {
+        const unsigned who = ps_lead(card->foe_row[i]);
+        int twice = 0;
+        for (unsigned j = 0; who != ~0u && j < i; ++j) { const unsigned k = ps_lead(card->foe_row[j]); twice |= k != ~0u && ps_same(who, k); }
+        for (unsigned t = 0; twice && t < 60; ++t) {
+            PeCrowd c;
+            unsigned which;
+            if (!pe_find(&c, t < 20 ? card->map : rush_data.n_maps, level) || !pe_for(&c, TR_FRONT, 0, NULL, &which)) continue;
+            const unsigned row = pe_row(c.who[which], level);
+            if (row != 0xffff) { card->foe_row[i] = (uint16_t)row; twice = 0; }
+        }
+    }
 }
 
 /* The free tile nearest to somebody, for one more or for a partner; tr_field() was called for this card. n: how many stand there already. */
@@ -352,7 +372,9 @@ static unsigned pe_grow(RushCard *card, unsigned n) {
         const int c = pe_beside(card, card->foes, card->foe_tile[card->foes % had]);
         if (c < 0) break;
         pe_put(card->foe_tile[card->foes], c);
-        card->foe_row[card->foes] = card->foe_row[card->foes % had];
+        unsigned like = card->foes % had;                    /* one more soldier of the same kind; nobody with a name twice */
+        for (unsigned i = 0; i < had && ps_lead(card->foe_row[like]) != ~0u; ++i) like = (like + 1) % had;
+        card->foe_row[card->foes] = card->foe_row[like];
     }
     return card->foes;
 }

@@ -75,24 +75,35 @@ static void rush_left(int begun) {
 }
 /* ---- levels: they rise slowly here, so a high one tells of a long run ---- */
 enum { RUSH_EXP = 100, RUSH_BANK = 0xd68290, RUSH_LEFT_OVER = 0xeee3dc };
+/* What a victory gives everybody who fought: 125 to 250 with victories 18 to 23, and 300 to 600 with 30 to 36 (rush_ramp). */
+static int rush_exp(int victory) { return rush_climb(victory, RUSH_EXP, rush_ramp.exp); }
+/* All of it together after so many victories. */
+static int rush_exp_sum(int victories) {
+    const int top = rush_ramp.from[RUSH_CLIMBS - 1] + rush_ramp.over[RUSH_CLIMBS - 1];
+    int sum = victories > top ? (victories - top) * rush_exp(top) : 0;
+    for (int v = 1; v <= min(victories, top); ++v) sum += rush_exp(v);
+    return sum;
+}
 static void *rush_next_win;
 /* What a victory is worth. The game has one sum per battle and shares it out among the units that
  * fought, so a lone one would take it all (from level 1 to 6 in one go). Here the sum follows the
- * number of units on the game's own list: RUSH_EXP each. Beaten enemies add their little on top.
+ * number of units on the game's own list: rush_exp each. Beaten enemies add their little on top.
  * EXP nobody could use because of the level limit would come back in the next battle; not here. */
 static int rush_win(uint8_t *battle) {
     const int usual = ((int (*)(void *))rush_next_win)(battle);
-    if (!rush_run() || !rush.phase) return usual;
+    const RushRecord *run = rush_run();
+    if (!run || !rush.phase) return usual;
     uint32_t who[32];
     void *units = ((void *(*)(void))COOP_ENGINE(0x345620))();
     const int n = units ? ((int (*)(void *, void *))COOP_ENGINE(0x375f70))(units, who) : 0;
     if (n < 1 || n > 30) return usual;
     memset(mm_base + RUSH_LEFT_OVER, 0, 4);
-    rush_log("Rush: %d EXP for %d units, %d each.", RUSH_EXP * n, n, RUSH_EXP);
-    return RUSH_EXP * n;
+    const int each = rush_exp(run->won + 1);                 /* this victory is counted only when the map is back */
+    rush_log("Rush: %d EXP for %d units, %d each, victory %u.", each * n, n, each, run->won + 1u);
+    return each * n;
 }
 static unsigned rush_level_after(unsigned battles) {
-    return (unsigned)((int (*)(void *, int))COOP_ENGINE(0x2d5380))(mm_base + RUSH_BANK, (int)(RUSH_EXP * battles)) & 255;
+    return (unsigned)((int (*)(void *, int))COOP_ENGINE(0x2d5380))(mm_base + RUSH_BANK, rush_exp_sum((int)min(battles, 60000u))) & 255;
 }
 /* Shop stock and the party's level limit follow the wins. The limit stays a few levels ahead of a
  * unit that fought every battle, so only charms ever meet it. */
@@ -124,6 +135,9 @@ static unsigned rush_places(unsigned won) {
 
 /* ---- who can come ---- */
 static uint32_t rush_dice;
+/* Another number after every load of a casual save: Deneb lays other cards then (the user, 28 December 2026: "i can load in casual and always
+ * get the same thing from deneb it doesnt feel good"). Until the next load they stay, also for somebody who walks out and in again. */
+static uint32_t rush_day;
 static unsigned rush_spin(unsigned n) {       /* its own dice, so the battles on offer stay the same after a load */
     if (!rush_dice) rush_dice = rush.seed ^ 0x9e3779b9u;
     if (!rush_dice) rush_dice = 1;
@@ -473,6 +487,9 @@ static void rush_arrive(void) {
     rush_restore();
     rush_forget();
     rush.loaded = 1;
+    LARGE_INTEGER clock;
+    QueryPerformanceCounter(&clock);
+    rush_day = ((uint32_t)clock.QuadPart ^ (uint32_t)GetTickCount64() * 2654435761u) | 1;
     if (fought && qs_resume()) return;
     if (fought && !ir_on()) {                                /* nobody has run away from it */
         rush_run()->fight = 0;

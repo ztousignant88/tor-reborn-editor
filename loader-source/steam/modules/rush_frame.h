@@ -156,6 +156,7 @@ typedef struct {
     RushOptions opt;
     wchar_t question[256], title[32], answer[2][32];
     wchar_t lead[RUSH_CARDS][24];               /* somebody with a name leads the enemies of this card */
+    wchar_t led[RUSH_CARDS][2][24];             /* the second and the third of those who lead together (rush_push.h) */
     uint8_t coins[RUSH_CARDS][RUSH_GOALS];                    /* how many, where a prize is coins */
     uint8_t rolls;                              /* how often other battles can still be asked for, RUSH_ENDLESS: as often as one likes; when that was done the last time */
     uint64_t rolled_at;
@@ -172,7 +173,7 @@ enum { RUSH_OPEN = 1, RUSH_CORRIDOR = 2 };                       /* RushMap.open
 enum { RUSH_LOW = 1, RUSH_CHASM = 2, RUSH_BRINK = 4, RUSH_DROP = 8 };           /* everybody is reached with steps of one; a chasm is close by; steps to fall down everywhere; ledges deep enough to be hurt */
 typedef struct { uint8_t row[196]; uint32_t actor, sprite; uint8_t job, low, gear, pad, later, least, zero[2]; } RushFoe;      /* later: the upgraded class of an enemy; least: a leader who waits for this level of the army */
 enum { RUSH_AURA_LEVEL = 40, RUSH_LAST_LEVEL = 50,               /* bosses with an aura belong to the late part of a run, the great Dorgalua to its end (the user's numbers) */
-       RUSH_OGRE = 77, RUSH_OGRE_SHEET = 139,                    /* him: the class and the sheet of the ogre he turns into in the story's last battle */
+       RUSH_RODRICK_SHEET = 66, RUSH_OGRE = 77, RUSH_OGRE_SHEET = 139,                    /* him: the class and the sheet of the ogre he turns into in the story's last battle */
        RUSH_LEONAR = 46, RUSH_PHALANX_IV = 722 };               /* the undead one: too strong if he has it from the start (the user), see fk_phalanx */
 /* Who can come out of the roll, one for each row of heroes[]. tier: 1 to 5. kind: 1 an ordinary soldier, 2 somebody with a
  * name (number: which one), 3 a pumpkinhead. Ordinary ones: first a group of the tier by its share, then a class, then a row.
@@ -195,8 +196,10 @@ typedef struct { wchar_t one[24], her[24], help[288]; } RushName;
 typedef struct { wchar_t text[192]; } RushText;
 typedef struct { uint16_t type, zero, u, v, w, h; int16_t x, y; } RushObject;
 typedef struct { uint8_t condition, tier, need, last; wchar_t text[96]; } RushGoal;             /* need: the class it takes, or one up to last */
-/* level, top: from which level of the army on, and up to which one (0: always). count 0: a coin, as many as the battle is worth (rush_coins), goth: what one sells for. */
-typedef struct { uint8_t tier, kind; uint16_t item, count, goth; uint8_t level, top, pad[2]; char icon[12]; wchar_t text[40]; } RushPrize;
+/* level, top: from which level of the army on, and up to which one (0: always). count 0: a coin, as many as the battle is worth (rush_coins), goth: what one sells for.
+ * door: 1 is not rolled by itself, 2 stands for one of those of its tier. */
+enum { RP_NEVER = 1, RP_DOOR = 2 };
+typedef struct { uint8_t tier, kind; uint16_t item, count, goth; uint8_t level, top, door, pad; char icon[12]; wchar_t text[40]; } RushPrize;
 typedef struct { char name[12]; uint16_t w, h; uint32_t bytes, at; } RushImage;
 /* A unit sprite out of the game's files: standing, then the steps of walking in
  * place. x and y are a pose's corner seen from the foot point; times are 1/60 s. */
@@ -243,6 +246,12 @@ static inline const RushFoe *rush_foe(unsigned i) {
     i -= rush_data.n_roll;
     return i < rush_data.n_leads ? rush_data.leads + i : NULL;
 }
+/* Does this one lead the enemies of the card? The first one does, and later in a run two or three bosses together (rush_push.h). */
+static inline int rush_leads(const RushCard *c, unsigned i) {
+    if (c->what != EV_LEADER || !i || i >= c->foes) return c->what == EV_LEADER && !i;
+    const RushFoe *f = c->foe_row[i] >= rush_data.n_foes + rush_data.n_roll ? rush_foe(c->foe_row[i]) : NULL;
+    return f && (f->least || (f->row[2] | f->row[3] << 8) == RUSH_RODRICK_SHEET);
+}
 static inline const wchar_t *rush_word(unsigned i) { return rush_data.texts[i].text; }
 extern wchar_t rush_home[MAX_PATH * 2];    /* the game's folder, with a closing backslash */
 /* Copies the snapshot; 0 when the screen is closed. */
@@ -266,7 +275,7 @@ enum { RC_W = 1920, RC_H = 1080, RC_HEADS = 1232, RC_TOTAL = RC_HEADS + 130, RC_
        RC_FACE_X = -54, RC_FACE_Y = 733, RC_FACE = 353, RC_FACE_RISE = 28,          /* portrait, how far it slides up */
        RC_COLUMN_X = 88, RC_COLUMN_Y = 116, RC_COLUMN_W = 96, RC_COLUMN_H = 470,     /* the round icons at the left with their shadows */
        RC_AGAIN_X = 1674, RC_AGAIN_Y = 330, RC_AGAIN = 45,                           /* middle and reach of the ring for other battles, above the card of a challenge (PS_X) */
-       RC_LEAD = 1040, RC_LEAD_W = 290, RC_LEAD_H = 56 };                              /* in that strip too: the names of leaders, one place for each battle; from RC_HEADS on the faces of the enemies (rush_heads.h) */
+       };                                /* in that strip too, from RC_HEADS on: the faces of the enemies (rush_heads.h) */
 /* The game's question window, with the measures of its own (mn_commonwin_confirm): the paper grows upwards with the lines,
  * the small window with the two answers stays. RQ_*: the part of the screen that is painted for it, then a strip for the cursors. */
 enum { RQ_X = 368, RQ_Y = 140, RQ_W = 1216, RQ_H = 640, RQ_ALL = 710, RQ_LEFT = 378, RQ_WIDE = 1164, RQ_TALL = 232, RQ_LINE = 44, RQ_LINES = 6, RQ_END = 640,
