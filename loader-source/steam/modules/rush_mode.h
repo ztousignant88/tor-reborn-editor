@@ -230,9 +230,17 @@ static int rush_goal_fits(const RushGoal *g, unsigned tier, const uint8_t jobs[2
     return !g->need;
 }
 static int ev_undead(const uint8_t *row), pd_all_undead(void);
+/* One who can be laid to rest: the spells take only an undead who is down already, and the battle is over with the last enemy who stands, or with the
+ * leaders. So somebody else has to be there still (the user, 29 December 2026: it "can almost never be fulfilled against a single undead"). */
 static int rush_undead_on(const RushCard *card) {
-    for (unsigned i = 0; i < card->foes && i < RUSH_FOES; ++i) { const RushFoe *f = rush_foe(card->foe_row[i]); if (f && ev_undead(f->row)) return 1; }
-    return pd_all_undead();
+    const int all = pd_all_undead();
+    unsigned leaders = 0;
+    for (unsigned i = 0; i < card->foes && i < RUSH_FOES; ++i) leaders += rush_leads(card, i) != 0;
+    for (unsigned i = 0; card->foes > 1 && i < card->foes && i < RUSH_FOES; ++i) {
+        const RushFoe *f = rush_foe(card->foe_row[i]);
+        if (f && (all || ev_undead(f->row)) && (leaders != 1 || !rush_leads(card, i))) return 1;
+    }
+    return 0;
 }
 /* A pit or ledges beside the battle, and enemies who come to harm there: the game brings back whoever flies or teleports (0x451890), they jump down
  * any height, and Steadfast and Deathproof cannot be pushed at all. One other among them is enough: to get at that one
@@ -264,6 +272,7 @@ static int rush_goal_may(const RushCard *card, unsigned k, unsigned goal, const 
     const unsigned other = card->goal[k == 1 ? 2 : 1], beside = other < rush_data.n_goals ? rush_data.goals[other].condition : 0;
     if (g->condition == beside) return 0;
     if (g->condition == RUSH_BY_EXORCISM && !rush_undead_on(card)) return 0;
+    if (g->condition == RUSH_BY_BUFFING && card->bring < 2) return 0;                /* somebody else has to be there for it, see gl_tally */
     if (rush_pushes(g->condition) && rush_pushes(beside)) return 0;
     if ((g->condition == RUSH_PIT && !rush_push(card, RUSH_CHASM)) || (g->condition == RUSH_LEDGE && !rush_push(card, RUSH_DROP))) return 0;
     return rush_goal_fits(g, k, jobs) || (k == 2 && rush_goal_fits(g, 1, jobs));
