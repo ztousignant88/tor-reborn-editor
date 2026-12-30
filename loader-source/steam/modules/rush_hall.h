@@ -46,7 +46,7 @@ typedef struct {
     uint16_t altar_at;                                       /* victories + 1 that the altar belongs to */
     uint8_t altar[3], sold, was_free, news;                  /* three traits; one bit for each that is sold; not used any more (older saves can have bits here); something new waits */
     uint8_t forge[3], forge_rank;                            /* three became one, but the choice is still open */
-    uint8_t spoil[4];                                        /* traits of rivals who are gone for good: on the next altar */
+    uint8_t spoil[4];                                        /* not used since 29 December 2026: traits of rivals who were gone for good */
     /* What else a prize can be. A save from before these ends here. */
     struct { uint16_t item; uint8_t count, zero; } goods[PD_GOODS];
     uint8_t set, farewells, room[2];                         /* set: PS_*; farewells: how many soldiers have left through the gate */
@@ -160,6 +160,7 @@ static int el_little(uint8_t *node, const char *name);
 #include "rush_rules.h"
 #include "rush_event.h"
 #include "rush_book.h"
+#include "rush_beast.h"
 static void pd_clear(void) {
     memset(&pd, 0, sizeof pd);
     pf.on = NULL;
@@ -500,17 +501,7 @@ static void pd_count_fallen(void) {
         PdGrave g = {.who = p->id, .sheet = (uint16_t)rv_u16(p->row + 2), .job = p->row[6], .level = p->row[8], .what = PD_RIVAL};
         for (unsigned i = 0; i < rv_count(p) && i < sizeof g.trait; ++i) g.trait[i] = p->earned[i];
         strncpy(g.name, p->name, sizeof g.name - 1);
-        pd_bury(&g, NULL);
-        /* One of the traits the rival had lies on the next altar. */
-        unsigned n = 0;
-        uint8_t one = 0;
-        for (unsigned i = 0; i < rv_count(p); ++i) if (rush_trait(p->earned[i]) && !pd_roll(++n)) one = p->earned[i];
-        if (one) {
-            unsigned at = 0;
-            while (at < sizeof pd.spoil && pd.spoil[at]) ++at;
-            if (at == sizeof pd.spoil) memmove(pd.spoil, pd.spoil + 1, --at);
-            pd.spoil[at] = one;
-        }
+        pd_bury(&g, NULL);                                   /* for "Everyone You Let Go"; nobody is told, and nothing else follows */
         ++gone;
     }
     pf.mustered = 0;
@@ -598,6 +589,7 @@ static void pd_turn(uint8_t *battle) {
     const RushDare *d = pf.on;
     pb_turn(battle);
     gl_turn();
+    lb_turn(battle);
     if (qs_turn(battle)) return;
     pw_turn(battle);
     ev_turn(battle);

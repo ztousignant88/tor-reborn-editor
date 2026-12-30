@@ -3,6 +3,10 @@
  * Row byte 12 is facing and must never pick a portrait. */
 static unsigned rh_legacy_colour(const RvPerson *p){
     unsigned faction=p->row[0x17];
+    if(rv_elite(rv_u16(p->row+2),p->row[6])){
+        uint8_t own;
+        if(rv_shadow_art(p,&own))return own;                 /* the colours of an upgraded class are its own */
+    }
     const uint8_t *table=rv_ptr(mm_base+0xd68370);
     if(!table||!mm_readable(table,16)||memcmp(table,"xlce",4)||rv_u32(table+8)!=16||
        rv_u32(table+12)!=4||faction>=rv_u32(table+4)||!mm_readable(table+16+4*faction,4))return 0;

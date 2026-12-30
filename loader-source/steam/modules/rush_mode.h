@@ -56,7 +56,7 @@ static struct {
 static struct {
     uint8_t *stage, *route, *origin, *pools, *pairs, *loot, *reward[RUSH_GOALS], *home;
     uint16_t map; uint8_t corner[2];           /* a map the game has no starting places for: ours */
-    uint8_t stage_row[230], route_map[2], origin_row[12], reward_row[RUSH_GOALS][12];
+    uint8_t stage_row[230], route_map[2], route_song, origin_row[12], reward_row[RUSH_GOALS][12];
     uint8_t pool_rows[RUSH_POOL_BYTES], pair_rows[RUSH_PAIR_BYTES], loot_row[24];
     int live;
 } rush_saved;
@@ -486,13 +486,15 @@ static int rush_roll(void) {
 }
 
 /* ---- one battle on borrowed tables ---- */
+enum { BT_AT = 0x26 };                             /* where the record of a battle names its song */
+static uint8_t rush_song_of(unsigned map, uint8_t usual);
 enum { DG_SETS = 0xd683c8, DG_LENT = 3 };          /* rush_dig.h: what can lie in the ground; a set the game leaves empty */
 static void rush_restore(void) {
     if (!rush_saved.live) return;
     rush_saved.live = 0;
     int ok = 1;
     if (re_row(RE_STAGES, 230, RUSH_STAGE) == rush_saved.stage) ok &= mm_write(rush_saved.stage, rush_saved.stage_row, 230);
-    if (rv_ptr(mm_base + RE_CONTEXT + 8) == rush_saved.home) ok &= mm_write(rush_saved.route + 2, rush_saved.route_map, 2);
+    if (rv_ptr(mm_base + RE_CONTEXT + 8) == rush_saved.home) ok &= mm_write(rush_saved.route + 2, rush_saved.route_map, 2) && mm_write(rush_saved.route + BT_AT, &rush_saved.route_song, 1);
     if (rush_saved.origin && mm_readable(rush_saved.origin, 12)) ok &= mm_write(rush_saved.origin, rush_saved.origin_row, 12);
     if (re_row(RE_POOLS, 22, 0) == rush_saved.pools) ok &= mm_write(rush_saved.pools, rush_saved.pool_rows, RUSH_POOL_BYTES);
     if (re_row(RE_PAIRS, 2, 0) == rush_saved.pairs) ok &= mm_write(rush_saved.pairs, rush_saved.pair_rows, RUSH_PAIR_BYTES);
@@ -537,6 +539,7 @@ static int rush_prepare(const RushCard *card, unsigned exp) {
     rush_saved.home = rv_ptr(mm_base + RE_CONTEXT + 8);
     memcpy(rush_saved.stage_row, stage, 230);
     memcpy(rush_saved.route_map, route + 2, 2);
+    rush_saved.route_song = route[BT_AT];
     if (origin) memcpy(rush_saved.origin_row, origin, 12);
     rush_saved.map = map->id;
     rush_saved.corner[0] = st->x; rush_saved.corner[1] = st->y;
@@ -577,8 +580,10 @@ static int rush_prepare(const RushCard *card, unsigned exp) {
     dg_bury(row, card);
     le_prepare(row, card);
     const uint8_t corner[2] = {st->x, st->y};
-    ok &= mm_write(stage, row, 230) && mm_write(route + 2, &map->id, 2) && (!origin || mm_write(origin + 2 * st->side, corner, 2));
+    const uint8_t song = rush_song_of(map->id, rush_saved.route_song);
+    ok &= mm_write(stage, row, 230) && mm_write(route + 2, &map->id, 2) && mm_write(route + BT_AT, &song, 1) && (!origin || mm_write(origin + 2 * st->side, corner, 2));
     if (!ok) { rush_restore(); return 0; }
+    rush_log("Rush: song %u for this battle.", song);
     rush_log("Rush: stage %u set: map %u, side %u, start %u,%u, bring %u, %u enemies, EXP %u, objective pool %u (pairings %u/%u/%u).",
              RUSH_STAGE, map->id, st->side, st->x, st->y, card->bring, card->foes, exp, pool, bonus.pair[0], bonus.pair[1], bonus.pair[2]);
     return 1;
@@ -650,6 +655,7 @@ static void rush_roster(uint8_t *list, uint8_t *pairs) {
 }
 static void rush_hide(void), rush_uncover(void), rush_focus(unsigned to), ph_forget(void), gt_forget(void);
 #include "rush_run.h"
+#include "rush_song.h"
 #include "rush_marks.h"
 #include "rush_eligible.h"
 #include "rush_box.h"
@@ -756,6 +762,17 @@ static int rush_battles(int fresh, unsigned army, unsigned level, const uint8_t 
     if (!rush.ui.card[0].foes || (!fresh && rush_outdated(army, level, jobs))) fresh = 1;
     return fresh <= 0 || rush_roll();
 }
+/* A run without a soldier (from a version that let the last one go): there is nothing to come back to. An iron run ends, any
+ * other goes to the title, where a save can be loaded. Not at once: the army may still be on its way. */
+static unsigned rush_empty;
+static void ir_leave(uint8_t *ui);
+static void rush_nobody(uint8_t *ui) {
+    enum { WAIT = 30 };
+    if (++rush_empty < WAIT) return;
+    rush_empty = 0;
+    rush_log("Rush: nobody is left in this run.");
+    if (ir_on()) pd.iron.over = 1; else ir_leave(ui);
+}
 /* fresh: see rush_battles.
  * Our screen may have come up with the map (rx.early): then only the rest is done here. */
 static void rush_open(uint8_t *ui, int fresh, const wchar_t *message) {
@@ -770,7 +787,8 @@ static void rush_open(uint8_t *ui, int fresh, const wchar_t *message) {
     uint8_t jobs[256];
     unsigned shown, level;
     const unsigned army = rush_read_army(unit, &shown, &level, jobs);
-    if (!army) { rush_log("Rush: no units found in this save."); return; }
+    if (!army) { if (run) rush_nobody(ui); else rush_log("Rush: no units found in this save."); return; }
+    rush_empty = 0;
     if (!rush_battles(fresh, army, level, jobs)) return;
     if (run) { rk_home(); pd_deal(run); pd_mend(); pg_deal(run); pw_tidy(); for (unsigned i = 0; i < RUSH_UNITS; ++i) if (pd.worn[i].who) pw_refresh((pd.worn[i].who >> 24) - 1u); }
     RushOffer offer[RUSH_GIFTS];
@@ -1574,6 +1592,7 @@ static void rush_install(const wchar_t *config) {
         /* Which form of a skill somebody has. */
         {0x43e9f1, (void *)rush_forms, &rush_next_form[0], 0}, {0x448f57, (void *)rush_forms, &rush_next_form[1], 0}, {0x448fc0, (void *)rush_forms, &rush_next_form[2], 0}, {0x4417d2, (void *)rush_forms_of, &rush_next_form[3], 0},
         {0x3c0224, (void *)pw_rank_with, &pw_next_rank, 0}, {0x3c0236, (void *)pw_finishers, &pw_next_list, 0}, {0x4673d5, (void *)pw_tab_rank, &pw_next_tab, 0},       /* finishing moves out of traits */
+        {0x4e6f11, (void *)rush_change, (void **)&rush_next_change, 0}, {0x4e68c3, (void *)rush_change, (void **)&rush_next_change, 0},
         {0x521a4c, (void *)rush_fits, (void **)&rush_next_fits, 0}, {0x521a5a, (void *)rush_mark, &rush_next_mark, 0}, {0x521684, (void *)rush_mark, &rush_next_mark, 0},
         {0x521c71, (void *)rush_figure, (void **)&rush_next_figure, 0},
         /* Which classes can use a thing: a face for every class of the army. And the faces in the lists of units. */
@@ -1612,6 +1631,11 @@ static void rush_install(const wchar_t *config) {
         {0x32a59b, (void *)sl_front, &sl_next_read, 0}, {0x41d729, (void *)sl_show, &sl_next_row, 0},
         /* The buttons at a counter: when it opens again, and the first time. */
         {0x409497, (void *)sb_rows_0, (void **)&sb_next[0], 0}, {0x40eaa4, (void *)sb_rows_1, (void **)&sb_next[1], 0},
+        /* The auction: who can be sold there, when the counter is made and when it opens. */
+        {0x408baa, (void *)be_list_0, (void **)&be_next_list[0], 0}, {0x40a5d1, (void *)be_list_1, (void **)&be_next_list[1], 0},
+        /* Dismiss: whether somebody stays, and what they say then. Twice: the unit's window has two ways to it. */
+        {0x4e58a0, (void *)be_stays_0, (void **)&be_next_stays[0], 0}, {0x4e72c9, (void *)be_stays_1, (void **)&be_next_stays[1], 0},
+        {0x4e58b3, (void *)be_says_0, (void **)&be_next_says[0], 0}, {0x4e72dc, (void *)be_says_1, (void **)&be_next_says[1], 0},
         /* The song of the Rush screen: where the map begins its own, and the Music page of the report. */
         {0x3e5da7, (void *)mu_play, (void **)&mu_next_map, 0},
         /* the report's own music: it opens, it comes back, its Music page is left, a scene has been watched; and its frame */
@@ -1644,7 +1668,7 @@ static void rush_install(const wchar_t *config) {
         memcpy(old[i], mm_base + call[i].site, 5);
         if (!rush_hook(call[i].site, call[i].hook, call[i].next, &relay, call[i].extra)) return;
     }
-    _Static_assert(CALLS * 32 + 32 <= RELAYS, "relay pages");
+    _Static_assert(CALLS * 32 + 64 <= RELAYS, "relay pages");
     FlushInstructionCache(GetCurrentProcess(), page, RELAYS);
     rush_next_tick = (void (*)(void *))tick; rush_next_input = (void (*)(void *, void *))input;
     rush_next_bar = (void (*)(void *, int))bar; rush_next_menu = (void (*)(void *, int))menu;
@@ -1667,6 +1691,7 @@ static void rush_install(const wchar_t *config) {
         rush_next_dispatch = *(MMDispatchFn *)(mm_base + MM_IAT_DISPATCH);
         ok = rush_next_dispatch && mm_write(mm_base + MM_IAT_DISPATCH, &dispatch, sizeof dispatch);
     }
+    if (ok && !be_auction(&relay)) { be_shut = 1; rush_log("Rush: the auction looks different in this version. Upgraded monsters cannot be sold there."); }
     if (ok && !rush_all_classes(&relay)) rush_log("Rush: the class window looks different in this version. Templars keep their class.");
     if (!ok) {
         while (done--) mm_write(mm_base + call[done].site, old[done], 5);

@@ -8,13 +8,16 @@
  *   no dark human but one of a kind, who takes the ordinary human classes and stays red in all of them. Everybody else of them
  *   has the classes of their people and beside these the one they came with. For that one: a mark the shops sell, of a class
  *   of their people. No shop has the marks of dragons and golems, so these are treated like people with a name.
+ * - Since 29 December 2026 all upgraded soldiers stay what they are (the user): Change Class is grey for them, as the game has it for a
+ *   dragon, with its own message. Everybody with a name goes on changing. The rules above for them are kept for the switch in
+ *   rush-options.ini that brings it back: UpgradedClassChange=1 under [RushOptions], read when the game starts.
  * - The game hides a class that has no mark. A former boss's class uses the mark of the one it is most like.
  * - No shop sells those marks. Whoever has left a class of their own is given the one that leads back.
  * Outside a run every call goes straight on. Part of rush_mode.h; game thread only. */
 #ifndef RUSH_MARKS_H
 #define RUSH_MARKS_H
 #include "rush_bc7.h"
-enum { RM_FIRST = 81, RM_TEMPLARS = 16, RM_OWN = 51 };       /* classes 51 to 78: those of single people */
+enum { RM_FIRST = 81, RM_TEMPLARS = 16, RM_OWN = 51, RM_LICH = 17 };       /* classes 51 to 78: those of single people */
 static int (*rush_next_fits)(const void *, int, const uint8_t *);
 static void *rush_next_mark;
 static int rm_templar(unsigned job) { return job - RM_FIRST < RM_TEMPLARS; }
@@ -26,6 +29,7 @@ static unsigned rm_like(unsigned job) {
     case 73: return 54;                                                            /* Dark Bishop: Dark Priest */
     case 74: case 102: return 52;                                                  /* Assassin, Hanged Man: Ranger, all three are Vyce */
     case 75: return 59;                                                            /* Death Knight: White Knight */
+    case RM_LICH: return 54;                                                       /* Nybeth: the Dark Priest's. The game has none for a Lich */
     case 97: case 126: return 61;                                                  /* Sorcerer, Witch King: Wicce */
     }
     return job;
@@ -51,6 +55,17 @@ static unsigned rm_kin(unsigned job) {
     if (job - RM_DARK < RM_TEMPLARS) return job - RM_DARK + 1;
     for (unsigned i = 1; i < sizeof folk; i += 2) if (folk[i] == job) return folk[i + 1];
     return job;
+}
+/* May somebody of the upgraded class own, who is in the class now, take this one? Only their own again, if they left it before. */
+static int rm_may(unsigned own, unsigned job, unsigned now) { return op.changes || job == own || job == now; }
+/* The game asks this before it opens the class window, and for the menu: 0, or the number of the message why not. */
+enum { RM_STAYS = 0x13d7 };                                  /* the game's own for those who have no other class */
+static int (*rush_next_change)(const uint8_t *);
+static int rush_change(const uint8_t *unit) {
+    const int no = rush_next_change(unit);
+    if (no || op.changes || !unit || !rush_run()) return no;
+    const unsigned own = rm_upgraded(re_u16(unit));
+    return own && unit[0x49] == own ? RM_STAYS : 0;
 }
 static unsigned rm_who;                                      /* the upgraded class of the one in the window */
 static unsigned rush_mark(unsigned job) {
@@ -190,12 +205,14 @@ static int rm_fits(const void *seen, int job, const uint8_t *unit) {
     if (!every[1][0]) for (unsigned i = 0; i < 80; ++i) { every[i][0] = 3; single[i][0] = ~0xffffull; }
     const unsigned own = unit[0x4e] & 0x40 ? 0 : rm_upgraded(re_u16(unit));
     if (own) {
+        if (!rm_may(own, (unsigned)job, unit[0x49])) return -1;
         if ((unsigned)job == own || (rm_dark_folk(own) && rm_dark((unsigned)job))) return rm_plain(rm_kin((unsigned)job), unit);
         if (rm_dark_folk(own) || job >= 80) return -1;
         return fits(job < RM_OWN ? (const void *)every : seen, job, unit);
     }
     if (rm_templar((unsigned)job)) return rm_templar(unit[0x49]) ? rm_plain((unsigned)job - 80, unit) : -1;
     if (rm_templar(unit[0x49])) return -1;
+    if (job == RM_LICH) return rm_came_as(re_u16(unit), RM_LICH) ? fits(every, job, unit) : -1;     /* it has a mark now, but only for him */
     if (job < 80) {
         const int usual = fits(seen, job, unit);
         return usual < 0 && job >= RM_OWN && rm_came_as(re_u16(unit), (unsigned)job) ? fits(single, job, unit) : usual;

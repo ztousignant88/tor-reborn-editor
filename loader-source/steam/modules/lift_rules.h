@@ -76,7 +76,7 @@ static int lt_forecast(LiftPair *p,uint32_t pos,LiftLanding *out) {
  * 4554b0): they sink, turn round and fly up in the pose their body moves
  * in, or vanish and appear on the ground. It takes them back to the tile
  * they are registered on, so they get the open one nearest to the pit. */
-enum {LT_REACTION=3, LT_ESCAPE_MS=9000};
+enum {LT_REACTION=3, LT_ESCAPE_MS=9000, LT_CONTACT_MS=1090};
 #define LT_LAST_LEG 0.95f
 static int lt_escape(LiftOrder *q,LiftPair *p) {
     uint8_t *v=p->rider;
@@ -111,6 +111,37 @@ static int lt_escape(LiftOrder *q,LiftPair *p) {
     mm_log("LiftThrow: the unit comes back out of the pit.\r\n");
     return 1;
 }
+/* What becomes of somebody whose HP or ground are gone (0 to 8, see 454b70). */
+static void lt_perish(uint8_t *v,uint8_t *battle) {
+    unsigned reason=rv_u32(v+0x2f0);
+    if (reason && reason<=8) {
+        int mode=((int (*)(void *,unsigned))LT_ENGINE(0x331a00))(v+VS_CHARACTER,reason==2);
+        ((void (*)(void *,void *,unsigned,int,int,int,unsigned))LT_ENGINE(0x33e240))
+            (v,battle,reason,mode,0,1,0);
+    }
+}
+/* Whoever is pushed over the edge falls 3.0 below the tile (reaction 4) and is
+ * lost down there, at the end of it (454bbb). A thrown one does the same from
+ * where the arc meets the pit. The arc has done the way there and the start of
+ * the fall: leave out the slide and the eight frames of standing in the air. */
+static int lt_plunge(LiftOrder *q,uint8_t *v) {
+    uint32_t pit=lt_pos(v),damage=rv_u16(v+0x148);
+    if (v[0x6ec]&1) return 0;
+    _Alignas(16) uint8_t args[0x30]={4};
+    memcpy(args+4,&damage,4);
+    args[8]=(uint8_t)lt_direction(lt_pos(q->actor),pit);
+    memcpy(args+0x10,&q->actor,8);
+    memcpy(args+0x24,&pit,4);
+    ((void (*)(void *,int,void *))LT_ENGINE(0x343660))(v,LT_REACTION,args);
+    if (v[0x310]!=1 || rv_u32(v+0x314)!=4) return 0;
+    const float speed=-0.1f;
+    const uint32_t frame=8;
+    v[0x33c]=1;v[0x34c]=0;v[0x34d]=1;
+    memcpy(v+0x338,&speed,4);memcpy(v+0x348,&frame,4);
+    q->escape=(LiftEscape){.unit=v,.key=coop_key(v),.start=LT_NOW(),.spot=pit,.lost=1};
+    mm_log("LiftThrow: the unit falls into the pit.\r\n");
+    return 1;
+}
 /* 1 while somebody is on the way. The game's flight covers one tile after
  * the rise. Over a wider pit the rest of the way is made while rising. */
 static int lt_escaping(LiftOrder *q) {
@@ -118,8 +149,10 @@ static int lt_escaping(LiftOrder *q) {
     uint8_t *v=e->unit;
     if (!v) return 0;
     if (!rv_actual(lt.pool,v) || !v[0x10] || coop_key(v)!=e->key) {e->unit=NULL;return 0;}
-    int busy=v[0x310]==1 && rv_u32(v+0x314)==5 && (v[0x6ec]&1);
+    int busy=v[0x310]==1 && rv_u32(v+0x314)==(e->lost?4u:5u) && (v[0x6ec]&1) &&
+        rv_ptr(v+0x308)==rv_ptr(mm_base+0xc9e0a0+8*LT_REACTION);
     if (busy && LT_NOW()-e->start<LT_ESCAPE_MS) {
+        if (e->lost) return 1;
         float x=e->to[0]-e->from[0],z=e->to[2]-e->from[2],away=sqrtf(x*x+z*z),y;
         if ((v[0x33c]==4 || v[0x33c]==5) && away>LT_LAST_LEG) {
             memcpy(&y,v+0x24,4);
@@ -134,12 +167,18 @@ static int lt_escaping(LiftOrder *q) {
         v[0x6ec]&=(uint8_t)~1u;
         v[0x657]=255;
         ((void (*)(void *,int,void *))LT_ENGINE(0x343660))(v,0,NULL);
+        if (e->lost) lt_perish(v,lt.battle);
+    }
+    if (e->lost) {
+        /* The turn waits as long after the end of somebody as it always did. */
+        e->unit=NULL;q->started=LT_NOW()-LT_CONTACT_MS;
+        return 0;
     }
     ((void (*)(void *,uint32_t))rv_ptr(rv_ptr(v)))(v,e->spot);
     e->unit=NULL;
     return 0;
 }
-/* show: there is time for the way back out of a pit. */
+/* show: there is time for the way down into a pit, and back out of it. */
 static void lt_land(LiftOrder *q,int show) {
     LiftPair *p=q->clip;
     if (!p) return;
@@ -161,16 +200,12 @@ static void lt_land(LiftOrder *q,int show) {
     if (lt_lost && q->actor && (hit.kind==LT_PIT || (hit.kind==LT_FALL && hit.damage))) lt_lost(v,q->actor,hit.kind);
     if (hit.kind==LT_PIT) {
         ((void (*)(void *,unsigned,void *))LT_ENGINE(0x343350))(v,6,q->actor);
+        if (show && lt_plunge(q,v)) return;
     } else if (hit.kind==LT_FALL && hit.damage) {
         _Alignas(16) uint8_t result[64]={0};
         void *impact=((void *(*)(void *,void *,int,void *))LT_ENGINE(0x341eb0))
             (v,result,(int)hit.damage,NULL);
         ((void (*)(void *,int))LT_ENGINE(0x33d770))(impact,1);
     } else return;
-    unsigned reason=rv_u32(v+0x2f0);
-    if (reason && reason<=8) {
-        int mode=((int (*)(void *,unsigned))LT_ENGINE(0x331a00))(v+VS_CHARACTER,reason==2);
-        ((void (*)(void *,void *,unsigned,int,int,int,unsigned))LT_ENGINE(0x33e240))
-            (v,q->battle,reason,mode,0,1,0);
-    }
+    lt_perish(v,q->battle);
 }

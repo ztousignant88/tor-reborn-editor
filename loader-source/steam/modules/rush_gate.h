@@ -2,13 +2,13 @@
  * to the save and to the bag; the place on the screen is rush_altar.h, what a trait does is rush_worn.h.
  *
  * Three traits lie on the altar, three new ones after every victory. They cost Platinum Oberyth, which is taken out of the
- * bag the way the game itself takes a used class mark. A rival who is gone for good leaves a trait on the next altar; it
- * costs what every other one does (the user, 25 December 2026: nothing at the gate is free).
+ * bag the way the game itself takes a used class mark. What rivals leave are Oberyth and supplies on the field (rush_loot.h);
+ * their traits no longer come here, or the altar would tell who of them is really dead.
  * Part of rush_run.h, after rush_gift.h; game thread. */
 #ifndef RUSH_GATE_H
 #define RUSH_GATE_H
 _Static_assert(RZ_MOST == PD_LOOSE && PW_PLACES == 3, "traits on the screen and in the save");
-enum { PG_ALTAR = 3, PG_LEFT = 2 };                                          /* so many traits of rivals at once */
+enum { PG_ALTAR = 3 };
 static const uint8_t pg_price[4] = {0, 2, 4, 8}, pg_chance[4] = {0, 60, 30, 10};
 static unsigned pg_rank(unsigned trait) { const RushTrait *t = rush_trait(trait); return t ? t->rank : 0; }
 static unsigned pg_owned(void) { return rg_owned(PG_OBERYTH); }
@@ -33,26 +33,17 @@ static uint8_t pg_draw(unsigned rank, const uint8_t *not_, unsigned n_not, const
 }
 static void pg_deal(const RushRecord *run) {
     if (!run || pd.altar_at == run->won + 1u) return;
-    uint8_t last[3], left[sizeof pd.spoil], now[PG_ALTAR] = {0};
-    unsigned n = 0, k = 0;
+    uint8_t last[3], now[PG_ALTAR] = {0};
     memcpy(last, pd.altar, 3);
-    /* First what rivals left behind. */
-    for (unsigned i = 0; i < sizeof pd.spoil; ++i) if (rush_trait(pd.spoil[i])) left[n++] = pd.spoil[i];
-    memset(pd.spoil, 0, sizeof pd.spoil);
+    memset(pd.spoil, 0, sizeof pd.spoil);                    /* a run from before may still have some */
     pd.was_free = pd.sold = 0;
-    for (unsigned i = 0; i < n; ++i) {
-        if (k < PG_LEFT && !memchr(now, left[i], k)) now[k++] = left[i];
-        else for (unsigned j = 0; j < sizeof pd.spoil; ++j) if (!pd.spoil[j]) { pd.spoil[j] = left[i]; break; }
-    }
-    const unsigned rivals = k;
-    if (k) pd.news = 1;
-    for (; k < PG_ALTAR; ++k) {
+    for (unsigned k = 0; k < PG_ALTAR; ++k) {
         const unsigned r = pd_roll(100);
         now[k] = pg_draw(r < pg_chance[1] ? 1 : r < pg_chance[1] + pg_chance[2] ? 2 : 3, now, k, last);
     }
     memcpy(pd.altar, now, sizeof pd.altar);
     pd.altar_at = (uint16_t)(run->won + 1u);
-    rush_log("Rush: on the altar of the Chaos Gate: traits %u, %u, %u (left by rivals: %u).", now[0], now[1], now[2], rivals);
+    rush_log("Rush: on the altar of the Chaos Gate: traits %u, %u, %u.", now[0], now[1], now[2]);
 }
 static unsigned pg_cost(unsigned k) { return k >= PG_ALTAR ? 0 : pg_price[pg_rank(pd.altar[k]) & 3]; }
 static int pg_buy(unsigned k) {

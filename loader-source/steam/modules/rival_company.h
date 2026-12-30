@@ -84,7 +84,7 @@ static unsigned rv_replacement(const RvPerson *p,const RvRules *r,unsigned kind,
     /* No second resurrection. A new recruit in the same role can replace
      * a zombie. Necromancers replenish their undead retinue instead. */
     if(rv_living(kind)){
-        if((p->row[6]==16||p->row[6]==17)&&kind<=RV_Z_JUGGERNAUT)return kind;
+        if((rv_job(p)==16||rv_job(p)==17)&&kind<=RV_Z_JUGGERNAUT)return kind;
         return rv_living(kind);
     }
     if(r->catalog<2||outcome!=RV_SLAIN)return kind;
@@ -92,7 +92,7 @@ static unsigned rv_replacement(const RvPerson *p,const RvRules *r,unsigned kind,
      * Recruitment and an unresolved disappearance never qualify. */
     uint32_t seed=p->id*0x85ebca6bu^p->last*0x165667b1u^name*0xb5297a4du^
                   (slot+1)*0x27d4eb2du^kind;
-    if((p->row[6]==14||rv_original_job(p)==14)&&rv_roll(&seed,r->beastUpgrade)){
+    if((rv_job(p)==14||rv_first_job(p)==14)&&rv_roll(&seed,r->beastUpgrade)){
         unsigned rare=rv_better_beast(kind,&seed);
         if(rare)return rare;
     }

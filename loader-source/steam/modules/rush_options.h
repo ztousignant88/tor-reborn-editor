@@ -19,6 +19,7 @@ static struct {
     uint8_t set[OP_SETS];                                    /* what counts */
     int lift, ai, archers;                                   /* the story's own */
     unsigned pages, over;
+    int changes;                                             /* upgraded soldiers may change class. Only by hand, UpgradedClassChange=1 in rush-options.ini (rush_marks.h) */
     unsigned act, refused;                                   /* under rush_lock: Back was chosen; something that cannot be changed */
     wchar_t file[MAX_PATH * 4];
 } op = {.set = {[OP_RIVALS] = 1, [OP_AI] = 1}, .ai = 256};
@@ -75,6 +76,8 @@ static void op_ready(const wchar_t *file) {
     op.archers = ar_enabled;
     wcsncpy(op.file, file, MAX_PATH * 4 - 1);
     for (unsigned i = 0; i < OP_SETS; ++i) op.set[i] = GetPrivateProfileIntW(L"RushOptions", op_ini[i].key, op_ini[i].usual, op.file) != 0;
+    op.changes = GetPrivateProfileIntW(L"RushOptions", L"UpgradedClassChange", 0, op.file) != 0;
+    if (op.changes) rush_log("Rush: upgraded soldiers can change class (UpgradedClassChange in rush-options.ini).");
 }
 static void op_store(unsigned i) {
     if (!op.file[0] || !WritePrivateProfileStringW(L"RushOptions", op_ini[i].key, op.set[i] ? L"1" : L"0", op.file)) rush_log("Rush: the options could not be saved. They count until the game is closed.");

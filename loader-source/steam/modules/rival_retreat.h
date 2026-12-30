@@ -68,6 +68,7 @@ static unsigned rv_withdrawal(const uint8_t *actor){
  * other traits and a summoner's donor table do not confer necromancy.
  * The Templar versions share the same class-specific effects. */
 static unsigned rv_exit_style(unsigned job){
+    job=rv_base_job(job);
     if(job==11||job==91)return RH_SMOKE;
     if(job==16||job==17||job==96)return RH_PLUME;
     return RH_STONE;
@@ -128,7 +129,7 @@ static RvMember *rv_follower(const uint8_t *u){
        (u[VS_CONDITIONS]&7)||u[0x188]==1)return NULL;
     unsigned k=rv_pet_key(&rv_pending,ch),kind=rv_pet_kind(&rv_pending,k);
     if(kind==RV_SHADE||(*rv_pet_flags(&rv_pending,k)&(RV_PET_SENT|RV_PET_LEFT|RV_REACTED|RV_PET_LOST)))return NULL;
-    unsigned job=m->who.row[6],race=rv_u16(ch);
+    unsigned job=rv_job(&m->who),race=rv_u16(ch);
     /* A Lich is the necromancer's rare ally. Only ordinary undead
      * retainers stay to cover their master's escape. */
     if(kind!=RV_LICH&&(job==16||job==17)&&(rv_undead_family(kind)||
@@ -334,6 +335,9 @@ int rivals_plan_escape(uint8_t *work,uint8_t *command){
         ((uint8_t (*)(void *,void *))(mm_base+0x2f6600))(work,command);
         if(command[0x14]){
             ((void (*)(void *,uint32_t,unsigned))(mm_base+0x3c29d0))(queue,tile,dir);
+            if(!rv_step.live||rv_step.slot!=actor[VS_UNIT_SLOT]){
+                rv_step.from=start;rv_step.slot=actor[VS_UNIT_SLOT];rv_step.live=1;
+            }
             if(rv_rules.test||rv_trace_encounters)rv_log("run destination (x + 100*y)",rv_pending.stage,m->who.id,
                                     (tile&65535)+100*(tile>>16));
             return 1;
@@ -725,6 +729,10 @@ static int rv_command_stone(uint8_t *battle,uint8_t *u){
     if(!battle||battle!=rv_ptr(mm_base+0xd6ad30)||battle[0x2e4e]||
        !rv_stone_actor(u)||battle!=rv_ptr(u+0x728)||!u[0x10]||
        u[VS_CHARACTER+10]||u[0x188]!=2||rv_u16(u+0x148)!=1)return 0;
+    if(rv_loot){
+        unsigned who=rv_carrier(u);
+        if(who<RV_PARTY){rv_saved[who].at=rv_u32(u+0x14);rv_saved[who].live=1;}
+    }
     /* The queued result and its two adjustments belong to the lethal
      * attack. Consume them before the item can process another result. */
     memset(u+0x2f0,0,12);
@@ -760,12 +768,23 @@ static void rv_clear_departed_tile(uint8_t *battle,uint8_t *u){
             ((void (*)(void *,uint32_t))(mm_base+0x3bd8e0))(board,pos);
     }
 }
+/* Whoever a stone saved from a lethal blow is off the map: what they carried stays behind. */
+static void rv_settle_saved(uint8_t *battle){
+    const uint8_t *pool=rv_loot&&battle&&battle==rv_ptr(mm_base+0xd6ad30)?rv_units(battle):NULL;
+    for(unsigned i=0;pool&&i<RV_PARTY;i++){
+        unsigned slot=rv_pending.members[i].slot;
+        if(!rv_saved[i].live||(slot<battle_capacity_unit_count()&&pool[slot*VS_UNIT_STRIDE+0x10]))continue;
+        rv_saved[i].live=0;
+        rv_loot->vanished(battle,i,rv_saved[i].at,1);
+    }
+}
 static void rv_flight_end(uint8_t *job){
     uint8_t *battle=rv_ptr(job+0x10),*u=rv_ptr(job+0x20);
     if(!rv_ptr(job+0x18)||!battle||battle!=rv_ptr(mm_base+0xd6ad30))return;
     ((void (*)(void *))(mm_base+0x3b5ec0))(job);
     if(!rv_actual(rv_primary(),u)||rv_ptr(u+0x728)!=battle)return;
     if(!u[0x10])rv_clear_departed_tile(battle,u);
+    rv_settle_saved(battle);
     rv_log(u[0x10]?"command 224 ended with actor present":"command 224 actor departed",
         rv_pending.stage,u[VS_UNIT_SLOT],rv_u16(u+0x148));
 }
@@ -930,6 +949,8 @@ static void rv_begin_stance(uint8_t *battle,uint8_t *u){
 }
 static void rv_turn_events(uint8_t *job,void *event){
     rv_called_turn=0;
+    rv_stepped(rv_ptr(job+0x98));
+    rv_settle_saved(rv_ptr(job+0x98));
     if(rv_rush){
         uint8_t *battle=rv_ptr(job+0x98),*u=battle?rv_ptr(battle+0x50):NULL;
         if(u&&rv_rush_real(u)&&rv_ptr(u+0x728)==battle)rv_rush->end(battle,u,job);
@@ -991,6 +1012,7 @@ static void rv_exit_complete(void){
         m->turn_flags|=RV_LEFT;
     }
     rv_clear_departed_tile(battle,u);
+    if(rv_loot&&!pet&&(m->turn_flags&RV_STONE))rv_loot->vanished(battle,(unsigned)(m-rv_pending.members),rv_u32(u+0x14),0);
     if(rv_rules.test||rv_trace_encounters)rv_log(pet?"companion withdrew":"withdrawal confirmed",rv_pending.stage,m->who.id,slot);
 }
 /* Command 224 requests a separate end-of-effect pass (3274ad,
@@ -1010,6 +1032,7 @@ static void rv_finish_stone(void *event){
 static void rv_end_event(void *event){
     rv_finish_stone(event);
     rv_exit_complete();
+    rv_settle_saved(rv_ptr(mm_base+0xd6ad30));
     ((void (*)(void *))(mm_base+0x2cfab0))(event);
 }
 #endif

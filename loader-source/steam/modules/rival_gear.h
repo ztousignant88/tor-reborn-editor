@@ -11,7 +11,7 @@ static int rv_has_kit(unsigned id){return id<120&&rv_kits[id][0].id;}
 static int rv_kit(unsigned id,const RvPerson *p,uint8_t *out){
     if(id==RV_STEP)id=91;
     if(!rv_has_kit(id)||!p->last_level)return 0;
-    if((id==90||id==119)&&p->row[6]!=10)return 0;
+    if((id==90||id==119)&&rv_job(p)!=10)return 0;
     if(id==119&&(p->last_level<50||rv_u16(p->row+0x4a)||rv_u16(p->row+0x4e)))return 0;
     EsTable gear=es_table(0xd68308,152),jobs=es_table(0xd68338,0x90);
     if(!gear.rows||!jobs.rows||p->row[6]>=jobs.count)return 0;

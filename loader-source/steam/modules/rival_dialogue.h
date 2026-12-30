@@ -169,7 +169,7 @@ static const char *rv_last_words(const RvEncounter *e,const RvMember *m){
     unsigned used[5]={0};
     for(unsigned i=0;i<e->count;i++){
         const RvPerson *p=&e->members[i].who;
-        unsigned job=p->row[6],cause=(e->finishes>>(2*i))&3u;
+        unsigned job=rv_job(p),cause=(e->finishes>>(2*i))&3u;
         unsigned kind=rv_form(p)?4:cause==RV_TICK?1:job==3?2:job==14&&e->packs[i].joined&&
             e->packs[i].ally==RV_GRYPHON&&!(e->packs[i].flags&(RV_PET_LOST|RV_REACTED))?3:0;
         unsigned voice=(p->personality+p->meetings)%4;

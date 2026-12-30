@@ -218,15 +218,31 @@ static void rush_rivals_ready(int story) {
 static int op_rivals_ready(void) { return rr.ready; }
 /* What the player has chosen on the page of options (rush_options.h). "Often" stays a step below "Everywhere": somebody
  * comes to about six battles in ten instead of nine, seldom with others, and is not back at once. Off: nobody is met and
- * nobody new becomes a rival, but the mod stays awake, or the next save of the run would forget those it knows. */
+ * nobody new becomes a rival, but the mod stays awake, or the next save of the run would forget those it knows.
+ * A run begins with few rivals and gets more of them (output/rush-mode/rivals-plan.md): how many it remembers at once, and
+ * how many come together, go by the battles won. */
+static const RvLoot lb_rivals;                              /* what they carry: rush_loot.h */
+static void lb_reset(void), lb_turn(uint8_t *battle);
+static unsigned rr_limit(unsigned won) {
+    const unsigned k = won < 10 ? 0 : won < 25 ? 1 : 2;
+    static const uint8_t most[2][3] = {{2, 3, 4}, {3, 5, 6}};
+    return most[op.set[OP_WHERE] != 0][k];
+}
+static unsigned rr_together(unsigned won) { return op.set[OP_WHERE] ? won < 6 ? 1 : won < 20 ? 2 : RV_PARTY : won < 30 ? 1 : 2; }
 static RvRules rr_rules(void) {
     RvRules r = rr.run;
+    const unsigned won = rush.won;
     if (!op.set[OP_WHERE]) {
         r.story = r.scaled = r.random = 75;
-        r.returnChance = 85;
-        r.doubleChance = 25; r.thirdChance = 10;
+        r.returnChance = 87;
+        r.doubleChance = won < 30 ? 0 : won < 75 ? 15 : 25; r.thirdChance = 0;
         r.rest = 2; r.recovery = 75;
+    } else {
+        r.returnChance = 92;
+        r.doubleChance = won < 10 ? 20 : won < 40 ? 45 : 60; r.thirdChance = 30;
     }
+    rv_most = rr_limit(won);
+    rv_solo = won < 10;
     if (!op.set[OP_RIVALS]) r.story = r.scaled = r.random = r.extras = r.returnChance = 0;
     return r;
 }
@@ -249,6 +265,9 @@ static void rush_rivals_on(int on) {
     rv_own = rr.on ? &rr_own : NULL;
     rh_sites = rr.on ? &rr_sites : NULL;
     rr.site = 0;
+    rv_most = rv_solo = 0;
+    rv_loot = rr.on ? &lb_rivals : NULL;
+    lb_reset();
     rv_rules = rr.on ? rr_rules() : rr.usual;
     rv_live = rr.on || rr.story;
     rv_reset();
@@ -277,13 +296,22 @@ static void rr_arm(void) {
         rd_ranks(p->row, level, 0);
     }
 }
-/* Before a battle: one rival at most on the smallest maps, two on the middle ones, three on the large ones. */
+/* Whether anybody can leave this map on foot. */
+static int rr_exits(const RushCard *card) {
+    const uint8_t *edge = card->map < rush_data.n_maps ? rush_data.rival_walk + 256 * card->map + 128 : NULL;
+    for (unsigned i = 0; edge && i < 128; ++i) if (edge[i]) return 1;
+    return 0;
+}
+/* Before a battle: one rival at most on the smallest maps, two on the middle ones, three on the large ones. Where there is a way out,
+ * two in three of those who can choose take it instead of their Shift Stone. */
 static void rush_rivals(const RushCard *card) {
     if (!rr.on) return;
     rv_rules = rr_rules();
+    lb_reset();
     if (!card) return;
     rr_arm();
     if (rush.won < RUSH_CALM || !op.set[OP_RIVALS]) rv_rules.extras = rv_rules.returnChance = 0;
-    else rv_rules.extras = min(rush_data.starts[card->start].size % 3u + 1u, (unsigned)RV_PARTY);
+    else rv_rules.extras = min(rush_data.starts[card->start].size % 3u + 1u, rr_together(rush.won));
+    if (rv_rules.shiftChance && rr_exits(card)) rv_rules.shiftChance = 33;
 }
 #endif

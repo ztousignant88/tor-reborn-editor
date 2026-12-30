@@ -17,6 +17,7 @@ static const char *rh_place(unsigned n){
     return n<RH_LEN(rh_places)&&rh_places[n]?rh_places[n]:"an unrecorded battlefield";
 }
 static int rh_female(unsigned tid){
+    tid=rv_base_body(tid);
     return (tid>=163&&tid<=166)||(tid>=175&&tid<=178)||(tid>=199&&tid<=202)||
            (tid>=183&&tid<=198&&(tid-183)%8>=4);
 }
@@ -62,6 +63,7 @@ static const char *rh_result(unsigned n){
     return n<RH_LEN(labels)?labels[n]:"";
 }
 static unsigned rh_race_index(unsigned t){
+    t=rv_base_body(t);
     if(t>=183&&t<=198)return 7+(t-183)/8;
     if(t>=171&&t<=182)return (t-171)/4;
     if(t>=167&&t<=170)return 3;
@@ -214,7 +216,7 @@ static void rh_write(unsigned i){
         if(r->return_kind>=RV_RISEN&&r->return_kind<=RV_BEREAVED)
             RH_LINE(RW_P,rh_returns[r->return_kind-RV_RISEN],11+r->return_kind);
         else if(race<RH_LEN(rh_race))RH_LINE(RW_P,rh_race[race],5);
-        else if(!r->lost.kind&&r->look.job<RH_LEN(rh_classes))RH_LINE(RW_P,rh_classes[r->look.job],6);
+        else if(!r->lost.kind&&rv_base_job(r->look.job)<RH_LEN(rh_classes))RH_LINE(RW_P,rh_classes[rv_base_job(r->look.job)],6);
         if(mode==RV_MAD)RH_LINE(" ",rh_actions[3],7);
         else if(race==7||race==8)RH_LINE(" ",rh_actions[6],8);
         else if(mode==RV_GRUDGE)RH_LINE(" ",rh_actions[4],9);

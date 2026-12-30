@@ -47,7 +47,7 @@ static int rv_pumpkin_job(uint8_t *row,const RvPerson *p,unsigned job){
 }
 static int rv_transform(RvPerson *p,unsigned legend,unsigned pumpkinJob){
     if(!rv_legend_id(legend)||rv_legend_body(p)||!p->meetings||!p->last_level)return 0;
-    unsigned tid=rv_u16(p->row+2),old=rv_original_job(p);
+    unsigned tid=rv_base_body(rv_u16(p->row+2)),old=rv_original_job(p);
     if(legend==RV_ROOD){
         if(!rv_form(p)||p->last_fate!=RV_STILLED)return 0;
     }else if(tid<159||tid>166||(legend==RV_RING&&!(rv_role(old)&12)))return 0;
@@ -87,7 +87,7 @@ static int rv_transform(RvPerson *p,unsigned legend,unsigned pumpkinJob){
  * together. Give each story a distinct interval, with no second roll. */
 static unsigned rv_rare_return(RvPerson *p,unsigned cause,uint32_t *seed){
     if(p->meetings<2||rv_legend_body(p))return 0;
-    unsigned body=rv_form(p),tid=rv_u16(p->row+2);
+    unsigned body=rv_form(p),tid=rv_base_body(rv_u16(p->row+2));
     if(!body&&(tid<159||tid>166))return 0;
     unsigned pumpkin=!body&&cause==RV_DARK?rv_rules.pumpkinChance:0;
     unsigned lich=!body&&(rv_role(p->row[6])&12)?rv_rules.lichChance:0;
@@ -98,7 +98,7 @@ static unsigned rv_rare_return(RvPerson *p,unsigned cause,uint32_t *seed){
     if(!legend)return 0;
     unsigned job=22;
     if(legend==RV_HOLLOW){
-        if(p->last_level>=41&&(rv_role(p->row[6])==8||p->row[6]==15))job=62;
+        if(p->last_level>=41&&(rv_role(p->row[6])==8||rv_job(p)==15))job=62;
         else if(rv_role(p->row[6])==1)job=8;
     }
     return rv_transform(p,legend,job)?legend:0;

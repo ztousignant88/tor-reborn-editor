@@ -292,6 +292,7 @@ static void rush_line_up_shades(const RushGift *gift, unsigned n) {
 static int rush_shaded(void) { return rush_bodies_there(rush.shade, RUSH_SHADES); }
 
 #include "rush_gift.h"
+#include "rush_loot.h"
 #include "rush_gate.h"
 
 /* ---- the run ---- */

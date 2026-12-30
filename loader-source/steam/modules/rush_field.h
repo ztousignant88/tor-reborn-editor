@@ -206,12 +206,12 @@ static void fd_begin(const RushDare *d) {
     if (!rr.on) return;
     if (d->feat == RX_GRUDGE || d->feat == RX_GRUDGES) {
         rv_rules.story = rv_rules.scaled = rv_rules.random = rv_rules.returnChance = rv_rules.companion = 100;
-        rv_rules.rest = rv_rules.gap = rv_rules.thirdChance = 0;
+        rv_rules.rest = rv_rules.gap = rv_rules.thirdChance = rv_solo = 0;
         rv_rules.extras = d->feat == RX_GRUDGE ? 1 : 2;
         rv_rules.doubleChance = d->feat == RX_GRUDGE ? 0 : 100;
     } else if (d->feat == RX_GONE) {
         rv_rules.story = rv_rules.scaled = rv_rules.random = rv_rules.returnChance = rv_rules.companion = 100;
-        rv_rules.rest = rv_rules.gap = 0;
+        rv_rules.rest = rv_rules.gap = rv_solo = 0;
         rv_rules.extras = 3 - pf.raise;
         rv_rules.doubleChance = rv_rules.extras > 1 ? 100 : 0;
         rv_rules.thirdChance = rv_rules.extras > 2 ? 100 : 0;

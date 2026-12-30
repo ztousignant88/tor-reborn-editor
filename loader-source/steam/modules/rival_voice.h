@@ -422,7 +422,7 @@ static const char *rv_voice_end(const RvEncounter *e,const RvMember *m){
     /* Let a lethal poison tick speak for itself. For other casualties
      * alternate a professional habit with the soldier's personal voice. */
     if(((e->finishes>>(2*(m-e->members)))&3u)==RV_TICK||!v.flip)return NULL;
-    switch(m->who.row[6]){
+    switch(rv_job(&m->who)){
     case 2:return "My hand's gone slack..." RV_NL "Mind the string...";
     case 4:return "The bleeding... Press here." RV_NL "No, harder...";
     case 5:return "I had breath enough..." RV_NL "For one more spell...";

@@ -16,7 +16,7 @@ typedef enum {
 /* The seven nonhuman families are in dialogue order, not template order.
  * Skeletons, ghosts and legendary bodies all have human origins. */
 static unsigned rv_people(const RvPerson *p){
-    unsigned t=rv_u16(p->row+2);
+    unsigned t=rv_base_body(rv_u16(p->row+2));
     if(t>=171&&t<=182)return 1+(t-171)/4;
     if(t>=167&&t<=170)return 4;
     if(t>=199&&t<=210&&rv_legend_body(p)!=RV_HOLLOW)return 5+(t-199)/4;
@@ -29,7 +29,7 @@ static unsigned rv_persona(const RvPerson *p){
     x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;
     /* One in four selections leans toward a trade. No class is locked
      * to a particular temperament. Use the job before any transformation. */
-    unsigned job=rv_original_job(p);
+    unsigned job=rv_first_job(p);
     if(family){
         if((x&3u)==1){
             if(family==1&&job==19)voice=0;       /* Hoplite */

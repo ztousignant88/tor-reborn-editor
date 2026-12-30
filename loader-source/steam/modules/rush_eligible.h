@@ -46,7 +46,7 @@ static void el_army(void) {
         for (unsigned job = 80; job < 256 && job < jobs.count; ++job) {
             if (el.may[job] || job == ch[0x49]) continue;
             /* first the quick questions: rm_fits() and the bag take a hundred times as long, and there can be a hundred soldiers */
-            if (own ? job != own && !(rm_dark_folk(own) && rm_dark(job)) : rm_templar(ch[0x49]) ? !rm_templar(job) :
+            if (own ? !rm_may(own, job, ch[0x49]) || (job != own && !(rm_dark_folk(own) && rm_dark(job))) : rm_templar(ch[0x49]) ? !rm_templar(job) :
                 rm_templar(job) || !set || set > 63 || !(jobs.rows[job * jobs.stride + 0x88 + (set >> 3)] >> (set & 7) & 1)) continue;
             uint8_t *has = &mark[own != 0][job];
             if (!*has) *has = rg_owned(rush_mark(job) & 0xffff) ? 2 : 1;

@@ -43,12 +43,13 @@ typedef struct {
     int16_t index,pad;
     uint32_t kind,damage,via,final_tile;
 } LiftLanding;
-/* Somebody on the way back out of a pit (lift_rules.h). */
+/* Somebody on the way down into a pit, or back out of it (lift_rules.h). */
 typedef struct {
     uint8_t *unit;
     uint64_t key,start;
     uint32_t spot;
     float from[3],to[3],low;
+    int lost;
 } LiftEscape;
 typedef struct {
     uint8_t *battle,*actor;
@@ -713,11 +714,12 @@ static int lt_selector(uint8_t *b,void *path,void *to) {
         uint64_t elapsed=LT_NOW()-q->started;
         /* A fall resolves on contact, even when frames skip over landing.
          * Never draw a standing unit in a pit during the recovery beat. */
-        if (q->what==LT_THROW && !q->landed && elapsed>=1090 && q->landing.kind!=LT_SAFE) {
+        if (q->what==LT_THROW && !q->landed && elapsed>=LT_CONTACT_MS && q->landing.kind!=LT_SAFE) {
             q->landed=1;
             lt_land(q,1);
         }
         int returning=lt_escaping(q);
+        elapsed=LT_NOW()-q->started;
         if (returning || elapsed<(q->what==LT_LIFT?1570u:1960u)) return 29;
         if (q->what==LT_THROW && !q->landed) lt_land(q,1);
     }

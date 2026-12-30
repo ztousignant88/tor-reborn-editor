@@ -85,6 +85,9 @@ typedef struct {
           hiddenChance,pairStart,trioStart,poisonChance;
     unsigned startStone,startSilent,finalStone,apparent;
 } RvRules;
+/* A Rush run remembers fewer at once than there are seats, and for its first battles nobody brings an ordinary companion. The rules
+ * above are part of a saved battle, so these two are kept apart; the story leaves them at 0. */
+static unsigned rv_most,rv_solo;
 /* Rush mode fights every battle on one stage. Its soldiers remember the map
  * instead, counted from RV_SITE, so that the report can name the place. */
 enum { RV_RUN_STAGE=211, RV_SITE=270 };
@@ -275,6 +278,28 @@ static unsigned rv_spent(const RvPerson *p){
     return pts;
 }
 static int rv_generic(const uint8_t *r);
+/* The upgraded soldiers of the later battles have classes and bodies of their own: 111 to 126 are the sixteen of the humans (bodies
+ * 256 to 319, four each), 132 to 140 one for every other people (340 to 375). The game's table of classes ties each of them to an
+ * ordinary one, whose weapons and skills it has. Whatever a class or a body decides about a rival (traits, companions, words, the
+ * way out) goes by that one. The unit itself stays what it is. */
+static unsigned rv_base_job(unsigned job){
+    static const uint8_t folk[]={58,17,18,58,20,21,19,7,15,22,1,8};
+    if(job>=111&&job<=126)return job-110;
+    if(job>=129&&job<=140)return folk[job-129];
+    return job;
+}
+static unsigned rv_base_body(unsigned t){
+    if(t>=256&&t<=319)return 159+2*(t&3);
+    if(t>=340&&t<=355)return t-340+167;
+    if(t>=364&&t<=375)return t-364+199;
+    return t;
+}
+/* One of the peoples whose ordinary soldiers can become rivals, in its upgraded class. Liches, angels, skeletons and ghosts cannot. */
+static int rv_elite(unsigned t,unsigned job){
+    return (t>=256&&t<=319&&job==111+(t-256)/4)||(t>=340&&t<=355&&job==132+(t-340)/4)||(t>=364&&t<=375&&job==138+(t-364)/4);
+}
+static unsigned rv_job(const RvPerson *p){return rv_base_job(p->row[6]);}
+static void rv_set_body(uint8_t *row,unsigned t){row[2]=(uint8_t)t;row[3]=(uint8_t)(t>>8);}
 static unsigned rv_form(const RvPerson *p){
     unsigned t=rv_u16(p->row+2);
     return t>=183&&t<=190?RV_SKEL:t>=191&&t<=198?RV_GHOST:0;
@@ -287,8 +312,9 @@ static unsigned rv_legend_body(const RvPerson *p){
     return 0;
 }
 static unsigned rv_original_job(const RvPerson *p){
-    return (rv_form(p)||rv_legend_body(p))?p->former&127u:p->row[6];
+    return (rv_form(p)||rv_legend_body(p))?p->former:p->row[6];
 }
+static unsigned rv_first_job(const RvPerson *p){return rv_base_job(rv_original_job(p));}
 static int rv_undead_row(const uint8_t *r){
     unsigned t=rv_u16(r+2),j=r[6];
     return (t>=183&&t<=190&&(j==1||j==2||j==6||j==7))||
@@ -308,9 +334,10 @@ static int rv_person_ok(const RvPerson *p){
             if(tid<207||tid>210||(job!=8&&job!=22&&job!=62))return 0;
         }else if(legend){
             if(tid<159||tid>166||job!=(legend==RV_RING?17u:18u))return 0;
-        }else if(!rv_undead_row(row)&&!(job==rv_original_job(p)&&job>=1&&job<=16))return 0;
+        }else if(!rv_undead_row(row)&&!(job==rv_first_job(p)&&job>=1&&job<=16))return 0;
         /* Apply the same generic-only checks to the original human job. */
-        row[2]=159;row[6]=(uint8_t)rv_original_job(p);
+        unsigned was=rv_original_job(p);
+        row[6]=(uint8_t)was;rv_set_body(row,was>=111&&was<=126?256+4*(was-111):159);
     }
     if(!rv_generic(row)||row[13]!=1||row[4]||row[8]||row[9]||rv_u16(row+0x96))return 0;
     unsigned legends=0;
@@ -635,7 +662,7 @@ static int rv_settle(RvCampaign *c,RvEncounter *e){
 static int rv_generic(const uint8_t *r){
     unsigned t=rv_u16(r+2),j=r[6];
     int normal=(t>=159&&t<=182&&(j<=16||j==19||j==20||j==21||j==58))||
-               (t>=199&&t<=210&&(j==1||j==8||j==12||j==14||j==22||j==62));
+               (t>=199&&t<=210&&(j==1||j==8||j==12||j==14||j==22||j==62))||rv_elite(t,j);
     return normal&&j&&!rv_u16(r)&&r[5]&&r[16]==2&&(r[13]==1||r[13]==2)&&
         !r[17]&&!r[18]&&!r[19]&&!r[25]&&!r[26]&&!r[30]&&!r[31]&&!r[0x9b]&&!r[0x9a]&&!r[0xc2];
 }
@@ -680,7 +707,7 @@ static unsigned rv_golem_count(unsigned level){
  * colors. The first draw is stable even if deployment must be deferred. */
 static unsigned rv_beast_roll(const RvPerson *p){
     uint32_t seed=rv_sum(p->name,RV_NAME)^p->id*0x9e3779b9u^p->origin*0x85ebca6bu^0x826791abu;
-    int dead=rv_form(p)||p->row[30]||p->row[6]==16||p->row[6]==17;
+    int dead=rv_form(p)||p->row[30]||rv_job(p)==16||rv_job(p)==17;
     switch(rv_next(&seed)%(dead?6u:5u)){
     case 0:return RV_KIN_CYCLOPS;
     case 1:return RV_KIN_GRYPHON;
@@ -708,7 +735,7 @@ static unsigned rv_pact_seat(const RvPerson *p,unsigned first){
 /* Pick complementary pairs from existing donors, independent of map rerolls.
  * A saved first partner or a map with only one free seat must work too. */
 static unsigned rv_company_seat(const RvPerson *p,unsigned first){
-    unsigned id=rv_company_trait(p),job=p->row[6];
+    unsigned id=rv_company_trait(p),job=rv_job(p);
     uint32_t seed=rv_sum(p->name,RV_NAME)^p->id*0x85ebca6bu^p->origin;
     unsigned a,b;
     if(id==RV_PACT)return rv_pact_seat(p,first);
@@ -742,8 +769,8 @@ static unsigned rv_ally(const RvPerson *p,const RvRules *r,uint32_t *seed){
     }
     if(rv_has(p,RV_BEAST_KIN))return rv_beast_roll(p);
     if(rv_has(p,RV_KIN))return RV_SWORN;
-    if(!rv_roll(seed,r->companion))return 0;
-    unsigned job=p->row[6];
+    if(rv_solo||!rv_roll(seed,r->companion))return 0;
+    unsigned job=rv_job(p);
     if(p->meetings>=3&&p->last_level>=25&&rv_roll(seed,r->rareCompanion)){
         if(job==16)return RV_LICH;
         if(job==4||job==6||job==5||job==58)return RV_ANGEL;
@@ -796,7 +823,7 @@ static RvSecond rv_other_partner(const RvCampaign *c,const RvRules *r,const RvMe
     if(!rv_beast_kin(first)&&rv_has(p,RV_BEAST_KIN))return (RvSecond){.kind=(uint8_t)rv_beast_roll(p)};
     if(first!=RV_SWORN&&rv_has(p,RV_KIN))return (RvSecond){.kind=RV_SWORN};
     uint32_t roll=rv_sum(p->name,RV_NAME)^(p->id*0x9e3779b9u)^(p->origin*0x85ebca6bu);
-    if(!rv_roll(&roll,r->secondCompanion))return (RvSecond){0};
+    if(rv_solo||!rv_roll(&roll,r->secondCompanion))return (RvSecond){0};
     if(rv_linked(first)){
         /* A rare second ally still uses this class's ordinary pool. */
         RvPerson unpaired=*p;
@@ -806,7 +833,7 @@ static RvSecond rv_other_partner(const RvCampaign *c,const RvRules *r,const RvMe
         return (RvSecond){.kind=(uint8_t)rv_ally(&unpaired,&pairing,&roll)};
     }
     unsigned kind;
-    if(p->row[6]==15||(rv_original_job(p)==15&&rv_partner_kind(first)==RV_GOLEM)){
+    if(rv_job(p)==15||(rv_first_job(p)==15&&rv_partner_kind(first)==RV_GOLEM)){
         unsigned n=rv_golem_count(p->last_level);
         if(first>=RV_CLAY&&first<RV_CLAY+n){
             if(n==1)return (RvSecond){.kind=r->catalog>=2?RV_CYCLOPS:RV_FAERIE};
@@ -817,13 +844,13 @@ static RvSecond rv_other_partner(const RvCampaign *c,const RvRules *r,const RvMe
     }
     if(r->catalog>=2){
         unsigned family=rv_undead_family(first);
-        if(family&&(p->row[6]==16||p->row[6]==17||family!=3))return (RvSecond){.kind=(uint8_t)rv_dead_partner(&roll,family)};
+        if(family&&(rv_job(p)==16||rv_job(p)==17||family!=3))return (RvSecond){.kind=(uint8_t)rv_dead_partner(&roll,family)};
         if(rv_partner_kind(first)==RV_GRYPHON&&p->last_level>=12)
             return (RvSecond){.kind=(uint8_t)rv_dragon_pick(&roll,p->last_level)};
         if(rv_partner_kind(first)==RV_DRAGON)
             return (RvSecond){.kind=(uint8_t)rv_beast_pick(&roll)};
         if(first>=RV_GUARD_WARRIOR&&first<=RV_JUGGERNAUT){
-            unsigned next=rv_comrade(p->row[6],&roll);
+            unsigned next=rv_comrade(rv_job(p),&roll);
             if(next==first)next=first==RV_GUARD_CLERIC?RV_GUARD_KNIGHT:RV_GUARD_CLERIC;
             return (RvSecond){.kind=(uint8_t)next};
         }
@@ -832,7 +859,7 @@ static RvSecond rv_other_partner(const RvCampaign *c,const RvRules *r,const RvMe
     case RV_GRYPHON:kind=p->last_level>=12?RV_DRAGON:RV_FAERIE;break;
     case RV_DRAGON:kind=RV_GRYPHON;break;
     case RV_GOLEM:kind=p->last_level>=41?RV_GOURD_SONG:RV_PUMPKIN;break;
-    case RV_PUMPKIN:kind=p->row[6]==15?RV_CLAY:RV_FAERIE;break;
+    case RV_PUMPKIN:kind=rv_job(p)==15?RV_CLAY:RV_FAERIE;break;
     case RV_LICH:case RV_SKEL:kind=RV_GHOST;break;
     case RV_GHOST:kind=RV_SKEL;break;
     case RV_FAERIE:kind=RV_GREMLIN;break;
@@ -876,13 +903,16 @@ static void rv_plan(RvCampaign *c,RvEncounter *e,const RvRules *r,unsigned stage
     uint32_t seed=c->seed^(stage*0xb5297a4d)^e->signature^entry_roll;
     if(!r->test&&((c->last&&c->seq-c->last<r->gap)||
         !rv_roll(&seed,rv_random(stage)?r->random:s[45]==255?r->scaled:r->story)))return;
-    unsigned nd=0,old[RV_CAST],no=0,free_slot=RV_CAST;
+    unsigned nd=0,old[RV_CAST],no=0,free_slot=RV_CAST,known=0;
     for(unsigned k=0;k<n;k++)nd+=rv_ordinary(rows+k*RV_ROW);
     for(unsigned i=0;i<r->cast;i++){
         const RvPerson *p=&c->cast[i];
+        known+=p->id!=0;
         if(!p->id){if(free_slot==RV_CAST)free_slot=i;}
         else if(r->test||c->seq-p->last>=r->rest)old[no++]=i;
     }
+    /* Whoever is known already stays and keeps coming, also above the limit. Only nobody new is watched for until there is room. */
+    if(rv_most&&known>=rv_most)free_slot=RV_CAST;
     /* Even the in-game test needs an actual casualty to start a rivalry.
      * Only the offline regression runner can construct the original pair. */
 #ifdef RV_OFFLINE_FIXTURES
@@ -897,7 +927,7 @@ static void rv_plan(RvCampaign *c,RvEncounter *e,const RvRules *r,unsigned stage
          * Only original roster indices qualify, even with a companion. */
         e->discovery=(RvDiscovery){.tag=RV_DISCOVERY,.rows=(uint8_t)n,.seed=seed^0x31b458efu};
         if(!no||!rv_roll(&seed,r->returnChance))return;
-    }
+    }else if(rv_most&&no&&!rv_roll(&seed,r->returnChance))return;
     if(!no&&!r->test)return;
     int returning=rv_return_trial(c,r,stage);
     int trial=(r->test&&rv_phorampa_trial(stage))||returning;

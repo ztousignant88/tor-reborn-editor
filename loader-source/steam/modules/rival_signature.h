@@ -7,6 +7,8 @@ static const RhArt rh_artists[]={
 #include "rival_looks.inc"
 };
 static const RhArt *rh_art_for(RhLook a){
+    /* An upgraded soldier is the same figure in colours of their own. */
+    a.tid=(uint16_t)rv_base_body(a.tid);a.job=(uint8_t)rv_base_job(a.job);
     unsigned b=a.tid>=167&&a.tid<211?167+4*((a.tid-167)/4):rh_female(a.tid);
     unsigned j=b>1?0:a.job;
     for(unsigned i=0;i<RH_LEN(rh_artists);i++)
@@ -40,6 +42,15 @@ static const RhTile *rh_face_for(unsigned index){
     RhLook a=rh_entries[rh_order[index]].look;
     const RhArt *art=rh_art_for(a);
     if(!art)return NULL;
+    if(rv_elite(a.tid,a.job)){
+        /* The portrait of an upgraded class: the game's own table of classes names it. */
+        static RhTile own;
+        EsTable people=es_table(0xd68340,84),jobs=es_table(0xd68338,0x90);
+        if(people.rows&&jobs.rows&&a.tid<people.count&&a.job<jobs.count){
+            const unsigned id=rv_u16(jobs.rows+jobs.stride*a.job+(people.rows[people.stride*a.tid+3]?118:104));
+            if(id&&id!=65535){own=(RhTile){.actor=0,.index=(uint16_t)id,.phase=2,.w=512,.h=512};return &own;}
+        }
+    }
     unsigned c=a.colour<7?a.colour:0;
     const RhTile *bust=rh_tile(0,art->portraits[c],2);
     return bust?bust:rh_tile(0,art->portraits[0],2);

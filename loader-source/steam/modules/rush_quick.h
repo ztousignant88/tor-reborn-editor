@@ -8,12 +8,15 @@
  * the game's own history has no room for (battle_capacity). When such a save is read, the same is put in place before the game begins to
  * build: then the battle it finds is the one that was left.
  *
+ * Behind the soldiers may stand what the rivals carry (rush_loot.h), with a mark of its own. A save of an older loader has none; then
+ * it is made anew.
+ *
  * The turn that was saved is chosen once more. It was counted already, so ours stays silent that one time.
  * A save without the block, or of a loader that keeps other things, leads to the main screen as before.
  * Part of rush_mode.h; game thread, only qs_save runs wherever the game writes. */
 #ifndef RUSH_QUICK_H
 #define RUSH_QUICK_H
-enum { QS_TAG = 0x31535152, QS_FOOT = 0x46535152, QS_VERSION = 1, QS_ROWS = 32, QS_SLOT = 0x65, QS_UNITS = 16 << 10, QS_HISTORY = 0xf2d2a0, QS_RESUMED = 0xd52081 };
+enum { QS_LOOT = 0x314c5152, QS_TAG = 0x31535152, QS_FOOT = 0x46535152, QS_VERSION = 1, QS_ROWS = 32, QS_SLOT = 0x65, QS_UNITS = 16 << 10, QS_HISTORY = 0xf2d2a0, QS_RESUMED = 0xd52081 };
 typedef struct {
     uint32_t print, seed, dice, won, dare, count, node, units, donors, kept;               /* units, donors, kept: bytes behind this record, in this order */
     RushCard card;
@@ -49,7 +52,7 @@ static size_t qs_save(uint8_t *base, size_t length, size_t capacity) {
     const uint32_t donors = rr.on && rr.donors ? rush_data.n_rival_donors * RV_ROW : 0;
     unsigned kept = 0;
     for (unsigned i = 0; i < RUSH_PLACES && le_keep.on; ++i) kept += le_keep.soldier[i][0] != 0;
-    const size_t most = 16 + 4 + sizeof b + QS_UNITS + donors + kept * sizeof(QsSoldier) + 4;
+    const size_t most = 16 + 4 + sizeof b + QS_UNITS + donors + kept * sizeof(QsSoldier) + 4 + sizeof lb + 4;
     uint8_t *end = base + length - 16, foot[16];
     if (capacity - length < most || rv_u32(end) != 0xffff || rv_u32(end + 8) != 0xdeadbeef) { rush_log("Rush: quick save: there is no room for the battle. It will go on with the main screen."); return length; }
     memset(&b, 0, sizeof b);
@@ -76,6 +79,7 @@ static size_t qs_save(uint8_t *base, size_t length, size_t capacity) {
     to += donors;
     b.kept = kept * sizeof(QsSoldier);
     for (uint32_t i = 0; i < RUSH_PLACES && le_keep.on; ++i) if (le_keep.soldier[i][0]) { memcpy(to, &i, 4); memcpy(to + 4, le_keep.soldier[i], RUSH_SOLDIER); to += sizeof(QsSoldier); }
+    if (rr.on && lb.made) { const uint32_t mark = QS_LOOT; memcpy(to, &mark, 4); memcpy(to + 4, &lb, sizeof lb); to += 4 + sizeof lb; }
     while ((to - end) & 3) *to++ = 0;
     memcpy(end + 20, &b, sizeof b);
     const uint32_t bytes = (uint32_t)(to - end - 16), head[4] = {QS_TAG, bytes + 4, QS_FOOT, 0}, sum = rv_sum(end + 20, bytes - 4);
@@ -155,6 +159,7 @@ static int qs_resume(void) {
         const unsigned place = rv_u32(from);
         if (place < RUSH_PLACES) memcpy(le_keep.soldier[place], from + 4, RUSH_SOLDIER);
     }
+    if (rr.on && (size_t)(qs.block + qs.bytes - from) >= 4 + sizeof lb && rv_u32(from) == QS_LOOT) memcpy(&lb, from + 4, sizeof lb);
     le_keep.on = b.kept != 0;
     le_keep.seed = run->seed;
     le_keep.won = run->won;

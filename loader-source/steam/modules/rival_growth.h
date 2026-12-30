@@ -27,6 +27,7 @@ static const char *rv_wound_family(unsigned id){
     return family[id<sizeof family/sizeof *family?id:0];
 }
 static unsigned rv_role(unsigned job){
+    job=rv_base_job(job);
     if(job>=81&&job<=96)job-=80; /* Templar role only. Keep the actual job on the unit. */
     if(job==2||job==13)return 2;
     if(job==3||job==15||job==16||job==17||job==21)return 4;
@@ -38,6 +39,7 @@ static unsigned rv_role(unsigned job){
  * reach, weapon scoring and transformation path. */
 static int rv_trait_role(unsigned job,const RvTrait *t){
     unsigned role=rv_role(job),id=t->id;
+    job=rv_base_job(job);
     if((job==5||job==58)&&((id>=49&&id<=56)||(id>=73&&id<=80)||(id>=149&&id<=153)))
         role|=12;
     return !!(role&t->roles);
