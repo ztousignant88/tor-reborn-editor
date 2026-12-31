@@ -19,7 +19,7 @@ enum { WP_NODES = 0x110, WP_TIME = 0xe6546205, WP_CAMPAIGN = 0x7186bb8d, WP_TOPI
 static struct {
     uint8_t *page;                                           /* the page that is being made, in a run */
     struct { uint8_t *node; float x, y; } moved[2];          /* where we have put these parts */
-    unsigned met, of; int judged;                            /* the bonus objectives of the battle that was just won */
+    unsigned met, of, orb; int judged;                       /* the bonus objectives of the battle that was just won */
     char row[PF_LAST][112], value[WP_LINES][32], share[RD_RANKS][8], help[160];
 } wp;
 static void *wp_next_page, *wp_next_line, *wp_next_window, *wp_next_judge;
@@ -30,11 +30,19 @@ static void wp_judge(uint8_t *goals, uint8_t *result, void *units) {
     ((void (*)(uint8_t *, uint8_t *, void *))wp_next_judge)(goals, result, units);
     if (!rush_run()) return;
     wp.of = min(goals[0x140], WP_GOALS + 0u);
-    wp.met = 0;
-    for (unsigned i = 0; i < wp.of; ++i) wp.met += goals[0x20 * i + 0x18] == 1;
+    wp.met = wp.orb = 0;
+    for (unsigned i = 0; i < wp.of; ++i) {
+        if (goals[0x20 * i + 0x18] != 1) continue;
+        ++wp.met;
+        if (i < RUSH_GOALS && pd.loan[0].orb && rush.battle.prize[i] < rush_data.n_prizes) {
+            const RushPrize *p = rush_data.prizes + rush.battle.prize[i];
+            if (p->pool == RP_ORB) wp.orb = p->item;
+        }
+    }
     wp.judged = 1;
 }
-static void wp_begin(void) { wp.judged = 0; }
+static void wp_begin(void) { wp.judged = 0; wp.orb = 0; }
+static unsigned wp_earned_orb(void) { return wp.judged ? wp.orb : 0; }
 /* Back on the map from a battle that had begun. */
 static void wp_fought(int victory) {
     PdFought *f = &pd.fought;

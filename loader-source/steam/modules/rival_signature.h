@@ -27,6 +27,11 @@ static const RhTile *rh_tile(unsigned actor,unsigned code,unsigned frame){
 typedef struct {uint16_t actor,portrait;uint8_t family,colour,down;} RwBody;
 static RwBody rw_body[RH_CAP];
 static int rw_army;
+/* Only a deceased member of the player's Order has a wholly static plate.
+ * A dead rival can still have living companions on the same plate. */
+static int rw_fallen(unsigned row){
+    return rw_army&&row<rw_total&&row<RH_CAP&&rw_body[row].down;
+}
 static void rh_bodies(void){
     memset(rw_body,0,sizeof rw_body);
     for(unsigned i=0;i<rh_count;i++){
@@ -86,6 +91,7 @@ static unsigned rh_letter(const unsigned char **s){
 }
 static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned frame){
     enum {START=4176+10992};
+    if(rw_fallen(i))frame=3; /* the same down pose as a fallen rival, including the texture name */
     memcpy(out,art+START,80);
     memset(out+52,0,24);
     snprintf((char*)out+52,24,"rh_plate_%03u_%u",i,frame);
@@ -95,7 +101,7 @@ static void rh_plate_image(uint8_t *out,const uint8_t *art,unsigned i,unsigned f
     const RhEntry *r=rh_entries+rh_order[i];
     const RhTile *party[3]={0};
     const RwBody *own=rw_army?rw_body+i:NULL;
-    const uint8_t *body=own?rh_body(own->actor,own->family,own->colour,own->down?3:frame):NULL;
+    const uint8_t *body=own?rh_body(own->actor,own->family,own->colour,frame):NULL;
     unsigned space=body?rh_wide(own->family)+8:0;
     for(unsigned j=0;j<3&&i<rh_count&&!own;j++){
         const RhPet *b=j?r->pets+j-1:NULL;

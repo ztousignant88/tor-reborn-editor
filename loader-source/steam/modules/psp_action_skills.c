@@ -147,18 +147,36 @@ static int pas_ensure_atlas(unsigned char object_id, int draw) {
     return pas_pointer(entry + 0x30) != NULL;
 }
 
+/* Command IDs index the object registry. Extra soldiers may be registered
+ * after map objects, so an ID is not a slot. Check membership before touching
+ * a record as a unit. The registry count follows its pointer array. */
+static unsigned char *pas_actor(unsigned char *battle, int id) {
+    if (!battle || id < 0) return NULL;
+    const unsigned slots = battle_capacity_unit_count();
+    const unsigned limit = 0xf8 + slots - 30;
+    const unsigned char *objects = pas_pointer(battle + 0x1b40);
+    unsigned char *pool = pas_pointer(battle + 0x1b48);
+    if (!objects || !pool) return NULL;
+    const unsigned count = pas_u32(objects + limit * sizeof(void *));
+    if (count > limit || (unsigned)id >= count) return NULL;
+    unsigned char *actor = pas_pointer(objects + (unsigned)id * sizeof(void *));
+    const uintptr_t offset = (uintptr_t)actor - (uintptr_t)pool;
+    if (!actor || offset >= slots * 0x7d0u || offset % 0x7d0u ||
+        actor[0x2fc] != offset / 0x7d0u || !actor[0x10]) return NULL;
+    return actor;
+}
+
 static void pas_place(const unsigned char *action, void **context,
                       unsigned char object_id, int draw) {
     unsigned char *battle = context[0];
     if (!battle) return;
     const int actor_id = (int16_t)pas_u16(action);
-    if (actor_id < 0 || actor_id >= 30) return;
     const uint32_t target = pas_u32(action + 0x0a);
     const int x = (int16_t)target, y = (int16_t)(target >> 16);
     if (x < 0 || y < 0 || x >= ((PasMapSize)(mm_base + PAS_MAP_WIDTH))() ||
         y >= ((PasMapSize)(mm_base + PAS_MAP_HEIGHT))()) return;
-    unsigned char *actor = ((PasFind)(mm_base + PAS_FIND_ACTOR))(battle, actor_id);
-    if (!actor || !actor[0x10]) return;
+    unsigned char *actor = pas_actor(battle, actor_id);
+    if (!actor) return;
     const int from_x = (int16_t)pas_u16(actor + 0x14);
     const int from_y = (int16_t)pas_u16(actor + 0x16);
     if (pas_distance(x, y, from_x, from_y) != 1 ||
@@ -249,10 +267,10 @@ static void pas_remove_obstacle(const unsigned char *action, void **context,
                                 unsigned char command, int draw) {
     unsigned char *battle = context[0];
     const int actor_id = (int16_t)pas_u16(action);
-    if (!battle || actor_id < 0 || actor_id >= 30) return;
-    unsigned char *actor = ((PasFind)(mm_base + PAS_FIND_ACTOR))(battle, actor_id);
+    unsigned char *actor = pas_actor(battle, actor_id);
+    if (!actor) return;
     void *grid = pas_pointer(battle + 0x1b70);
-    if (!actor || !actor[0x10] || !grid) return;
+    if (!grid) return;
     const uint32_t target = pas_u32(action + 0x0a);
     const int x = (int16_t)target, y = (int16_t)(target >> 16);
     if (x < 0 || y < 0 || x >= ((PasMapSize)(mm_base + PAS_MAP_WIDTH))() ||

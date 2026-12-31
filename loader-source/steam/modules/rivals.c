@@ -176,6 +176,7 @@ typedef struct {
     void (*vanished)(uint8_t *battle,unsigned who,uint32_t at,int saved); /* gone by magic; saved: out of a lethal blow */
     void (*fell)(unsigned who,const uint8_t *ch,uint8_t *row);            /* what the row gives is still to be rolled. The game works a blow
                                                                              out before it shows it, puts everything back and asks again */
+    void (*receipt)(uint8_t *job,int flight);                            /* only for a direct pickup after a confirmed drop */
 } RvLoot;
 enum {RV_CARRIERS=RV_PLACES};
 static const RvLoot *rv_loot;
@@ -1593,7 +1594,7 @@ static void rv_snapshot(void *state,uint8_t *section,uint8_t *battle){
         unsigned index=rv_lines.next;
         rv_lines.next=(index+1)%RV_HISTORY;
         RvRewind *r=rv_rewinds+index;
-        *r=(RvRewind){.actors=rv_sum(actors,0x3480),.finishes=rv_pending.finishes,.valid=1};
+        *r=(RvRewind){.actors=battle_capacity_history_key(actors,rv_sum(actors,0x3480)),.finishes=rv_pending.finishes,.valid=1};
         r->report=rh_pending;
         for(unsigned k=0;k<RV_PETS;k++)r->partner_flags[k]=*rv_pet_flags(&rv_pending,k);
         RvLineStamp *stamp=rv_lines.turns+index;
@@ -1623,7 +1624,7 @@ static void rv_rewind(void *state,uint8_t *section,uint8_t *battle){
         if(rv_watching())rv_pending.discovery.armed=0;
         return;
     }
-    unsigned key=rv_sum(actors,0x3480),seen=0,cause=0,any=0,ambiguous=0;
+    unsigned key=battle_capacity_history_key(actors,rv_sum(actors,0x3480)),seen=0,cause=0,any=0,ambiguous=0;
     uint8_t turns[RV_PARTY]={0},partner_flags[RV_PETS]={0};
     int disputed=0;
     RhPending observation={0};

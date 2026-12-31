@@ -29,6 +29,7 @@ static void lo_lend(const RushCard *card) {
     }
     rush_log("Rush: %u orbs are lent to our soldiers.", n);
 }
+static unsigned wp_earned_orb(void);
 /* Takes everything back. left: for each kind, how many were not thrown (those of soldiers who stayed at home not counted). */
 static void lo_back(uint8_t left[FD_ORB_KINDS]) {
     unsigned n = 0;
@@ -43,7 +44,9 @@ static void lo_back(uint8_t left[FD_ORB_KINDS]) {
         if (pd.loan[i].had && lo_carried(pd.loan[i].had) < rg_owned(pd.loan[i].had)) memcpy(bag + 2 * pd.loan[i].slot, &pd.loan[i].had, 2);
     }
     for (unsigned k = 0; k < FD_ORB_KINDS; ++k) {
-        const unsigned id = FD_ORB + k, own = pd.stock[k], now = rg_owned(id);
+        /* On victory the game pays completed objectives before the Palace takes back its loans.
+         * Keep that copy separate from unused loans. Never grant an extra item here. */
+        const unsigned id = FD_ORB + k, own = pd.stock[k] + (left && wp_earned_orb() == id), now = rg_owned(id);
         unsigned lent = 0, home = 0;
         for (unsigned i = 0; i < PD_LOANS; ++i) if (pd.loan[i].orb == id) { ++lent; home += pf.stayed >> i & 1; }
         if (!lent) continue;

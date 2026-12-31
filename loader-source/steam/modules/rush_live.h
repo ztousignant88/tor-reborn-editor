@@ -22,7 +22,7 @@ static struct { uint8_t *table; size_t n_table; RiFile banks; uint32_t colours[6
 static RiFile rl_items[4];                                    /* item icons and arcana, everywhere and in this language; kept: rewards show any of them */
 static uint8_t rl_badge[6][128 * 44];                       /* DARE, ORDEAL, NIGHTMARE, TRAITS, GENERAL, RIVAL, as the game writes GUEST beside a unit */
 static uint8_t rl_title[7][536 * 80];                        /* "Rush", "Back", "Iron Mode", "New Casual Run", "New Iron Mode Run", "Continue Battle", "Continue Run" for the title menu */
-static struct { SRWLOCK lock; RushImage image[240]; unsigned n; uint8_t *pixels; size_t used, room; volatile LONG left, failed; uint64_t begun; } rl;
+static struct { SRWLOCK lock; RushImage image[240 + RP_BOOKS + RP_ORB_COUNT]; unsigned n; uint8_t *pixels; size_t used, room; volatile LONG left, failed; uint64_t begun; } rl;
 
 static uint32_t rl_crc(const uint8_t *p, size_t n);
 static RiPic ri_get(RiFile file, unsigned part, const char *name) {
@@ -39,7 +39,7 @@ static void rl_keep(const char *name, RiPic *p) {
         uint8_t *more = realloc(rl.pixels, room);
         if (more) { rl.pixels = more; rl.room = room; }
     }
-    if (bytes && rl.used + bytes <= rl.room && rl.n < 240) {
+    if (bytes && rl.used + bytes <= rl.room && rl.n < sizeof rl.image / sizeof *rl.image) {
         RushImage *im = rl.image + rl.n++;
         memset(im, 0, sizeof *im);
         strncpy(im->name, name, sizeof im->name - 1);

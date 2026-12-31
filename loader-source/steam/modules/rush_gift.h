@@ -123,6 +123,11 @@ static int rg_sold(const RushRecord *run, unsigned id) {
     for (unsigned i = 0; i < rush_data.n_shelf; ++i) if (rush_data.shelf[i][0] == id && rush_data.shelf[i][1] <= rush_stock(run)) return 1;
     return 0;
 }
+/* Only used within the bonus objective classmark draw. */
+static unsigned rush_mark_weight(unsigned id) {
+    const RushRecord *run = rush_run();
+    return run && !rg_sold(run, id) ? 2u : 1u;
+}
 /* Can this soldier have the spell for the next battle: ready, in the bag, or in that shop? */
 static int rg_at_hand(const uint8_t *ch, unsigned id) {
     const RushRecord *run = rush_run();

@@ -89,7 +89,12 @@ static uint32_t ir_print(void) {
     static uint32_t print;
     static const void *of;
     if (of != rush_data.starts) {
-        const unsigned n[7] = {rush_data.n_maps, rush_data.n_starts, rush_data.n_foes, rush_data.n_goals, rush_data.n_prizes, rush_data.n_roll, rush_data.n_leads};
+        /* The appended spell and orb rows leave all 93 old prize indices intact.
+         * Preserve both the Iron hand and Quick Save fingerprints for this extension. */
+        const unsigned prizes = rush_data.n_prizes == RP_ORIGINAL + RP_BOOKS + RP_ORB_COUNT &&
+            rush_data.prizes[RP_ORIGINAL].pool == RP_BOOK && rush_data.prizes[RP_ORIGINAL + RP_BOOKS].pool == RP_ORB
+            ? RP_ORIGINAL : rush_data.n_prizes;
+        const unsigned n[7] = {rush_data.n_maps, rush_data.n_starts, rush_data.n_foes, rush_data.n_goals, prizes, rush_data.n_roll, rush_data.n_leads};
         print = ir_hash(ir_hash(2166136261u, n, sizeof n), rush_data.starts, rush_data.n_starts * sizeof *rush_data.starts);
         of = rush_data.starts;
     }

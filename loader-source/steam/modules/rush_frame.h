@@ -199,7 +199,9 @@ typedef struct { uint8_t condition, tier, need, last; wchar_t text[96]; } RushGo
 /* level, top: from which level of the army on, and up to which one (0: always). count 0: a coin, as many as the battle is worth (rush_coins), goth: what one sells for.
  * door: 1 is not rolled by itself, 2 stands for one of those of its tier. */
 enum { RP_NEVER = 1, RP_DOOR = 2 };
-typedef struct { uint8_t tier, kind; uint16_t item, count, goth; uint8_t level, top, door, pad; char icon[12]; wchar_t text[40]; } RushPrize;
+/* pool occupies the old padding byte. Existing prizes keep their item IDs and positions. */
+enum { RP_SLOT = 3, RP_MARK = 4, RP_BOOK = 5, RP_ORB = 6, RP_ORIGINAL = 93, RP_BOOKS = 71, RP_ORB_COUNT = 9 };
+typedef struct { uint8_t tier, kind; uint16_t item, count, goth; uint8_t level, top, door, pool; char icon[12]; wchar_t text[40]; } RushPrize;
 typedef struct { char name[12]; uint16_t w, h; uint32_t bytes, at; } RushImage;
 /* A unit sprite out of the game's files: standing, then the steps of walking in
  * place. x and y are a pose's corner seen from the foot point; times are 1/60 s. */

@@ -85,7 +85,7 @@ static unsigned trap_saved_next;
 typedef struct { int active;unsigned count;byte wire[TRAP_SET_WIRE_SIZE]; } TrapSerial;
 static _Thread_local TrapSerial trap_serial_write,trap_serial_read;
 typedef struct { int valid;byte index;uintptr_t path;TrapMove move; } TrapPending;
-static TrapPending trap_pending[30];
+static TrapPending trap_pending[BATTLE_CAPACITY_MAX_UNITS];
 /* Manager +0x1B0 owns three native worlds, stride 0xDD580. World zero is
  * live; 0x2EB300 explicitly returns world one for AI. 0x2EB310 is a member
  * getter requiring RCX=manager and selects +0x1B8. Never call it as a free
@@ -97,7 +97,7 @@ static int trap_live_actor(void *battle,void *unit){
     if(!battle || !unit || battle!=trap_native_battle())return -1;
     byte *units=pointer(battle,0x1b48);
     uintptr_t offset=(uintptr_t)unit-(uintptr_t)units;
-    if(!units || offset>=30u*0x7d0u || offset%0x7d0u || pointer(unit,0x728)!=battle)return -1;
+    if(!units || offset>=battle_capacity_unit_count()*0x7d0u || offset%0x7d0u || pointer(unit,0x728)!=battle)return -1;
     unsigned index=(unsigned)(offset/0x7d0u);
     return ((byte*)unit)[0x2fc]==index?(int)index:-1;
 }
@@ -121,7 +121,7 @@ int rr_trap_ai_tile(const void *unit,uint32_t origin,uint32_t target){
     const TrapTile tile={(int16_t)x,(int16_t)y,(int16_t)floor,0};
     if(trap_world.battle_key && (traps_count(&trap_world)>=TRAP_CAPACITY || traps_avoid(&trap_world,side,tile)))return 0;
     int nearest=6;
-    for(unsigned i=0;i<30;++i){
+    for(unsigned i=0;i<battle_capacity_unit_count();++i){
         const byte *other=units+i*0x7d0;
         if(other==actor || !word(other,0x148) || !trap_side_bit(other[0x188]))continue;
         int distance=abs(x-(int16_t)word(other,0x14))+abs(y-(int16_t)word(other,0x16));
@@ -300,7 +300,7 @@ static void trap_serial_unit_write(byte *start,byte *end){
     traps_pad_write(start,trap_serial_write.wire+7*i);
 }
 static void trap_serial_begin_read(uint32_t version){
-    memset(&trap_serial_read,0,sizeof(trap_serial_read));trap_serial_read.active=traps_enabled && version==0x81000102u;
+    memset(&trap_serial_read,0,sizeof(trap_serial_read));trap_serial_read.active=(traps_enabled || battle_capacity_unit_count()>30) && version==0x81000102u;
 }
 static void trap_serial_unit_read(byte *start,byte *end){
     if(!trap_serial_read.active)return;
@@ -314,7 +314,7 @@ static void trap_serial_end_read(void *snapshot){
     /* Native snapshot buffers are reused. A load without valid mod metadata
      * must not inherit an older battle's cached traps at that address. */
     trap_forget_snapshot(snapshot);
-    if(trap_serial_read.active && trap_serial_read.count==30 &&
+    if(traps_enabled && trap_serial_read.active && trap_serial_read.count==30 &&
        traps_decode_without_payment(&decoded,w)){
         trap_store_snapshot(snapshot,&decoded);
     }
@@ -370,7 +370,7 @@ static void trap_commit_action(void *iterator,void *battle,void *job){
     uint16_t owner=word(actor,0x12);
     if(skill==ENEMY_TRAP_TEST_SKILL){
         byte *units=pointer(battle,0x1b48);int found=0;
-        for(unsigned i=0;i<30;++i){byte *u=units+i*0x7d0;if(u[0x188]==2 && word(u,0x148)){
+        for(unsigned i=0;i<battle_capacity_unit_count();++i){byte *u=units+i*0x7d0;if(u[0x188]==2 && word(u,0x148)){
             owner=word(u,0x12);side=2;found=1;break;}}
         if(!found)return;
     }
@@ -457,7 +457,7 @@ static int hook_trap_edges(void *context,uint32_t xy,int height,int destination)
     byte *actor=context?pointer(context,0x18):NULL;
     if(!traps_enabled || !actor || actor[0x188]!=2 || !traps_known_count(&trap_world,2))return result;
     void *battle=trap_native_battle();
-    if(!battle || !pointer(context,0) || actor[0x2fc]>=30)return result;
+    if(!battle || !pointer(context,0) || actor[0x2fc]>=battle_capacity_unit_count())return result;
     byte *live=pointer(battle,0x1b48);if(!live || word(live+actor[0x2fc]*0x7d0,0x12)!=word(actor,0x12))return result;
     int x=(int16_t)xy,y=(int16_t)(xy>>16);
     static const int dx[4]={1,0,-1,0},dy[4]={0,1,0,-1};

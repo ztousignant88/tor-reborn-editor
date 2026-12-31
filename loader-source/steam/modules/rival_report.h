@@ -9,6 +9,17 @@
 enum { RW_FIRST=2, RW_KEY=0x6000,
        RW_ICON=9086, RW_ROW=0x70, RW_INDEX_SIZE=0x808 };
 _Static_assert(0x5df8+(RW_FIRST+RH_CAP)*8<=0x6400,"Report rows would overwrite filter");
+/* The People list is re-sorted on entry. A row that was walking on the last
+ * visit must not lend a cached walking texture to a deceased soldier. Only
+ * the temporary picture key changes. The person, account and save IDs stay put. */
+static uint16_t rw_plate_key(unsigned row){
+    return (uint16_t)(RW_KEY+row+(rw_fallen(row)?RH_CAP:0));
+}
+static unsigned rw_plate_row(uint16_t key){
+    unsigned row=(unsigned)key-RW_KEY;
+    if(row>=RH_CAP&&row<2*RH_CAP)row-=RH_CAP;
+    return row;
+}
 static const char rw_label[]="Rivals";
 static const char rw_hint[]="Read the accounts of rivals who have faced the Order.";
 static struct {
@@ -381,7 +392,7 @@ static void rw_populate(uint8_t *root){
         uint8_t *r=rw.rows[i];
         memset(r,0,56);
         rw_short(r+2,RW_FIRST+i);rw_short(r+6,i+1);
-        rw_short(r+10,RW_KEY+i);
+        rw_short(r+10,rw_plate_key(i));
         memset(r+44,1,12);
         rw_point(root+0x5df8+(i+RW_FIRST)*8,r);
     }
@@ -527,7 +538,7 @@ static uintptr_t rw_detail(uint8_t *page,const void *text){
     return result;
 }
 static uintptr_t rw_face(void *wr,unsigned key,uint16_t *plate,uint16_t *portrait){
-    unsigned i=(uint16_t)key-RW_KEY;
+    unsigned i=rw_plate_row((uint16_t)key);
     /* Let the stock page allocate both texture references. All rivals
      * replace the second with the matching battle portrait below. */
     if(rw_owns(wr)&&i<rw_total)key=3049;
@@ -561,13 +572,13 @@ static unsigned rw_phase(uint64_t ms){
 static void rw_plate(uint8_t *ref,const void *source,const void *other,int index,const void *name,unsigned flags){
     RwTextureLoad load=(RwTextureLoad)(mm_base+0x26f4b0);
     if(rw.active&&ref){
-        unsigned i=rv_u16(ref-8)-RW_KEY;
+        unsigned i=rw_plate_row((uint16_t)rv_u16(ref-8));
         if(i<rw_total){
             uint8_t (*canvas)[RW_PLATE_BYTES]=rh_canvas[rh_buffer++%2];
             rh_plate_image(canvas[0],rw_art,i,0);
             RwWalk *w=&rw_walk[i];
             w->signature=ref;
-            while(w->ready<RW_POSES-1){
+            while(!rw_fallen(i)&&w->ready<RW_POSES-1){
                 void *spare=w->refs[w->ready];
                 ((void*(*)(void*))(mm_base+0x26eb20))(spare);
                 w->ready++;
@@ -626,7 +637,7 @@ static const uint8_t *rw_fit_portrait(unsigned key){
 }
 static void rw_portrait(uint8_t *ref,const void *source,const void *other,int index,const void *name,unsigned flags){
     if(rw.active&&ref){
-        unsigned i=rv_u16(ref-0x70)-RW_KEY;
+        unsigned i=rw_plate_row((uint16_t)rv_u16(ref-0x70));
         if(i<rw_total){
             const RhTile *bust=rw_army?NULL:rh_face_for(i);
             const unsigned key=rw_army?rw_body[i].portrait:bust?bust->index:0;
@@ -646,11 +657,12 @@ static uintptr_t rw_image(uint8_t *node,uint8_t *ref){
      * A portrait uses the same draw function and follows it in the page. */
     for(unsigned i=0;i<rw_total;i++){
         RwWalk *w=&rw_walk[i];
-        if(w->signature&&w->signature+0x68==ref&&rv_u16(w->signature-8)==RW_KEY+i){
+        if(w->signature&&w->signature+0x68==ref&&rv_u16(w->signature-8)==rw_plate_key(i)){
             if(!w->portrait_ok)return 0;
             break;
         }
-        if(w->signature!=ref||rv_u16(ref-8)!=RW_KEY+i)continue;
+        if(w->signature!=ref||rv_u16(ref-8)!=rw_plate_key(i))continue;
+        if(rw_fallen(i))break;
         unsigned phase=rw_phase(GetTickCount64());
         if(!phase||phase>w->ready)break;
         uint8_t *pose=(uint8_t*)w->refs[phase-1];

@@ -27,7 +27,7 @@ static int loot_item_room(void *inventory,uint16_t item,unsigned quantity) {
 }
 static unsigned loot_candidates(void *target,void *inventory,unsigned actor,unsigned slots[4],unsigned weights[4]) {
     const byte *row=encounter_row?encounter_row((byte*)target+0x138):NULL;
-    if(!row || actor>=30)return 0;
+    if(!row || actor>=battle_capacity_unit_count())return 0;
     unsigned count=0;
     for(unsigned slot=0;slot<4;++slot){
         unsigned off=0x76+4u*slot,quantity=row[off+2],weight=row[off+3];
@@ -39,7 +39,7 @@ static unsigned loot_candidates(void *target,void *inventory,unsigned actor,unsi
     return count;
 }
 static unsigned gold_amount(void *target,void *manager,unsigned actor) {
-    if(actor>=30 || (state.gold&(1u<<actor)) || !effective_level)return 0;
+    if(actor>=battle_capacity_unit_count() || (state.gold&(UINT64_C(1)<<actor)) || !effective_level)return 0;
     unsigned level=effective_level((byte*)target+0x138);
     uint32_t current=money_at(manager,0x14),earned=money_at(manager,0x1c);
     if(!level || level>255 || current>=STEAL_GOTH_CAP)return 0;
@@ -55,7 +55,7 @@ static int theft_reward_available(void *target,void *manager,unsigned actor,int 
 }
 static int loot_commit(void *job,void *target,void *inventory,unsigned actor,uint16_t *item,unsigned *quantity,unsigned *slot_out) {
     unsigned slots[4],weights[4],count;
-    if(!job || !add_item || actor>=30)return EQUIPMENT_REJECTED;
+    if(!job || !add_item || actor>=battle_capacity_unit_count())return EQUIPMENT_REJECTED;
     if(equipment_action_seen(job))return EQUIPMENT_DUPLICATE;
     count=loot_candidates(target,inventory,actor,slots,weights);if(!count)return EQUIPMENT_NOTHING;
     unsigned total=0;for(unsigned i=0;i<count;++i)total+=weights[i];
@@ -81,12 +81,12 @@ static int loot_commit(void *job,void *target,void *inventory,unsigned actor,uin
     *item=reward;*quantity=n;*slot_out=slot;return EQUIPMENT_ADDED;
 }
 static int gold_commit(void *job,void *target,void *manager,unsigned actor,unsigned *amount_out) {
-    if(!job || actor>=30)return EQUIPMENT_REJECTED;
+    if(!job || actor>=battle_capacity_unit_count())return EQUIPMENT_REJECTED;
     if(equipment_action_seen(job))return EQUIPMENT_DUPLICATE;
     unsigned amount=gold_amount(target,manager,actor);if(!amount)return EQUIPMENT_NOTHING;
     if(!equipment_action_mark(job))return EQUIPMENT_REJECTED;
     set_money(manager,0x14,money_at(manager,0x14)+amount);
     set_money(manager,0x1c,money_at(manager,0x1c)+amount);
-    state.gold|=1u<<actor;*amount_out=amount;return EQUIPMENT_ADDED;
+    state.gold|=UINT64_C(1)<<actor;*amount_out=amount;return EQUIPMENT_ADDED;
 }
 #endif

@@ -47,7 +47,7 @@ static wchar_t log_path[32768];
 static int award_enabled;
 static int chariot_test_enabled;
 static int traps_enabled;
-typedef struct { int active; unsigned actor; uint32_t mask,rng; byte tags[30]; } SerialContext;
+typedef struct { int active; unsigned actor; uint64_t mask; uint32_t rng; byte tags[30]; } SerialContext;
 static _Thread_local SerialContext serial_write,serial_read;
 static _Thread_local unsigned forecast_log_count;
 static _Thread_local unsigned preview_restore_log_count;
@@ -69,6 +69,7 @@ static void *pointer(const void *p,size_t off){void *v;memcpy(&v,(byte*)p+off,si
 #include "steal_testing.h"
 static void *unit_by_id(void *battle,uint16_t id);
 #include "trap_runtime.h"
+#include "steal_expanded.h"
 static void reset_state(void) {EnterCriticalSection(&lock);steal_reset(&state);memset(equipment_actions,0,sizeof(equipment_actions));LeaveCriticalSection(&lock);}
 static int is_steal_effect(void *sub,void *effect_context) {
     return sub && effect_context && *((byte*)sub)==44 &&
@@ -78,7 +79,7 @@ static int theft_chance_for(void *battle,void *source,void *target,int role) {
     if(!battle || !source || !target)return 0;
     if(*((byte*)source+0x188)!=1 || *((byte*)target+0x188)!=2 || word(target,0x148)==0)return 0;
     int index=(signed char)*((byte*)target+0x2fc);
-    if(index<0 || index>=30)return 0;
+    if(index<0 || (unsigned)index>=battle_capacity_unit_count())return 0;
     void *manager=pointer(battle,0x1b68);
     if(equipment_theft_enabled){
         EnterCriticalSection(&lock);
@@ -90,7 +91,7 @@ static int theft_chance_for(void *battle,void *source,void *target,int role) {
      * u16 counter index for commodities. Inventory begins at manager+0x64. */
     if(!manager || word(manager,0x64+0x600)>=999)return 0;
     EnterCriticalSection(&lock);
-    int available=(state.mask&(1u<<index))==0;
+    int available=(state.mask&(UINT64_C(1)<<index))==0;
     LeaveCriticalSection(&lock);
     return available?100:0;
 }
@@ -98,7 +99,7 @@ static inline int theft_chance(void *battle,void *source,void *target) {
     return theft_chance_for(battle,source,target,THEFT_GENERAL);
 }
 static void *unit_by_id(void *battle,uint16_t id) {
-    if(!battle || id>=0x8000u)return NULL;
+    if(!battle || id>=248u+battle_capacity_unit_count()-30u)return NULL;
     void *object=object_by_id(battle,(int)id);
     if(!object)return NULL;
     typedef byte (*IsUnitFn)(void *);
@@ -167,27 +168,27 @@ static void hook_restore(void *battle,void *snapshot,void *extra,byte native_liv
     original_restore(battle,snapshot,extra,native_live_restore);
     if(!native_live_restore){
         if(preview_restore_log_count<6){
-            EnterCriticalSection(&lock);uint32_t mask=state.mask;LeaveCriticalSection(&lock);
-            log_line("Preview snapshot restore: live theft mask preserved=%08lx",(unsigned long)mask);
+            EnterCriticalSection(&lock);uint64_t mask=state.mask;LeaveCriticalSection(&lock);
+            log_line("Preview snapshot restore: live theft mask preserved=%016llx",(unsigned long long)mask);
             ++preview_restore_log_count;
         }
         return;
     }
     trap_restore_snapshot(battle,snapshot);
     EnterCriticalSection(&lock);
-    uint32_t restored=0;
+    uint64_t restored=0;
     int known=steal_find_snapshot(&state,(uintptr_t)snapshot,&restored);
     if(known){
         StealSnapshot progress=steal_progress(&state,(uintptr_t)snapshot);
         steal_restore_progress(&state,&progress);
         memset(equipment_actions,0,sizeof(equipment_actions));
     }
-    uint32_t mask=state.mask;
+    uint64_t mask=state.mask;
     LeaveCriticalSection(&lock);
     /* A temporary native snapshot not captured/read by this adapter must not
      * silently mean "nobody robbed". Known zero history snapshots still reset
      * correctly when Chariot actually goes back before the theft. */
-    log_line("Live snapshot restore: metadata=%s theft mask=%08lx",known?"known":"unknown-preserved",(unsigned long)mask);
+    log_line("Live snapshot restore: metadata=%s theft mask=%016llx",known?"known":"unknown-preserved",(unsigned long long)mask);
 }
 static byte hook_history_node(void *node,uint16_t sequence,void *meta,void *provided_snapshot) {
     /* Native 0x476550 sometimes memcpy-copies an existing raw snapshot instead
@@ -216,6 +217,11 @@ static uintptr_t hook_write(void *snapshot,uint32_t version,void *writer) {
     serial_write.mask=steal_snapshot_mask(&state,(uintptr_t)snapshot);
     serial_write.rng=steal_snapshot_rng(&state,(uintptr_t)snapshot);
     if(equipment_theft_enabled){StealSnapshot progress=steal_progress(&state,(uintptr_t)snapshot);steal_progress_tags(serial_write.tags,&progress);}
+    if(serial_write.active && battle_capacity_unit_count()>STEAL_WIRE_ACTORS){
+        StealSnapshot progress=steal_progress(&state,(uintptr_t)snapshot);
+        if(steal_pack_extra(trap_serial_write.wire,trap_serial_write.active,&progress))
+            trap_serial_write.active=1;
+    }
     LeaveCriticalSection(&lock);
     uintptr_t result=original_write(snapshot,version,writer);
     trap_serial_write=trap_previous;
@@ -240,15 +246,20 @@ static uintptr_t hook_read(void *snapshot,uint32_t version,void *reader) {
     TrapSerial trap_previous=trap_serial_read;trap_serial_begin_read(version);
     memset(&serial_read,0,sizeof(serial_read));serial_read.active=(version==0x81000102u);
     uintptr_t result=original_read(snapshot,version,reader);
+    uint8_t extra[24];
+    int extended=trap_serial_read.active && trap_serial_read.count==STEAL_WIRE_ACTORS &&
+                 steal_unpack_extra(trap_serial_read.wire,extra);
     trap_serial_end_read(snapshot);trap_serial_read=trap_previous;
     if(serial_read.active){
         StealSnapshot progress={0};progress.rng=0x73544541u;
         int valid=serial_read.actor==30 && steal_progress_decode(serial_read.tags,&progress);
         if(!valid)valid=serial_read.actor==30 && steal_equipment_decode(serial_read.tags,&progress.mask,&progress.rng);
         if(!valid)valid=serial_read.actor==30 && steal_decode_tags(serial_read.tags,&progress.mask);
-        uint32_t mask=progress.mask;
+        if(extended && valid && battle_capacity_unit_count()>STEAL_WIRE_ACTORS)
+            steal_load_extra(&progress,extra);
+        uint64_t mask=progress.mask;
         EnterCriticalSection(&lock);steal_store_progress(&state,(uintptr_t)snapshot,&progress);LeaveCriticalSection(&lock);
-        log_line("Native snapshot read: metadata=%s mask=%08lx",valid?"present":"absent",(unsigned long)mask);
+        log_line("Native snapshot read: metadata=%s mask=%016llx",valid?"present":"absent",(unsigned long long)mask);
     }
     serial_read=previous;return result;
 }
@@ -267,17 +278,25 @@ static int native_award(void *inventory) {
 }
 static int committed_steal_target(void *iterator,void *battle) {
     int index=target_index(iterator);
-    if(index>=0 && index<30)return index;
+    const int limit=(int)battle_capacity_unit_count();
+    byte *units=pointer(battle,0x1b48);
+    if(!units)return -1;
+    /* 456CB0 returns 30 for a missing operation. Accept it as a real slot only
+     * when the current operation references the exact actor in this pool. */
+    if(index>=0 && index<limit){
+        byte *actions=pointer(iterator,0);
+        int op;memcpy(&op,(byte*)iterator+8,4);
+        if(actions && op>=0 && op<(signed char)actions[0x400] && op<16 &&
+           pointer(actions,0x18+op*0x40)==units+index*0x7d0)return index;
+    }
     /* Removed operations have no native per-target execution object. Resolve
      * the single successful Steal result retained in the committed action's
      * calculation instead. This is reached only from ActionProcJob, never from
      * the common preview calculator. Reject ambiguous multi-target results. */
     byte *calculation=(byte*)iterator+0x10;
     int count=(signed char)calculation[0x5578];
-    if(count<1 || count>30)return 30;
-    byte *units=pointer(battle,0x1b48);
-    if(!units)return 30;
-    int selected=30;
+    if(count<1 || count>30)return -1; /* fixed native action result array */
+    int selected=-1;
     for(int i=0;i<count;++i){
         byte *result=calculation+0x28+i*0x2d8;
         int parts=(signed char)result[0x1e];
@@ -289,10 +308,10 @@ static int committed_steal_target(void *iterator,void *battle) {
         }
         if(!valid)continue;
         uint16_t id=word(result,2);
-        for(int j=0;j<30;++j){
+        for(int j=0;j<limit;++j){
             byte *unit=units+j*0x7d0;
             if(word(unit,0x12)!=id || unit[0x188]!=2 || word(unit,0x148)==0)continue;
-            if(selected!=30 && selected!=j)return 30;
+            if(selected!=-1 && selected!=j)return -1;
             selected=j;
         }
     }
@@ -312,8 +331,8 @@ static byte hook_action(void *iterator,void *context,void *extra,byte initial) {
     int role=theft_role(word(command,2),word(command,6));
     if(command[0]!=4 || role<0 || (equipment_theft_enabled && !theft_role_enabled(role)))return result;
     void *battle=pointer(context,0);
-    int index=battle?committed_steal_target(iterator,battle):30;
-    if(!battle || index<0 || index>=30){log_line("Steal: no live target index (%d)",index);return result;}
+    int index=battle?committed_steal_target(iterator,battle):-1;
+    if(!battle || index<0 || (unsigned)index>=battle_capacity_unit_count()){log_line("Steal: no live target index (%d)",index);return result;}
     void *actor=pointer(battle,0x48);
     byte *units=pointer(battle,0x1b48);
     byte *target=units?units+index*0x7d0:NULL;
@@ -351,7 +370,7 @@ static byte hook_action(void *iterator,void *context,void *extra,byte initial) {
         else{
             outcome=role==THEFT_GENERAL?equipment_commit(notice_context.job,target,(byte*)manager+0x64,&stolen,&slot):
                 equipment_commit_for(notice_context.job,target,(byte*)manager+0x64,&stolen,&slot,role);
-            if(outcome==EQUIPMENT_ADDED)state.mask|=1u<<(unsigned)index;
+            if(outcome==EQUIPMENT_ADDED)state.mask|=UINT64_C(1)<<(unsigned)index;
         }
         if(outcome!=EQUIPMENT_ADDED){state.rng=old_rng;(void)equipment_action_mark(job);}
         LeaveCriticalSection(&lock);
@@ -368,9 +387,9 @@ static byte hook_action(void *iterator,void *context,void *extra,byte initial) {
     unsigned before_quantity=word(manager,0x64+0x600);
     int outcome=steal_commit(&state,(unsigned)index,native_award,(byte*)manager+0x64);
     unsigned after_quantity=word(manager,0x64+0x600);
-    uint32_t mask=state.mask;
+    uint64_t mask=state.mask;
     LeaveCriticalSection(&lock);
-    log_line("Steal outcome=%d mask=%08lx Mend-Leaf-native-count=%u->%u (1=added,0=already robbed,2=full)",outcome,(unsigned long)mask,before_quantity,after_quantity);
+    log_line("Steal outcome=%d mask=%016llx Mend-Leaf-native-count=%u->%u (1=added,0=already robbed,2=full)",outcome,(unsigned long long)mask,before_quantity,after_quantity);
     if(outcome==STEAL_ADDED)request_steal_notice();
     return result;
 }

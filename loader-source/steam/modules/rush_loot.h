@@ -24,7 +24,7 @@ typedef struct {
     LbStack stack[RV_CARRIERS][LB_STACKS];                   /* in the order they are dropped */
 } LbState;
 static LbState lb;
-static void lb_reset(void) { memset(&lb, 0, sizeof lb); }
+#include "rush_loot_receipt.h"
 
 /* ---- what suits whom ---- */
 typedef struct { uint16_t id; uint8_t weight, from; } LbFind;    /* from: the shop level; weight with LB_LATE: seldom before level 13, never before 10 */
@@ -267,16 +267,23 @@ static unsigned lb_left(unsigned who) {
     return n;
 }
 /* A number no unit has, nothing on the field and no picture; 0 if there is no room for one more bag. The game takes the oldest bag
- * away when it needs a thirty-first. */
-static unsigned lb_number(const uint8_t *things, const uint8_t *pictures) {
+ * away when it needs a thirty-first. At capacity 0x361010 can still merge with the first active picture
+ * on this tile if it is a bag (0x3ae990). The second bank of thirty belongs to cards. */
+static unsigned lb_number(const uint8_t *things, const uint8_t *pictures, uint32_t tile, unsigned *count) {
     uint8_t used[256] = {0};
     unsigned bags = 0, room = 0;
+    const uint8_t *first = NULL;
     for (unsigned i = 0; i < LB_THINGS; ++i) if (rv_u16(things + 8 * i)) used[things[8 * i + 2]] = used[things[8 * i + 3]] = 1; else ++room;
     for (unsigned i = 0; i < 60; ++i) {
         const uint8_t *p = pictures + 0x160 * i;
-        if (p[0x10]) { used[p[0x124]] = 1; bags += i < LB_BAGS; }
+        if (!p[0x10]) continue;
+        used[p[0x124]] = 1;
+        bags += i < LB_BAGS;
+        if (!first && rv_u32(p + 0x14) == tile) first = p;
     }
-    for (unsigned k = LB_FIRST; k < 250 && bags < LB_BAGS && room >= LB_STACKS; ++k) if (!used[k]) return k;
+    if (!room || (bags >= LB_BAGS && (!first || first[0x122] != 1))) return 0;
+    if (*count > room) *count = room;
+    for (unsigned k = LB_FIRST; k < 250; ++k) if (!used[k]) return k;
     return 0;
 }
 /* The next n stacks of somebody in one bag. */
@@ -284,14 +291,15 @@ static unsigned lb_lay(uint8_t *battle, unsigned who, uint32_t tile, unsigned n)
     static uint8_t owner[VS_UNIT_STRIDE];                    /* the game asks it for its number and for nothing else (0x340ee0) */
     uint8_t *things = rv_ptr(battle + 0x1b90), *pictures = rv_ptr(battle + 0x1b50);
     n = min(n, lb_left(who));
+    const unsigned owed = n;
     if (!n || (tile & 0xffe0ffe0u) || !mm_readable(things, 8 * LB_THINGS) || !mm_readable(pictures, 60 * 0x160)) return 0;
-    const unsigned number = lb_number(things, pictures);
-    if (!number) { rush_log("Rush: there is no room for another bag."); return 0; }
+    const unsigned number = lb_number(things, pictures, tile, &n);
+    if (!number) return lb_direct(battle, who, owed);
     owner[0x6e8] = (uint8_t)number;
     unsigned laid = 0;
     for (unsigned k = 0; k < n; ++k) {
         const LbStack *s = lb.stack[who] + lb.gone[who];
-        if (!((uint8_t (*)(void *, unsigned, uint16_t, uint8_t, uint8_t))(mm_base + 0x39fed0))(things, k, s->id, s->count, (uint8_t)number)) break;
+        if (!lb_insert(things, k, s, number)) break;
         ++lb.gone[who];
         ++laid;
     }
@@ -307,14 +315,21 @@ static unsigned lb_lay(uint8_t *battle, unsigned who, uint32_t tile, unsigned n)
         }
         if (!under) ((void *(*)(uint8_t *, uint32_t))(mm_base + 0x3ae0a0))(pictures, tile);
     }
-    rush_log("Rush: a bag with %u of the stacks of %s %u at %u,%u, number %u. %u left.", laid, who < RV_PARTY ? "rival" : "companion", who % RV_PARTY, tile & 31, tile >> 16, number, lb_left(who));
-    return laid;
+    if (laid) rush_log("Rush: a bag with %u of the stacks of %s %u at %u,%u, number %u. %u left.", laid, who < RV_PARTY ? "rival" : "companion", who % RV_PARTY, tile & 31, tile >> 16, number, lb_left(who));
+    /* Only the missing suffix qualifies. No item already accepted by a bag is credited again. */
+    return laid + lb_direct(battle, who, owed - laid);
 }
 static int lb_ours(unsigned who) { return rr.on && rush.phase && rush_run() && who < RV_CARRIERS && lb.made >> who & 1; }
 static void lb_ran(uint8_t *battle, unsigned who, uint32_t from) { if (lb_ours(who)) lb_lay(battle, who, from, 1); }
 static void lb_vanished(uint8_t *battle, unsigned who, uint32_t at, int saved) {
     if (!lb_ours(who)) return;
-    if (who < RV_PARTY) lb_lay(battle, who, at, saved ? LB_STACKS : 2);
+    if (who < RV_PARTY) {
+        const unsigned left = lb_left(who), due = saved ? left : min(2u, left);
+        if (due && lb_lay(battle, who, at, due) != due) {
+            rush_log("Rush: rival %u drop refused outside bag capacity handling, inventory or item unavailable.", who);
+            return;
+        }
+    }
     lb.gone[who] = LB_STACKS;
 }
 /* Somebody falls, and the game rolls for what they leave: the rest of the stacks is what the row gives for certain. The game asks this
@@ -350,5 +365,5 @@ static void lb_fell(unsigned who, const uint8_t *ch, uint8_t *row) {
     }
     rush_log("Rush: what %s %u leaves if this blow lands: %u stacks and %u pieces of gear.", who < RV_PARTY ? "rival" : "companion", who % RV_PARTY, n, worn);
 }
-static const RvLoot lb_rivals = {lb_ran, lb_vanished, lb_fell};
+static const RvLoot lb_rivals = {lb_ran, lb_vanished, lb_fell, lb_receipt};
 #endif

@@ -390,7 +390,7 @@ static DWORD WINAPI mm_initialize(void *module){
     mm_install_guest_control(config);
     mm_install_shop_hiring(config);
     const int equipment_expanded = GetPrivateProfileIntW(L"ModPreparationEquipment", L"Enabled", 0, config) != 0;
-    /* Rush has it always: a late battle with twelve soldiers leaves the rivals no place among the usual 31. */
+    /* Rush also requests the expanded pool so late reinforcements fit alongside twelve allies. */
     const int more_units = GetPrivateProfileIntW(L"BattleCapacity", L"Enabled", 0, config) != 0;
     if (more_units || mm_for_rush) {
         const int in_place = battle_capacity_install(mm_base, nt->OptionalHeader.SizeOfImage, equipment_expanded) == 1;
@@ -400,7 +400,7 @@ static DWORD WINAPI mm_initialize(void *module){
                         L"Tactics Ogre Reborn", MB_OK | MB_ICONERROR);
             ExitProcess(ERROR_BAD_FORMAT);
         }
-        mm_log(in_place ? "Expanded battle capacity enabled (62 units).\r\n" : "Expanded battle capacity could not start. Rush goes on with the usual 31 units.\r\n");
+        mm_log(in_place ? "Expanded battle capacity enabled (62 units).\r\n" : "Expanded battle capacity could not start. Rush goes on with the usual 30 units.\r\n");
     }
     if (GetPrivateProfileIntW(L"OffhandDamageFix", L"Enabled", 0, config))
         mm_install_offhand_damage_fix();

@@ -352,24 +352,50 @@ static int rush_behind(void) {
     for (unsigned i = 0; i < RUSH_PLACES; ++i) { const uint8_t *soldier = mm_base + RUSH_ARMY + i * RUSH_SOLDIER; if (soldier[0] && soldier[0x8a] < 50) return 1; }
     return 0;
 }
+static unsigned rush_mark_weight(unsigned id);
+/* One objective may roll a book or orb. The primary draw still has just 1/2/5/9
+ * chances at army levels 10/15/20/25. The size of the book list cannot inflate it. */
+static int rush_prize_fits(const RushPrize *p, unsigned level, const RushCard *card, unsigned have) {
+    if (p->level > level || (p->top && p->top < level)) return 0;
+    for (unsigned k = 0; k < have; ++k) {
+        const RushPrize *q = rush_data.prizes + card->prize[k];
+        if (q->item == p->item && q->kind == p->kind) return 0;
+        if (p->pool == RP_SLOT && (q->pool == RP_SLOT || q->pool == RP_BOOK || q->pool == RP_ORB)) return 0;
+    }
+    return 1;
+}
+static unsigned rush_prize_from(unsigned pool, unsigned level, const RushCard *card, unsigned have) {
+    unsigned total = 0, pick = 255;
+    for (unsigned i = 0; i < rush_data.n_prizes; ++i) {
+        const RushPrize *p = rush_data.prizes + i;
+        if (p->pool != pool || !rush_prize_fits(p, level, card, have)) continue;
+        const unsigned weight = pool == RP_MARK ? rush_mark_weight(p->item) : 1;
+        total += weight;
+        if (rush_random(total) < weight) pick = i;
+    }
+    return pick;
+}
 static unsigned rush_thing_of(unsigned tier, unsigned level, const RushCard *card, unsigned have, int behind) {       /* behind: one of those behind the door */
     unsigned n = 0, pick = 255;
     for (unsigned i = 0; i < rush_data.n_prizes; ++i) {
         const RushPrize *p = rush_data.prizes + i;
-        int taken = p->tier != tier || p->level > level || (p->top && p->top < level) || (p->kind == 1 && !p->count) || (p->door == RP_NEVER) != behind;
-        for (unsigned k = 0; k < have; ++k) {
-            const RushPrize *q = rush_data.prizes + card->prize[k];
-            taken |= q->item == p->item && q->kind == p->kind;
-        }
-        taken |= p->kind == 1 && p->item == RUSH_LEVEL_UP && !rush_behind();
-        taken |= p->kind == 1 && p->item == PG_OBERYTH;                      /* rush_roll puts it on one of the three */
-        if (!taken && !rush_random(++n)) pick = i;
+        if (p->tier != tier || (p->door == RP_NEVER) != behind || p->pool == RP_BOOK || p->pool == RP_ORB) continue;
+        if (p->kind == 1 && (!p->count || p->item == PG_OBERYTH || (p->item == RUSH_LEVEL_UP && !rush_behind()))) continue;
+        if (rush_prize_fits(p, level, card, have) && !rush_random(++n)) pick = i;
     }
     return pick;
 }
 /* Anything but coins; none of the first ones on the card. */
 static unsigned rush_thing(unsigned tier, unsigned level, const RushCard *card, unsigned have) {
-    const unsigned pick = rush_thing_of(tier, level, card, have, 0), stat = pick < rush_data.n_prizes && rush_data.prizes[pick].door == RP_DOOR ? rush_thing_of(tier, level, card, have, 1) : 255;
+    const unsigned pick = rush_thing_of(tier, level, card, have, 0);
+    if (pick >= rush_data.n_prizes) return pick;
+    const RushPrize *p = rush_data.prizes + pick;
+    if (p->pool == RP_MARK) return rush_prize_from(RP_MARK, level, card, have);
+    if (p->pool == RP_SLOT) {
+        const unsigned pool = level < 15 || rush_random(100) < 70 ? RP_BOOK : RP_ORB;
+        return rush_prize_from(pool, level, card, have);
+    }
+    const unsigned stat = p->door == RP_DOOR ? rush_thing_of(tier, level, card, have, 1) : 255;
     return stat != 255 ? stat : pick;
 }
 static unsigned rush_prize(unsigned tier, unsigned level, const RushCard *card, unsigned have) {
@@ -605,6 +631,8 @@ static unsigned rush_sent_level(uint8_t *scene) {
     if (any) ((void *(*)(void *, uint32_t *))COOP_ENGINE(0x2ee4d0))(scene, &level);
     return level <= 50 ? level : 0;
 }
+static int ro_ordinary(const RushCard *card, unsigned i, const uint8_t *row);
+static void rush_outfit(uint8_t *rows, const RushCard *card, unsigned level, unsigned count);
 /* room: rows there are. Returns how many were written. */
 static unsigned rush_fill(uint8_t *rows, uint8_t *pairs, const RushCard *card, const uint8_t *scene, unsigned room) {
     const RushStart *st = rush_data.starts + card->start;
@@ -618,7 +646,12 @@ static unsigned rush_fill(uint8_t *rows, uint8_t *pairs, const RushCard *card, c
         if (!f) f = rush_data.foes;
         memcpy(r, f->row, 196);
         r[0x10] = 2;
-        if (card->foe_row[i] < RUSH_OWN) rush_dress(r, level, f->gear ? f->gear : 1);       /* copies of ours have what ours have */
+        if (card->foe_row[i] < RUSH_OWN) {
+            const int before = ee_preview;
+            ee_preview = ro_ordinary(card, i, r);
+            rush_dress(r, level, f->gear ? f->gear : 1);
+            ee_preview = before;
+        }       /* copies of ours have what ours have */
         if (card->foe_row[i] < rush_data.n_foes) wy_open(r);
         if (card->foe_row[i] < RUSH_OWN) fk_phalanx(r, level);
         r[8] = r[9] = r[0x11] = 0;                /* the party's level; nobody from the story */
@@ -629,6 +662,7 @@ static unsigned rush_fill(uint8_t *rows, uint8_t *pairs, const RushCard *card, c
         fd_dress(r, pairs + 8 * i, i, card, level);
     }
     const unsigned n = le_more(rows, pairs, card, level, min(room, 32u));
+    rush_outfit(rows, card, level, n);
     for (unsigned i = 0; i < n; ++i) rush_think(rows + 196 * i, level);
     return n;
 }
@@ -1707,3 +1741,4 @@ static void rush_install(const wchar_t *config) {
     if (rush_beside(config, L"rush-options.ini", path)) { op_ready(path); ms_ready(path); }
     rush_log("Rush: ready. %u maps, %u starts. Rush is on the title menu.", rush_data.n_maps, rush_data.n_starts);
 }
+#include "rush_outfit.h"

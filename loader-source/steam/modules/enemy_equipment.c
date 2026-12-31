@@ -20,6 +20,8 @@ typedef struct {
     uint16_t priority[EQUIPMENT_CAP];
 } EeRoll;
 static _Thread_local const EeRoll *ee_active;
+/* A Rush preview needs the original loadout before its own equipment rolls. */
+static _Thread_local int ee_preview;
 static void rv_autoload(uint8_t *ch);
 #include "enemy_equipment_pool_rules.c"
 
@@ -50,7 +52,7 @@ __attribute__((used, noinline)) static uintptr_t ee_generate(uint8_t *unit, cons
     const EeRoll *parent = ee_active;
     EeRoll roll;
     ee_active = NULL;
-    if (unit[0x50] == 2) {
+    if (!ee_preview && unit[0x50] == 2) {
         // Use the game's battle RNG state without advancing it. A recreated
         // unit gets the same roll when the game reuses the same seed.
         uint32_t seed = *battle_seed ^ ((uint32_t)es_word(entry + 2) << 16)
@@ -69,6 +71,16 @@ __attribute__((used, noinline)) static uintptr_t ee_generate(uint8_t *unit, cons
 static EePool *ee_level_pool(EePool *pool, int level) {
     typedef EePool *(*LevelPool)(EePool *, int);
     EePool *result = ((LevelPool)(mm_base + EE_LEVEL_POOL))(pool, level);
+    if (ee_preview && (ee_options & EE_OVERRIDES) && result && result->count <= EE_POOL_CAP) {
+        unsigned keep = 0;
+        for (unsigned i = 0; i < result->count; ++i) {
+            const unsigned id = result->ids[i], rule = ee_override(id);
+            if ((rule & EE_HAS_ALLOWED) && !(rule & EE_ALLOW)) continue;
+            if ((rule & EE_HAS_LEVEL) && (int)(rule & 255) > level) continue;
+            result->ids[keep++] = (uint16_t)id;
+        }
+        result->count = keep;
+    }
     if (!ee_active)
         return result;
     const EsTable table = es_table(EE_EQUIPMENT_TABLE, 152);

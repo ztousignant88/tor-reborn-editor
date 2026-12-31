@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 29, 2026 · Rush Mode update**
+**December 31, 2026 · Expanded Battle Capacity and Rush Mode update**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 

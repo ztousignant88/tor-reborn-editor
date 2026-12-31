@@ -787,6 +787,7 @@ static void rv_flight_end(uint8_t *job){
     rv_settle_saved(battle);
     rv_log(u[0x10]?"command 224 ended with actor present":"command 224 actor departed",
         rv_pending.stage,u[VS_UNIT_SLOT],rv_u16(u+0x148));
+    if(rv_loot&&rv_loot->receipt)rv_loot->receipt(job,1);
 }
 static void rv_flight_init(const void *methods){
     memcpy(rv_flight_vt,methods,sizeof rv_flight_vt);
@@ -1034,5 +1035,6 @@ static void rv_end_event(void *event){
     rv_exit_complete();
     rv_settle_saved(rv_ptr(mm_base+0xd6ad30));
     ((void (*)(void *))(mm_base+0x2cfab0))(event);
+    if(rv_loot&&rv_loot->receipt)rv_loot->receipt(event,0);
 }
 #endif

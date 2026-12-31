@@ -87,7 +87,8 @@ struct ThrowVisual {
     float flight_point[4],flight_delta[3];
     unsigned char info[0x40],playback[0x5e10];
 };
-static struct ThrowVisual throw_visuals[30];
+#include "../battle_capacity/battle_capacity.h"
+static struct ThrowVisual throw_visuals[BATTLE_CAPACITY_MAX_UNITS];
 static _Thread_local struct ThrowVisual *throw_ticking,*throw_impact_visual;
 static volatile LONG throw_visual_logs,throw_preview_logs;
 static int throw_weapon_identity(const void *command,void *actor,unsigned char out[8]){
@@ -97,12 +98,12 @@ static int throw_weapon_identity(const void *command,void *actor,unsigned char o
 }
 static struct ThrowVisual *throw_visual_find(void *actor){
     if(!actor)return 0;
-    for(unsigned i=0;i<30;i++)if(throw_visuals[i].actor==actor)return &throw_visuals[i];
+    for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++)if(throw_visuals[i].actor==actor)return &throw_visuals[i];
     return 0;
 }
 static void throw_stop_flight(struct ThrowVisual *v);
 static void ammo_visual_clear(void *job){
-    for(unsigned i=0;i<30;i++){
+    for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++){
         struct ThrowVisual *v=&throw_visuals[i];
         if(v->job!=job)continue;
         throw_stop_flight(v);
@@ -130,7 +131,7 @@ static unsigned char throw_fx_point_hook(const void *definition,void *attachment
         void *route=ammo_pointer(attachment,0xe0);
         uintptr_t endpoint=(uintptr_t)definition-(uintptr_t)route;
         if(route&&(endpoint==0x168||endpoint==0x228)){
-            for(unsigned i=0;i<30;i++){
+            for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++){
                 struct ThrowVisual *v=&throw_visuals[i];
                 if(!v->flight_fx||v->flight_fx!=handle)continue;
                 memcpy(out,v->flight_point,sizeof(v->flight_point));
@@ -164,7 +165,7 @@ static void throw_start_flight(struct ThrowVisual *v,unsigned finisher){
 static int throw_path_update_hook(void *path,unsigned char query){
     int state=throw_path_update_original(path,query);
     if(query||!path)return state;
-    for(unsigned i=0;i<30;i++){
+    for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++){
         struct ThrowVisual *v=&throw_visuals[i];
         if(!v->path||(unsigned char*)v->path+0x10!=path)continue;
         unsigned finisher=ammo_finisher(v->result);
@@ -194,7 +195,7 @@ static int throw_path_update_hook(void *path,unsigned char query){
 }
 static struct ThrowVisual *throw_visual_result(void *result){
     if(!result)return 0;
-    for(unsigned i=0;i<30;i++)if(throw_visuals[i].result==result)return &throw_visuals[i];
+    for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++)if(throw_visuals[i].result==result)return &throw_visuals[i];
     return 0;
 }
 static unsigned throw_part_target(struct ThrowVisual *v){
@@ -239,7 +240,7 @@ static void *throw_descriptor_hook(void *out,void *result,void *extra,unsigned a
     /* Weapon launch/sound effects also carry result callbacks. Their visual
      * copy must resolve back to this throw's original record, never record 0
      * of a temporary presentation buffer. */
-    for(unsigned i=0;i<30;i++)if(throw_visuals[i].total>1&&result==throw_visuals[i].playback){
+    for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++)if(throw_visuals[i].total>1&&result==throw_visuals[i].playback){
         v=&throw_visuals[i];result=v->result;break;
     }
     if(v&&v->result==result){
@@ -288,7 +289,7 @@ static void throw_perform_hook(void *self,void *actor,const void *info){
         throw_perform_original(self,actor,info);return;
     }
     struct ThrowVisual *v=throw_visual_find(actor);
-    if(!v)for(unsigned i=0;i<30;i++)if(!throw_visuals[i].actor){v=&throw_visuals[i];break;}
+    if(!v)for(unsigned i=0;i<BATTLE_CAPACITY_MAX_UNITS;i++)if(!throw_visuals[i].actor){v=&throw_visuals[i];break;}
     if(!v){throw_perform_original(self,actor,info);return;}
     unsigned char visual_info[0x40];memcpy(visual_info,info,sizeof(visual_info));memcpy(visual_info,weapon,8);
     memset(visual_info+0x10,0,8); /* No spell chant/attached spell performer. */

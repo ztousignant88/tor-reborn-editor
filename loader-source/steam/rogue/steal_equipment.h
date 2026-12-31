@@ -150,8 +150,8 @@ static int hook_drop_gear(void *manager,const void *entry,void *unit,uint32_t *r
     if(!equipment_theft_enabled || !entry || !unit)return original_drop_gear(manager,entry,unit,rng);
     int actor=(signed char)*((byte*)unit+0x2fc);
     EnterCriticalSection(&lock);
-    int robbed=actor>=0 && actor<30 && (state.mask&(1u<<(unsigned)actor));
-    unsigned looted=actor>=0 && actor<30?state.loot[actor]:0;
+    int robbed=actor>=0 && (unsigned)actor<battle_capacity_unit_count() && (state.mask&(UINT64_C(1)<<(unsigned)actor));
+    unsigned looted=actor>=0 && (unsigned)actor<battle_capacity_unit_count()?state.loot[actor]:0;
     LeaveCriticalSection(&lock);
     if(!robbed && !looted)return original_drop_gear(manager,entry,unit,rng);
     byte copy[196];memcpy(copy,entry,sizeof(copy));

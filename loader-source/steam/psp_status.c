@@ -1,4 +1,5 @@
 #define PSP_SHARED_RUNTIME
+#include "battle_capacity/battle_capacity.h"
 /* Restored PSP status behavior. No persistent custom save fields. */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -233,7 +234,7 @@ static int live_actor(const uint8_t *battle, const uint8_t *unit) {
     if (!battle || !unit || pointer(unit + 0x728) != battle) return 0;
     unsigned slot = unit[0x2fc];
     const uint8_t *units = pointer(battle + 0x1b48);
-    return units && slot < 30 && units + slot * 0x7d0 == unit && word(unit + 0x148) != 0;
+    return units && slot < battle_capacity_unit_count() && units + slot * 0x7d0 == unit && word(unit + 0x148) != 0;
 }
 
 static uint8_t status_turn(const uint8_t *job) {
@@ -267,7 +268,7 @@ static unsigned tile_distance(uint32_t a, uint32_t b) {
 }
 
 typedef struct {
-    uint32_t tiles[30];
+    uint32_t tiles[BATTLE_CAPACITY_MAX_UNITS];
     unsigned count;
 } TileGroup;
 
@@ -315,7 +316,8 @@ static void plan_turn(uint8_t *workspace, uint8_t *command, void *script, unsign
         const uint8_t *battle = pointer(actor + 0x728);
         const uint8_t *units = battle ? pointer(battle + 0x1b48) : NULL;
         TileGroup allies = {0}, occupied = {0};
-        for (unsigned i = 0; units && i < 30; ++i) {
+        const unsigned slots = battle_capacity_unit_count();
+        for (unsigned i = 0; units && i < slots; ++i) {
             const uint8_t *other = units + i * 0x7d0;
             if (other == actor || !live_actor(battle, other)) continue;
             uint32_t tile = dword(other + 0x14);

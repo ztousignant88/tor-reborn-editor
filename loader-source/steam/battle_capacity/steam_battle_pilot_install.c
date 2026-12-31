@@ -4,9 +4,11 @@
 #include <windows.h>
 #include "battle_capacity.h"
 
-#define PILOT_COUNT 62
+#define PILOT_COUNT BATTLE_CAPACITY_MAX_UNITS
+_Static_assert(PILOT_COUNT == 62, "Regenerate the Steam capacity instructions before changing the pool size");
 #define PILOT_PORTRAIT_COUNT 192
 #include "steam_clone_turn_pilot.c"
+#include "steam_actor_lists.h"
 #ifdef PILOT_PORTRAIT_COUNT
 #include "steam_battle_portrait_pilot.h"
 #endif
@@ -147,6 +149,7 @@ struct CallRelay {
     const char *prefix;
     uint32_t native_target;
     void *adapter;
+    uint32_t rip_load; /* optional 7-byte RIP-relative MOV at the start of the relay */
 };
 
 struct AnimationRelocation {
@@ -214,6 +217,7 @@ static void initialize_animation_pool(uint8_t *table, uint8_t *backing)
 static void bind_native_calls(uint8_t *image, const void *restore, const void *collect)
 {
 #define FN(type, rva) ((type)(void *)(image + (rva)))
+    bc_image = image;
     clone_calls = (struct CloneNativeCalls){FN(SnapshotUnitInit, 0x2ec780), FN(CaptureUnit, 0x3430b0),
                                            FN(RestoreContext, 0x3631a0), (RestoreUnit)restore};
     struct HistoryNativeCalls history = {FN(CaptureUnit, 0x376d00), FN(RestorePool, 0x376aa0),
@@ -400,6 +404,22 @@ static int install_capacity(uint8_t *image, size_t image_size, int equipment_own
         uint8_t *relay = append_relay(&cursor, end, hook->prefix, hook->prefix_length, target);
         if (!relay)
             goto unavailable;
+        if (hook->rva == 0x4e54b9) {
+            const void *xp = bc_rewards.xp;
+            if (hook->prefix_length != 13)
+                goto unavailable;
+            memcpy(relay + 2,&xp,sizeof xp);
+        }
+        if (hook->rip_load) {
+            if (hook->prefix_length < 7 || hook->rip_load > image_size - 8)
+                goto unavailable;
+            int64_t offset = (int64_t)(uintptr_t)(image + hook->rip_load) -
+                             (int64_t)(uintptr_t)(relay + 7);
+            if (offset < INT32_MIN || offset > INT32_MAX)
+                goto unavailable;
+            int32_t displacement = (int32_t)offset;
+            memcpy(relay + 3, &displacement, sizeof displacement);
+        }
         int64_t distance = (int64_t)(uintptr_t)relay - (int64_t)(uintptr_t)(image + hook->rva + 5);
         if (distance < INT32_MIN || distance > INT32_MAX)
             goto unavailable;
@@ -493,6 +513,19 @@ int battle_capacity_install(uint8_t *image, size_t image_size, int equipment_own
     int result = install_capacity(image, image_size, equipment_owns_history);
     capacity_active = result == 1;
     return result;
+}
+
+/* Extend the same snapshot's fingerprint only while its history is known.
+ * No reads beyond the stock snapshot and no change to stored save lengths. */
+uint32_t battle_capacity_history_key(const void *snapshot,uint32_t stock)
+{
+    const struct HistoryRecord *record = capacity_active ? history_record(snapshot) : NULL;
+    if (!record || !record->known)
+        return stock;
+    const uint8_t *bytes = (const uint8_t *)record->snapshot;
+    for (size_t i = 0; i < sizeof(record->snapshot); ++i)
+        stock = (stock ^ bytes[i]) * 16777619u;
+    return stock;
 }
 
 unsigned battle_capacity_unit_count(void)

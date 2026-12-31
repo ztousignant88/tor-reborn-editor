@@ -1492,6 +1492,8 @@ static LONG CALLBACK re_fault(EXCEPTION_POINTERS *info) {
 }
 
 static void mm_install_random_encounters(const wchar_t *config) {
+    /* Rush checks this setting even when PSP Random Battles is off. */
+    re_cards_off = GetPrivateProfileIntW(L"BuffCardSpawns", L"Disabled", 0, config) != 0;
     if (!GetPrivateProfileIntW(L"RandomEncounters", L"Enabled", 0, config))
         return;
     re_chance = GetPrivateProfileIntW(L"RandomEncounters", L"Chance", 25, config);
@@ -1500,7 +1502,6 @@ static void mm_install_random_encounters(const wchar_t *config) {
     re_enemy_skills = GetPrivateProfileIntW(L"RandomEncounters", L"EnemySkills", 1, config) != 0;
     re_enemy_elements = GetPrivateProfileIntW(L"RandomEncounters", L"EnemyElements", 1, config) != 0;
     re_bonus = GetPrivateProfileIntW(L"RandomEncounters", L"BonusObjectives", 1, config) != 0;
-    re_cards_off = GetPrivateProfileIntW(L"BuffCardSpawns", L"Disabled", 0, config) != 0;
     re_bonus_condition = GetPrivateProfileIntW(L"RandomEncounters", L"BonusCondition", 2, config);
     re_bonus_reward = GetPrivateProfileIntW(L"RandomEncounters", L"BonusReward", 80, config);
     re_fallback_condition = GetPrivateProfileIntW(L"RandomEncounters", L"FallbackCondition", 3, config);
