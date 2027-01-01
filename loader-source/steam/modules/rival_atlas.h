@@ -144,7 +144,7 @@ static void ra_flood(uint16_t *cost,unsigned move,const uint8_t *blocked){
 typedef struct {
     uint8_t occupied[1024],lane[1024],proximity[1024],used[1024];
     uint16_t cost[4][1024];
-    unsigned routes,players,limit,skip;
+    unsigned routes,players,limit,skip,compact;
     const uint8_t *pool;
     uint8_t *battle;
 } RaField;
@@ -259,6 +259,10 @@ static int ra_open(RaField *f,RaPlan *plan,unsigned i,int resume){
         if(round!=(g->cells[0]==prior[0]+32*prior[1]))continue;
         if(resume&&(idx!=((e->legacy[i]>>4)&7)||g->cells[0]!=m->who.row[10]+32*m->who.row[11]))continue;
         unsigned count=n==3?g->pairs*2:n==2?g->count-1:1;
+        if(f->compact){
+            if(!g->pad)continue;
+            count=n==3?(g->pad>>4)*2:n==2?(g->pad&15)-1:1;
+        }
         if(!count)continue;
         unsigned start=rv_next(&seed)%count;
         for(unsigned j=0;j<count;j++){
@@ -282,6 +286,48 @@ static void ra_trim(void){
     unsigned i=--rv_pending.count;
     rv_pending.members[i]=(RvMember){0};rv_pending.packs[i]=(RvPack){0};
     rv_pending.plans[i]=(RvPursuit){0};rv_pending.legacy[i]=0;
+}
+static int ra_leaders_first(void){
+    return rv_rush&&rv_rush->leaders_first&&rv_rush->leaders_first();
+}
+/* Only the encounter's pending list changes. A companion that stays home
+ * never joins the battle, so it cannot acquire a casualty or break a bond. */
+static void ra_leave_companion(unsigned k){
+    RvPack *p=rv_pending.packs+k%RV_PARTY;
+    if(k<RV_PARTY)*p=(RvPack){0};
+    else p->second=(RvSecond){0};
+}
+/* For the Palace reunion maximize leaders first, then companions. Keep
+ * each second partner behind its first. Every candidate still goes through
+ * ra_open, including its full terrain and occupancy checks on live entry. */
+static unsigned ra_reunion(RaField *f,RaPlan *plan,unsigned room,unsigned all){
+    RvPack saved[RV_PARTY];
+    memcpy(saved,rv_pending.packs,sizeof saved);
+    unsigned available=0;
+    for(unsigned k=0;k<RV_PETS;k++)if(rv_pet_kind(&rv_pending,k))available|=1u<<k;
+    for(unsigned want=rv_pending.count;want;want--){
+        if(room<want)continue;
+        for(int pets=(int)min(room-want,2*want);pets>=0;pets--){
+            for(unsigned mask=1;mask<=all;mask++){
+                if((unsigned)__builtin_popcount(mask)!=want)continue;
+                unsigned can=available&(mask|(mask<<RV_PARTY));
+                for(unsigned keep=0;keep<=can;keep++){
+                    if((keep&~can)||((keep>>RV_PARTY)&~keep)||__builtin_popcount(keep)!=pets)continue;
+                    memcpy(rv_pending.packs,saved,sizeof saved);
+                    for(unsigned k=0;k<RV_PETS;k++)if(!(keep&(1u<<k)))ra_leave_companion(k);
+                    f->skip=all^mask;
+                    /* Preserve the compact roll first. Spread onto nearby
+                     * verified tiles before leaving a companion behind. */
+                    for(unsigned pass=0;pass<2;pass++){
+                        f->limit=0;f->compact=!pass;
+                        if(ra_open(f,plan,0,0))return mask;
+                    }
+                }
+            }
+        }
+    }
+    memcpy(rv_pending.packs,saved,sizeof saved);
+    return 0;
 }
 static void ra_place(const uint8_t *pool,int resume){
     RaField f;
@@ -312,7 +358,8 @@ static void ra_place(const uint8_t *pool,int resume){
      * search all complete subgroups before deferring the encounter. Never
      * compact a suspended fight, whose native roster indices are fixed. */
     unsigned all=(1u<<rv_pending.count)-1,chosen=0;
-    for(unsigned want=rv_pending.count;want&&!chosen;want--){
+    if(!resume&&ra_leaders_first())chosen=ra_reunion(&f,&plan,room,all);
+    else for(unsigned want=rv_pending.count;want&&!chosen;want--){
         if(resume&&want!=rv_pending.count)break;
         for(unsigned mask=1;mask<=all;mask++){
             unsigned count=0,slots=0;

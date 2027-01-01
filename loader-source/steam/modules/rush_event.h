@@ -48,14 +48,12 @@ static int ev_waves(RushCard *card) {
     return 1;
 }
 /* Three armies: two camps, the second one other people. */
+static int ev_camps(RushCard *card);
 static int ev_three(RushCard *card, unsigned level) {
-    static const uint8_t rank[] = {0, 2, 3, 4, 0, 1};        /* TR_FRONT ... TR_MASTER: who finds a place first */
     if (card->foes < EV_FEW || pe_grow(card, (card->bring * 3u + 1) / 2) < card->bring + 2u) return 0;
     const unsigned n = card->foes, h = ev_half(card);
-    uint8_t role[RUSH_FOES], who[2][RUSH_FOES];
     PeCrowd other;
     PePerson guest[RUSH_FOES];
-    unsigned count[2] = {0};
     if (!tr_field(card, 1) || !pe_find(&other, rush_data.n_maps, level)) return 0;
     pe_draw(&other, guest, n - h);
     pe_mix(guest, n - h, &other, level);
@@ -64,6 +62,13 @@ static int ev_three(RushCard *card, unsigned level) {
         if (row == 0xffff) return 0;
         card->foe_row[i] = (uint16_t)row;
     }
+    return ev_camps(card);
+}
+static int ev_camps(RushCard *card) {
+    static const uint8_t rank[] = {0, 2, 3, 4, 0, 1};
+    const unsigned n = card->foes, h = ev_half(card);
+    uint8_t role[RUSH_FOES], who[2][RUSH_FOES];
+    unsigned count[2] = {0};
     for (unsigned i = 0; i < n; ++i) role[i] = (uint8_t)ev_role(card, i);
     for (unsigned r = 0; r < 5; ++r) for (unsigned i = 0; i < n; ++i) if (rank[role[i]] == r) who[i >= h][count[i >= h]++] = (uint8_t)i;
     for (unsigned t = 0; t < 14; ++t) {
@@ -211,6 +216,35 @@ static void ev_seen(const RushCard *card) {
 static void ev_drop(RushCard *card) {
     if (ev_leads(card) && !ps_on()) card->foe_row[0] = card->foe_row[1 % card->foes];       /* later they fight like the others: no challenge makes an easy battle of it */
     card->what = EV_NONE;
+}
+/* Re-seat a reunion without rolling another event or changing who fights
+ * for which side. Waves still start nearest the player. */
+static int ev_reseat(RushCard *card, unsigned attempt) {
+    if (card->what == EV_THREE) return tr_field(card, 1) && ev_camps(card);
+    card->how = 0;
+    if (attempt < 8) pe_again(card, 0);
+    if (card->how != TR_SCATTER) {
+        /* The usual spread planner can place compact groups on a map
+         * that has too few open tiles for the scatter planner. */
+        PePerson who[RUSH_FOES];
+        if (!tr_field(card,1)) return 0;
+        for (unsigned i = 0; i < card->foes; ++i) {
+            const RushFoe *f = rush_foe(card->foe_row[i]);
+            who[i] = (PePerson){f ? f->job : 1, 0};
+        }
+        if (!pe_spread(card,who,NULL,0,TL_COUNT)) return 0;
+    }
+    if (card->what == EV_WAVES) {
+        for (unsigned i = 1; i < card->foes; ++i)
+            for (unsigned j = i; j; --j) {
+                uint8_t *a = card->foe_tile[j-1], *b = card->foe_tile[j], tmp[2];
+                if (tr.d[gd_at(a[0],a[1])] <= tr.d[gd_at(b[0],b[1])]) break;
+                memcpy(tmp,a,2); memcpy(a,b,2); memcpy(b,tmp,2);
+            }
+        card->how = TR_LAYOUT + TL_WAVES;
+    }
+    if (card->what == EV_GIANT || card->what == EV_HELP) return ev_spot(card) >= 0;
+    return 1;
 }
 /* The tile of somebody who belongs to neither side, where no rival may stand. */
 static int ev_spot(const RushCard *card) {

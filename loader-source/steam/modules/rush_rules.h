@@ -334,7 +334,7 @@ static unsigned rk_holds(const uint8_t *pool, const RushDare *d, unsigned holds)
     case RX_CHAMPION: return pf.ours == 1;
     case RX_ONE_EACH: return pf.given ? pf.orbs + pf.given : 0;
     case RX_TRADE: case RX_HEIRS: case RX_LEGENDS: return pf.lent_there;
-    case RX_GONE: { unsigned dead = 0; for (unsigned i = 1; i < RUSH_FOES; ++i) dead += pf.called[i][0] != 0; return dead + (rr.on && rv_live && !rv_pending.settled ? rv_pending.count : 0); }
+    case RX_GONE: { unsigned dead = 0; for (unsigned i = 0; i < RUSH_FOES; ++i) dead += pf.called[i][0] != 0; return dead + (rr.on && rv_live && !rv_pending.settled ? rv_pending.count : 0); }
     default: return holds;
     }
 }

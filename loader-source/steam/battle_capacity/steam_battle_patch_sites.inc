@@ -511,6 +511,9 @@ static const struct BytePatch native_changes[] = {
     {0x449585, 5, "\xb8\x88\x56\x00\x00", "\xb8\x08\xc1\x00\x00"},
     {0x44959c, 7, "\x48\x89\x85\x70\x55\x00\x00", "\x48\x89\x85\xf0\xbf\x00\x00"},
     {0x4495a3, 7, "\x48\x8b\x85\x00\x56\x00\x00", "\x48\x8b\x85\x80\xc0\x00\x00"},
+    /* Count is finalized after begin_live_action. Store it in the same
+     * expanded outcome the resolver reads at 449B4F and finish copies back. */
+    {0x449903, 7, "\x45\x89\xa6\x8c\x55\x00\x00", "\x44\x89\xa5\x74\xae\x00\x00"},
     {0x44999d, 7, "\x48\x8d\x8d\x60\x53\x00\x00", "\x48\x8d\x8d\x60\xac\x00\x00"},
     {0x4499be, 7, "\xc6\x84\x05\x60\x53\x00\x00", "\xc6\x84\x05\x60\xac\x00\x00"},
     {0x4499cf, 7, "\x48\x8d\x8d\x60\x53\x00\x00", "\x48\x8d\x8d\x60\xac\x00\x00"},
@@ -887,6 +890,7 @@ static const struct CallRelay native_relays[] = {
     {0x44c6fb, 5, 0xe8, "\xe8\xc0\xd8\xff\xff", 12, "\x48\x8d\x85\x40\x6f\x00\x00\x48\x89\x44\x24\x28", 0, (void *)secondary_delta_entry, 0},
     {0x44c74e, 5, 0xe8, "\xe8\x4d\xde\xff\xff", 7, "\x4c\x8d\x85\x40\x6f\x00\x00", 0, (void *)compare_secondary_entry, 0},
     {0x3c4641, 5, 0xe8, "\xe8\xfa\xc7\x0a\x00", 0, "", 0, (void *)collect_outcome_entry, 0},
+    {0x364b47, 5, 0xe8, "\xe8\xc4\x14\x01\x00", 0, "", 0, (void *)bc_waiting_units, 0},
     {0x45643b, 5, 0xe8, "\xe8\xa0\xb9\xf0\xff", 3, "\x45\x8b\xc5", 0, (void *)secondary_target_entry, 0},
     {0x453753, 5, 0xe8, "\x48\x85\xc9\x74\x34", 3, "\x4c\x89\xf9", 0, (void *)bc31_reaction_position, 0},
     {0x450b8b, 5, 0xe8, "\x4d\x85\xc0\x74\x20", 9, "\x4c\x89\xf1\x48\x89\xda\x41\x89\xc0", 0, (void *)bc31_store_reaction_position, 0},

@@ -167,6 +167,8 @@ typedef struct {
     const char *(*name)(const uint8_t *ch); /* a name lent for this battle: a copy, or somebody raised. Never a rival to be */
     int (*colour)(const uint8_t *ch); /* colours lent for this battle, or -1 */
     void (*rolled)(const uint8_t *iterator,const uint8_t *unit,const uint8_t *result); /* one automatic skill that goes off, or the end of the list */
+    int (*reserve)(const uint8_t *unit); /* let a stage reinforcement spend its waiting time */
+    int (*leaders_first)(void); /* Everyone You Let Go reserves space for the returning rivals */
 } RvRush;
 static const RvRush *rv_rush;
 /* In a run rivals and their companions carry loot of their own (rush_loot.h). who: 0 to 2 a rival, 3 to 8 their companions. NULL in
@@ -1224,7 +1226,8 @@ static void rv_load(uint8_t *scene,const uint8_t *descriptor){
     rv_prepare_calls();
     if(ra_ready&&!(resume&&old_suspend)){
         for(unsigned k=0;k<RV_PETS;k++)if(rv_pet_kind(&rv_pending,k)&&!rv_prepare_companion(0,0,k)){
-            while(rv_pending.count>k%RV_PARTY)ra_trim();
+            if(!resume&&ra_leaders_first())ra_leave_companion(k);
+            else while(rv_pending.count>k%RV_PARTY)ra_trim();
         }
         ra_place(NULL,resume);
         return;

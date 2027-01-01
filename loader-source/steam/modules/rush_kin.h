@@ -186,11 +186,11 @@ static void fk_sent(const uint8_t *scene, RushCard *card) {
 /* ---- rivals from the grave ---- */
 static unsigned fk_dead(void) { unsigned n = 0; for (unsigned i = 0; i < pd.graves; ++i) n += pd.grave[i].what == PD_RIVAL; return n; }
 /* The strongest of them first. */
-static void fk_raise(uint8_t *row, uint8_t *pair, unsigned i, unsigned level) {
+static void fk_raise(uint8_t *row, uint8_t *pair, unsigned i, unsigned level, unsigned grave) {
     const PdGrave *g = NULL;
     for (unsigned k = 0, at = 0; k < pd.graves && !g; ++k) {
         const PdGrave *one = pd.grave + pd.graves - 1 - k;                          /* the last one who fell comes first */
-        if (one->what == PD_RIVAL && ++at == i) g = one;
+        if (one->what == PD_RIVAL && ++at == grave) g = one;
     }
     if (!g || i >= RUSH_FOES) return;
     const RushFoe *f = fk_like(g->job);

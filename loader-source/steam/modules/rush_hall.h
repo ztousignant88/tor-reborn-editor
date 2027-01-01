@@ -394,7 +394,13 @@ static void pd_earn(const RushDare *d) {
         uint8_t all[RV_PARTY * RV_SLOTS + 3 * PL_MOST];
         unsigned n = 0;
         for (unsigned k = 0; k < pf.came_n; ++k) { const RvPerson *p = fd_person(pf.cast, pf.came[k]); for (unsigned i = 0; p && i < rv_count(p) && i < RV_SLOTS; ++i) all[n++] = p->earned[i]; }
-        for (unsigned i = 1; i <= min(pf.raise, 3u); ++i) for (unsigned k = 0; k < PL_MOST; ++k) all[n++] = pf.lent[i][k];
+        /* Only the fallen rivals lend traits in this challenge. A grave
+         * can have traits even if it did not provide a display name. */
+        static const uint8_t empty[PL_MOST] = {0};
+        for (unsigned i = 0, raised = 0; i < RUSH_FOES && raised < min(pf.raise, 3u); ++i) if (memcmp(pf.lent[i],empty,PL_MOST)) {
+            for (unsigned k = 0; k < PL_MOST; ++k) all[n++] = pf.lent[i][k];
+            ++raised;
+        }
         n = pd_among(all, n);
         if (n < 2) {                                         /* one of theirs, or none: the rest is drawn, and never the same again */
             const uint8_t one = pd.pick[0];
@@ -737,9 +743,16 @@ static int pd_badge(uint8_t *widget, unsigned key) {
     CoopTexture *there = rush_load_image(&art[which], file);
     return there && rush_lend_picture(rv_ptr(widget + 8), there->id, 1);
 }
+/* Native reserves get 0xff instead of a starting roster index. Rivals
+ * and their companions retain their own indices and group entry rules. */
+static int pd_reserve(const uint8_t *u) {
+    return rush.phase && rush_run() && u[0x188] == 2 && u[VS_CHARACTER + 9] == 0xff &&
+           (rk_is(RX_GATE) || (rush.battle.what == EV_WAVES && ev.came < 2));
+}
+static int pd_leaders_first(void) { return rush.phase && rk_is(RX_GONE) && rush_run(); }
 static void pd_picked(const uint8_t *battle, const uint8_t *u) { if (qs_picked()) return; fd_picked(battle, u); rk_picked(u); }
 static const RvRush pd_rivals = {pd_active, pd_extra, pd_direct, pd_bless, pd_spawned, pd_turn, pd_picked, pd_key, pd_help, pd_badge, qs_append, pd_load,
-                                 rk_hit, rk_blow, rk_end, rk_throws, rk_scores, rk_score, rk_walks, rk_name, rk_colour, pw_rolled};
+                                 rk_hit, rk_blow, rk_end, rk_throws, rk_scores, rk_score, rk_walks, rk_name, rk_colour, pw_rolled, pd_reserve, pd_leaders_first};
 static void pd_install(const wchar_t *config) {
     pf.pain = GetPrivateProfileIntW(L"PSPSpellRestoration", L"Enabled", 0, config) != 0;
     rv_rush = &pd_rivals;

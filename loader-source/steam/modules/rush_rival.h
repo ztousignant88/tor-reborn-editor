@@ -58,35 +58,188 @@ static unsigned rr_unpack(const RushSpot *s, RvGroup *out) {
 /* The places were worked out with nobody else there. The enemies of a card stand anywhere, so the groups in their way are left out; n: how
  * many of each kind are left. If that is not one to begin with, there is no place for rivals in this battle. */
 static int ev_spot(const RushCard *card);
-static unsigned rr_groups(const RushSpot *s, RvGroup *out, uint8_t n[RA_MODES]) {
-    const unsigned all = rr_unpack(s, out);
-    const int third = ev_spot(&rush.battle);
-    unsigned from = 0, to = 0;
-    memset(n, 0, RA_MODES);
-    if (!all) return 0;
-    for (unsigned k = 0; k < RA_MODES; ++k)
-        for (const unsigned end = from + s->n[k]; from < end; ++from) {
-            int free_ = 1;
-            for (unsigned c = 0; c < out[from].count && free_; ++c) {
-                free_ = out[from].cells[c] != third;
-                for (unsigned i = 0; i < rush.battle.foes && free_; ++i) free_ = out[from].cells[c] != rush.battle.foe_tile[i][0] + 32u * rush.battle.foe_tile[i][1];
+/* A free leader stays eligible even if one optional flank is occupied.
+ * Append the recovered groups after the old ones so the saved group and
+ * partner indices keep their meaning. No late/wave placements here. */
+/* Require both the Rush standing mask and the Rival compiler's dry,
+ * obstacle/event/door-free ground. Keep off all twelve deployment slots
+ * and their approach. rr_spread only takes connected, single-height steps
+ * from a verified opening position. ra_allowed checks live lanes again. */
+static int rr_flank(const RushCard *card, unsigned c) {
+    const RushStart *st = rush_data.starts + card->start;
+    const unsigned bit = 1u << (c & 7);
+    if (!(rush_data.stand[128*card->map+(c>>3)] & bit) ||
+        !(rush_data.rival_walk[256*card->map+(c>>3)] & bit) ||
+        ra_gap(c, st->x + 32u*st->y) < 6) return 0;
+    for (unsigned i = 0; i < 12; ++i) {
+        uint8_t pos[2];
+        ry_place(st, i, pos);
+        if (pos[0] < 32 && pos[1] < 32 && ra_gap(c,pos[0] + 32u*pos[1]) < 4) return 0;
+    }
+    return 1;
+}
+static void rr_spread(RvGroup *g, const uint8_t *safe, const uint8_t *height) {
+    uint16_t q[32] = {g->cells[0]};
+    unsigned from = 0, end = 1;
+    for (unsigned step = 1; step <= 3 && g->count < 8; ++step) {
+        for (unsigned stop = end; from < stop && g->count < 8; ++from) {
+            unsigned c = q[from];
+            for (unsigned dir = 0; dir < 4 && g->count < 8; ++dir) {
+                unsigned t = c + ra_delta[dir];
+                if (t >= 1024 || !safe[t] || ra_gap(c,t) != 1 ||
+                    abs((int)height[t] - (int)height[c]) > 1) continue;
+                unsigned k = 0;
+                while (k < end && q[k] != t) ++k;
+                if (k < end || end == 32) continue;
+                q[end++] = (uint16_t)t;
+                for (k = 1; k < g->count && g->cells[k] != t; ++k) {}
+                if (k == g->count) g->cells[g->count++] = (uint16_t)t;
             }
-            if (!free_) continue;
-            if (to != from) out[to] = out[from];
+        }
+    }
+    for (unsigned b = 2; b < g->count && g->pairs < 8; ++b)
+        for (unsigned a = 1; a < b && g->pairs < 8; ++a) {
+            unsigned u = a-1 + 16*(b-1), v = b-1 + 16*(a-1), i = 0;
+            while (i < g->pairs && g->choice[i] != u && g->choice[i] != v) ++i;
+            if (i == g->pairs) g->choice[g->pairs++] = (uint8_t)u;
+        }
+}
+static unsigned rr_groups_for(const RushCard *card, const RushSpot *s, RvGroup *out, uint8_t n[RA_MODES], int reunion) {
+    const unsigned all = rr_unpack(s, out);
+    const int third = ev_spot(card);
+    unsigned from = 0, to = 0, extra = 0;
+    uint8_t busy[1024] = {0}, safe[1024] = {0};
+    RvGroup spare[8];
+    memset(n, 0, RA_MODES);
+    if (!all || s->n[0] > 8) return 0;
+    if ((unsigned)third < 1024) busy[third] = 1;
+    for (unsigned i = 0; i < card->foes; ++i) {
+        unsigned c = card->foe_tile[i][0] + 32u * card->foe_tile[i][1];
+        if (c < 1024) busy[c] = 1;
+    }
+    for (unsigned k = 0; k < RA_MODES; ++k) {
+        for (const unsigned stop = from + s->n[k]; from < stop; ++from) {
+            const RvGroup *g = out + from;
+            int free_ = 1;
+            for (unsigned c = 0; c < g->count; ++c) {
+                if (busy[g->cells[c]]) free_ = 0;
+                else if (reunion && !k) safe[g->cells[c]] = 1;
+            }
+            if (!free_) {
+                if (reunion && !k && !busy[g->cells[0]]) {
+                    RvGroup *t = spare + extra++;
+                    *t = (RvGroup){.step=g->step};
+                    for (unsigned c = 0; c < g->count; ++c)
+                        if (!busy[g->cells[c]]) t->cells[t->count++] = g->cells[c];
+                }
+                continue;
+            }
+            if (to != from) out[to] = *g;
             ++to; ++n[k];
         }
+        if (k || !reunion) continue;
+        const uint8_t *height = rr_height_of(rush_data.maps + card->map);
+        if (!height) return 0;
+        if (to && rush_data.stand && rush_data.rival_walk)
+            for (unsigned c = 0; c < 1024; ++c)
+                if (!busy[c] && !safe[c] && height[c] < 127 && rr_flank(card,c)) safe[c] = 1;
+        for (unsigned i = 0; i < to; ++i) out[i].pad = (uint8_t)(out[i].count + 16*out[i].pairs);
+        for (unsigned i = 0; i < extra; ++i) out[to++] = spare[i];
+        for (unsigned i = 0; i < to; ++i) rr_spread(out+i, safe, height);
+        /* A flank can also take the leader when the original leader cell
+         * is in an enemy's lane. Reuse only connected safe positions. The
+         * eight original group numbers always take precedence. */
+        const unsigned original = to;
+        const unsigned cap = min(8u,from + RA_LIMIT - all);
+        if (cap > from) {
+            memmove(out+cap,out+from,(all-from)*sizeof *out);
+            from = cap;
+        }
+        for (unsigned j = 1; j < 8 && to < cap; ++j) {
+            for (unsigned i = 0; i < original && to < cap; ++i) {
+                if (j >= out[i].count) continue;
+                const unsigned c = out[i].cells[j];
+                unsigned a = 0;
+                while (a < to && out[a].cells[0] != c) ++a;
+                if (a < to || !safe[c]) continue;
+                out[to] = (RvGroup){.cells={(uint16_t)c},.count=1,.step=out[i].step};
+                rr_spread(out+to,safe,height);
+                ++to;
+            }
+        }
+        n[0] = (uint8_t)to;
+    }
     return n[RA_OPEN] ? to : 0;
 }
-/* How many rivals find a place together in the battle that is about to begin. */
-static unsigned rr_room(void) {
-    static RvGroup g[RA_LIMIT];
-    const RushSpot *s = rr_spot(RUSH_STAGE);
-    uint8_t have[RA_MODES];
-    unsigned most = 0;
-    if (!s || !rr_groups(s, g, have)) return 0;
-    for (unsigned i = 0; i < have[RA_OPEN]; ++i) most = max(most, (unsigned)g[i].count);
-    return most;
+static unsigned rr_groups(const RushSpot *s, RvGroup *out, uint8_t n[RA_MODES]) {
+    return rr_groups_for(&rush.battle, s, out, n, ra_leaders_first());
 }
+static unsigned ev_half(const RushCard *card);
+/* Before the companion roll, reserve a little room for each returning
+ * rival. Try complete groups jointly, just as the opening pass does. */
+static int rr_fits(const RvGroup *g, unsigned n, unsigned want, unsigned width, uint8_t *busy, unsigned *budget) {
+    if (!want) return 1;
+    for (; n >= want; --n, ++g) {
+        if (busy[g->cells[0]]) continue;
+        unsigned count = width == 3 ? g->pairs : g->count-1;
+        for (unsigned i = 0; i < count; ++i) {
+            unsigned c[3];
+            if (!*budget) return 0;
+            --*budget;
+            if (!ra_group(g,width,width == 3 ? i*2 : i,c) || busy[c[1]] || (width == 3 && busy[c[2]])) continue;
+            for (unsigned j = 0; j < width; ++j) busy[c[j]] = 1;
+            int ok = rr_fits(g+1, n-1, want-1, width, busy, budget);
+            for (unsigned j = 0; j < width; ++j) busy[c[j]] = 0;
+            if (ok) return 1;
+        }
+    }
+    return 0;
+}
+static unsigned rr_space(const RushCard *card, const uint8_t (*party)[2], unsigned come, unsigned want, unsigned width) {
+    static RvGroup g[RA_LIMIT];
+    if (card->start >= rush_data.n_starts || card->map >= rush_data.n_maps || !rush_data.rival_spots) return 0;
+    const RushSpot *s = rush_data.rival_spots + card->start;
+    uint8_t have[RA_MODES], normal[12][2], busy[1024] = {0};
+    if (!s->n[0] || !rr_groups_for(card, s, g, have, 1)) return 0;
+    if (!party) { come = ry_party(NULL, card, normal); party = (const uint8_t (*)[2])normal; }
+    const RushStart *st = rush_data.starts + card->start;
+    const int third = ev_spot(card);
+    for (unsigned j = 0; j < have[0]; ++j) for (unsigned v = 0; v < g[j].count; ++v) {
+        const unsigned c = g[j].cells[v];
+        if (busy[c]) continue;
+        int free_ = third < 0 || ra_gap(c, (unsigned)third) >= 2;
+        for (unsigned k = 0; k < come && free_; ++k)
+            free_ = ra_gap(c, party[k][0] + 32u * party[k][1]) >= 2;
+        for (unsigned k = 0; k < card->foes && free_; ++k) {
+            if (card->what == EV_WAVES && k >= ev_half(card)) break;
+            const uint8_t *at = card->foe_tile[k];
+            const unsigned pos = at[0] + 32u * at[1];
+            if (ra_gap(c, pos) != 1) continue;
+            if (card->what == EV_THREE && k >= ev_half(card)) { free_ = 0; break; }
+            unsigned axis = ry_toward(at[0], at[1], party, come, st->face) & 1 ? 32 : 1;
+            free_ = c + axis != pos && pos + axis != c;
+        }
+        busy[c] = (uint8_t)!free_;
+    }
+    unsigned room = 0;
+    for (unsigned j = 0; j < have[0] && room < want; ++j) {
+        unsigned k = 0, c = g[j].cells[0];
+        while (k < j && g[k].cells[0] != c) ++k;
+        if (!busy[c] && k == j) ++room;
+    }
+    if (!room || width == 1) return room;
+    unsigned score = 3 * room;
+    for (unsigned size = 2; size <= width; ++size) {
+        unsigned budget = 4096;
+        if (!rr_fits(g,have[0],room,size,busy,&budget)) break;
+        ++score;
+    }
+    return score;
+}
+static unsigned rr_heads(const RushCard *card, const uint8_t (*party)[2], unsigned come) {
+    return rr_space(card, party, come, RV_PARTY, 1);
+}
+static unsigned rr_room(void) { return rr_heads(&rush.battle, NULL, 0); }
 static unsigned rr_tiles(unsigned stage, uint8_t *tiles) {
     static RvGroup g[RA_LIMIT];
     const RushSpot *s = rr_spot(stage);

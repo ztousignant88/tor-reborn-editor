@@ -15,6 +15,16 @@ static uint8_t *bc_context(void){
     return BC_FN(0x2ed1f0,uint8_t *(*)(uint8_t *))(bc_image+0xd6ab80);
 }
 static unsigned bc_active(const uint8_t *u){return BC_FN(0x342860,BcTest)(u);}
+/* Stage reinforcements count waiting actors against their side's cap.
+ * Match 376010's checks, including hidden actors in the additional slots. */
+static unsigned bc_waiting_units(const uint8_t *pool,unsigned side){
+    unsigned n=0;
+    for(unsigned i=0;i<PILOT_COUNT;i++){
+        const uint8_t *u=pool+i*UNIT_SIZE;
+        n+=u[0x10]==1 && u[0x142]==1 && u[0x188]==side;
+    }
+    return n;
+}
 static unsigned bc_standing(const uint8_t *u){return BC_FN(0x3428d0,BcTest)(u);}
 
 /* The sorter's temporary is widened in the patch table. The evaluation

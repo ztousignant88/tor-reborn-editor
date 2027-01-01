@@ -111,11 +111,12 @@ static void rv_reserve(uint8_t *unit,RvMember *m,unsigned index){
  * use this loop, including the Battle Capacity extension's extra slots. */
 static uint8_t rv_wave_clock(const uint8_t *unit){
     uint8_t listed=((uint8_t (*)(const void *))(mm_base+0x342860))(unit);
-    if(listed||!rv_live||!rv_pending.arrived||rv_pending.settled||
-       !unit[0x10]||unit[VS_CHARACTER+10]!=1||!rv_u16(unit+0x148))return listed;
+    if(listed||!unit[0x10]||unit[VS_CHARACTER+10]!=1||!rv_u16(unit+0x148)||
+       unit[VS_UNIT_SLOT]>=battle_capacity_unit_count())return listed;
+    if(rv_rush&&rv_rush->reserve&&rv_rush->reserve(unit))return 1;
+    if(!rv_live||!rv_pending.arrived||rv_pending.settled)return 0;
     const RvMember *m=rv_member(unit+VS_CHARACTER);
-    return m&&(m->turn_flags&RV_WAVE)&&m->slot==unit[VS_UNIT_SLOT]&&
-           m->slot<battle_capacity_unit_count();
+    return m&&(m->turn_flags&RV_WAVE)&&m->slot==unit[VS_UNIT_SLOT];
 }
 /* Only the leader's clock advances. Find followers in the supplied
  * battle, including forecast copies, by the saved roster relationship.

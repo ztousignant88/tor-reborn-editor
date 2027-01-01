@@ -16,7 +16,7 @@ static int fd_enlists(const RushDare *d) { for (unsigned a = 0; a < sizeof fd_ar
 static int fd_moves(const RushDare *d) { return d->feat == RX_STEEP || d->feat == RX_RING || d->feat == RX_CLIFFS || d->feat == RX_CHASM || d->feat == RX_DROWNED || d->feat == RX_STORM; }
 /* Does it change the battles on offer? */
 static int fd_changes(const RushDare *d) {
-    return d && (fd_enlists(d) || fd_moves(d) || d->feat == RX_GENERAL || d->feat == RX_KIN || d->feat == RX_SHADOW || d->feat == RX_CHAMPION || d->feat == RX_MIRROR || le_changes(d));
+    return d && (fd_enlists(d) || fd_moves(d) || d->feat == RX_GENERAL || d->feat == RX_KIN || d->feat == RX_SHADOW || d->feat == RX_CHAMPION || d->feat == RX_MIRROR || d->feat == RX_GONE || le_changes(d));
 }
 /* Nobody else walks into these: rivals would break the rule or the prize. */
 static int fd_alone(const RushDare *d) { return d->rank == RD_NIGHTMARE || d->feat == RX_STRANGERS || d->feat == RX_SLEEPER || fd_enlists(d) || d->feat == RX_RING || d->feat == RX_KIN || d->feat == RX_CHASM || d->feat == RX_ONE_EACH; }
@@ -138,6 +138,33 @@ static void fd_three(RushCard *card) {
     }
 }
 static void ev_drop(RushCard *card);
+static int ev_reseat(RushCard *card, unsigned attempt);
+/* Try the original layout and nearby flanks first. If they cannot
+ * accommodate the party, try other legal starts on this same map. */
+static void fd_seats(RushCard *card) {
+    const unsigned need = min(fd_rivals(), (unsigned)RV_PARTY);
+    if (!need || card->map >= rush_data.n_maps || card->start >= rush_data.n_starts) return;
+    if (!rush_data.rival_spots) return;
+    const unsigned width = rv_rules.secondCompanion ? 3u : 2u;
+    const unsigned target = 3 * need + width - 1;
+    unsigned best = rr_space(card, NULL, 0, need, width);
+    if (best >= target) return;
+    const RushMap *map = rush_data.maps + card->map;
+    const RushCard original = *card;
+    for (unsigned pass = 0; pass <= map->starts && best < target; ++pass) {
+        const unsigned at = pass ? map->first + pass - 1u : original.start;
+        const RushStart *start = rush_data.starts + at;
+        if ((pass && at == original.start) || !((start->afar | start->close) >> card->bring & 1) ||
+            !rush_data.rival_spots[at].n[RA_OPEN]) continue;
+        for (unsigned t = 0; t < (pass ? 12u : 16u) && best < target; ++t) {
+            RushCard trial = original;
+            trial.start = (uint16_t)at;
+            if (!ev_reseat(&trial, t)) continue;
+            unsigned room = rr_space(&trial, NULL, 0, need, width);
+            if (room > best) { *card = trial; best = room; }
+        }
+    }
+}
 /* Lays the sworn challenge over the three battles. */
 static void fd_fit(RushCard *card, unsigned level) {
     const RushDare *d = rush_dare(pd.sworn);
@@ -147,6 +174,7 @@ static void fd_fit(RushCard *card, unsigned level) {
     rush.seed = (run->seed ^ d->number * 0x5bd1e995u) * 0x9e3779b9u;
     if (!rush.seed) rush.seed = d->number;
     for (unsigned i = 0; i < RUSH_CARDS; ++i) {
+        if (d->feat == RX_GONE) { fd_seats(card + i); continue; }
         ev_drop(card + i);                                   /* a challenge that says who is there comes first */
         if (fd_moves(d) && !(d->feat == RX_STORM && rush_data.maps[card[i].map].open & RUSH_OPEN)) fd_move(d, card + i, card, d->feat == RX_STORM ? RUSH_CARDS : i);     /* in a storm the others may stay where they are */
         if (fd_enlists(d)) fd_enlist(d, card + i, level);
@@ -164,6 +192,43 @@ static void fd_fit(RushCard *card, unsigned level) {
 }
 
 /* ---- on the way into the battle ---- */
+/* Protect bosses, reserves and the third side. Keep the first soldier
+ * unless a plain battle needs that last ordinary row for a fallen rival.
+ * Grave order is independent of the row, including any skipped boss. */
+static unsigned fd_grave(const RushCard *card, unsigned i) {
+    if (i >= card->foes || (!i && card->what != EV_NONE) || rush_leads(card,i) ||
+        ((card->what == EV_WAVES || card->what == EV_THREE) && i >= ev_half(card))) return 0;
+    unsigned ordinal = 0;
+    for (unsigned k = 1; k <= (i ? i : card->foes-1u); ++k) {
+        const RushFoe *f = rush_foe(card->foe_row[k]);
+        if (rush_leads(card,k) || !f || f->job == RUSH_OGRE) {
+            if (k == i) return 0;
+        } else ++ordinal;
+    }
+    if (!i) {
+        const RushFoe *front = rush_foe(card->foe_row[0]);
+        if (!front || front->job == RUSH_OGRE || front->least) return 0;
+        ++ordinal;
+    }
+    return ordinal;
+}
+/* Recheck after the player chooses deployment slots, before any rows are
+ * dressed. The same grave, name and trait handling serves both passes. */
+static void fd_reunion(const uint8_t (*party)[2], unsigned come) {
+    if (!pf.on || pf.on->feat != RX_GONE) return;
+    const unsigned room = party ? rr_heads(&rush.battle, party, come) : rr_room();
+    const unsigned live = min(fd_rivals(), room);
+    const unsigned want = min(RV_PARTY - live, fk_dead());
+    pf.raise = 0;
+    for (unsigned i = 1; i < rush.battle.foes && pf.raise < want; ++i)
+        if (fd_grave(&rush.battle, i)) ++pf.raise;
+    if (pf.raise < want && fd_grave(&rush.battle,0)) ++pf.raise;
+    if (!rr.on) return;
+    rv_rules.extras = RV_PARTY - pf.raise;
+    rv_rules.returnChance = rv_rules.extras ? 100 : 0;
+    rv_rules.doubleChance = rv_rules.extras > 1 ? 100 : 0;
+    rv_rules.thirdChance = rv_rules.extras > 2 ? 100 : 0;
+}
 static unsigned fd_orb_of(const RushCard *card, unsigned i) { return FD_ORB + (card->map * 5u + card->start + i % FD_ORBS * 2u) % FD_ORB_KINDS; }
 /* One enemy's row, after it was dressed. */
 static void fd_dress(uint8_t *row, uint8_t *pair, unsigned i, const RushCard *card, unsigned level) {
@@ -180,7 +245,10 @@ static void fd_dress(uint8_t *row, uint8_t *pair, unsigned i, const RushCard *ca
     } else if (d->feat == RX_SHADOW && i & 1) { fk_double(row, pair); fk_shade(row, pair); strcpy(pf.called[i], "Shadow"); }
     else if (d->feat == RX_UNDEAD) row[0x1e] = 1;
     else if (d->feat == RX_DEAD) le_raise(row, pair, i, level, i);
-    else if (d->feat == RX_GONE && i && i <= pf.raise) fk_raise(row, pair, i, level);
+    else if (d->feat == RX_GONE && pf.raise) {
+        const unsigned grave = fd_grave(card, i);
+        if (grave && grave <= pf.raise) fk_raise(row, pair, i, level, grave);
+    }
     if (d->feat == RX_ORBS || d->feat == RX_ONE_EACH) {
         const uint16_t orb = (uint16_t)fd_orb_of(card, i);
         memset(row + RD_BAG, 0, 16);
@@ -201,7 +269,7 @@ static void fd_begin(const RushDare *d) {
     if (d->feat == RX_TRADE) { pf.lends = 1; pf.side[0][0] = pd.trade[0]; pf.side[1][0] = pd.trade[1]; }
     if (d->feat == RX_HEIRS || d->feat == RX_LEGENDS) { pf.lends = 1; pl_deal(d->feat == RX_LEGENDS ? 3 : 0, rush.battle.foes); }
     if (d->feat == RX_MIRROR || d->feat == RX_GONE || d->feat == RX_DEAD || d->feat == RX_STRANGERS) pf.lends = 1;
-    if (d->feat == RX_GONE) { const unsigned here = rr.on ? min(min(fd_rivals(), 3u), rr_room()) : 0; pf.raise = min(3 - here, min(fk_dead(), rush.battle.foes - 1u)); }
+    if (d->feat == RX_GONE) fd_reunion(NULL, 0);
     if (d->feat == RX_ONE_EACH) lo_lend(&rush.battle);
     if (!rr.on) return;
     if (d->feat == RX_GRUDGE || d->feat == RX_GRUDGES) {
@@ -210,12 +278,8 @@ static void fd_begin(const RushDare *d) {
         rv_rules.extras = d->feat == RX_GRUDGE ? 1 : 2;
         rv_rules.doubleChance = d->feat == RX_GRUDGE ? 0 : 100;
     } else if (d->feat == RX_GONE) {
-        rv_rules.story = rv_rules.scaled = rv_rules.random = rv_rules.returnChance = rv_rules.companion = 100;
+        rv_rules.story = rv_rules.scaled = rv_rules.random = rv_rules.companion = 100;
         rv_rules.rest = rv_rules.gap = rv_solo = 0;
-        rv_rules.extras = 3 - pf.raise;
-        rv_rules.doubleChance = rv_rules.extras > 1 ? 100 : 0;
-        rv_rules.thirdChance = rv_rules.extras > 2 ? 100 : 0;
-        if (!rv_rules.extras) rv_rules.returnChance = 0;
     } else if (fd_alone(d)) rv_rules.extras = rv_rules.returnChance = 0;
 }
 

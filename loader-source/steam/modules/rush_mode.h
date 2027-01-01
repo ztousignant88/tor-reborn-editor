@@ -633,11 +633,13 @@ static unsigned rush_sent_level(uint8_t *scene) {
 }
 static int ro_ordinary(const RushCard *card, unsigned i, const uint8_t *row);
 static void rush_outfit(uint8_t *rows, const RushCard *card, unsigned level, unsigned count);
+static void fd_reunion(const uint8_t (*party)[2], unsigned come);
 /* room: rows there are. Returns how many were written. */
 static unsigned rush_fill(uint8_t *rows, uint8_t *pairs, const RushCard *card, const uint8_t *scene, unsigned room) {
     const RushStart *st = rush_data.starts + card->start;
     uint8_t party[12][2];
     const unsigned come = ry_party(scene, card, party);
+    if (scene && card == &rush.battle) fd_reunion((const uint8_t (*)[2])party, come);
     unsigned level = rush_sent ? rush_sent : 1;
     for (unsigned i = 0; i < RUSH_PLACES && !rush_sent; ++i) if (mm_base[RUSH_ARMY + i * RUSH_SOLDIER]) level = max(level, (unsigned)mm_base[RUSH_ARMY + i * RUSH_SOLDIER + 0x8a]);
     for (unsigned i = 0; i < card->foes; ++i) {

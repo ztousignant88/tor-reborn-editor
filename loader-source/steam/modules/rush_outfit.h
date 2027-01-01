@@ -11,7 +11,7 @@ static int ro_ordinary(const RushCard *card, unsigned i, const uint8_t *row) {
     const RushFoe *f = rush_data.foes + card->foe_row[i];
     if (row[6] != f->job || re_u16(row+2) != re_u16(f->row+2)) return 0;
     if (pf.on && (pf.on->feat == RX_SMITH || pf.on->feat == RX_PAIRED ||
-        pf.on->feat == RX_DEAD || (pf.on->feat == RX_GONE && i && i <= pf.raise))) return 0;
+        pf.on->feat == RX_DEAD || (pf.on->feat == RX_GONE && pf.called[i][0]))) return 0;
     return 1;
 }
 static unsigned ro_wide(unsigned level) {
@@ -199,13 +199,16 @@ static void ro_award(uint8_t *rows, RoTicket *tickets, uint32_t seed) {
     }
 }
 static void rush_outfit(uint8_t *rows, const RushCard *card, unsigned level, unsigned count) {
-    if (!level || level > 50 || card->foes > RUSH_FOES || (level < 28 && !(ee_options & ~EE_FORCE_CREST))) return;
+    const int twins = rk_is(RX_SHADOW);
+    if (!level || level > 50 || card->foes > RUSH_FOES || (!twins && level < 28 && !(ee_options & ~EE_FORCE_CREST))) return;
     const EsTable gear = es_table(EE_EQUIPMENT_TABLE,152), jobs = es_table(EE_CLASS_TABLE,0x61);
     if (!gear.rows || gear.count <= EE_CREST_ID || gear.stride != 152 || !jobs.rows) return;
     const uint32_t seed = ro_seed(card);
     RoTicket tickets[RO_ITEMS] = {0};
+    uint32_t copy = 0;
     for (unsigned i = 0; i < min(count,(unsigned)card->foes); ++i) {
         uint8_t *row = rows+196*i;
+        if ((copy >> i) & 1u) continue;
         if (!ro_ordinary(card,i,row)) continue;
         const uint32_t unit = ro_mix(seed ^ (i+1)*0x27d4eb2du);
         uint32_t rng = unit;
@@ -248,7 +251,12 @@ static void rush_outfit(uint8_t *rows, const RushCard *card, unsigned level, uns
             changed |= id != old;
         }
         if (level == 50) ro_offer(tickets,&w,i,open);
-        if (!changed && level < 50 && !(ee_options & ~EE_FORCE_CREST)) continue;
+        /* A real shadow is marked by fd_dress. Even at low levels freeze
+         * the native roll once so Reborn cannot reroll the second weapon. */
+        if (twins && !(i & 1) && i+1 < min(count,(unsigned)card->foes) &&
+            pf.called[i+1][0] && card->foe_row[i] == card->foe_row[i+1])
+            copy |= 1u << (i+1);
+        else if (!changed && level < 50 && !(ee_options & ~EE_FORCE_CREST)) continue;
         /* As for player copies, turn off gear autoload once resolved. Leave
          * authored locks and both drop bytes of every item exactly as given. */
         row[0x1c] = 0;
@@ -259,6 +267,14 @@ static void rush_outfit(uint8_t *rows, const RushCard *card, unsigned level, uns
         }
     }
     if (level == 50) ro_award(rows,tickets,seed);
+    /* A pair enters the special gear draws once. Copy the final item IDs
+     * only. Each actor keeps its own drops, position, facing and artwork. */
+    for (unsigned i = 1; copy && i < card->foes; i += 2) if ((copy >> i) & 1u) {
+        uint8_t *shadow = rows + 196*i;
+        shadow[0x1c] = 0;
+        for (unsigned s = 0; s < 7; ++s)
+            memcpy(shadow+RD_GEAR+4*s, shadow-196+RD_GEAR+4*s, 2);
+    }
 }
 #endif
 
