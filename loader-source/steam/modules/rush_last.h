@@ -14,7 +14,7 @@
 #define RUSH_LAST_H
 enum { LE_SPELLS = 480, LE_HP = 1, LE_MP = 2, LE_SPELL = 34, LE_PRICE = 0x475804, LE_HIDES = 0x23, LE_SHOWS = 0x19,
        LE_WAIT = 0x144, LE_HURT = 30, LE_UNDEAD = 0x20, LE_STILLED = 2,
-       LE_ASLEEP = 4, LE_DRAGON = 27, LE_DRAGONS = 9, LE_ENDLESS = 200, LE_WAVES = 8, LE_GUARD = 10,
+       LE_ASLEEP = 4, LE_NEUTRAL = 4, LE_DRAGON = 27, LE_DRAGONS = 9, LE_ENDLESS = 200, LE_WAVES = 8, LE_GUARD = 10,
        LE_BURST = 121, LE_LOAD = 60, LE_HIT = 14, LE_NEXT = 44, LE_LONG = 110, LE_ROOM = 6 };
 
 static unsigned le_dead(void);
@@ -315,7 +315,11 @@ static uint8_t *le_third(uint8_t *pool) {
 static void le_doze(uint8_t *pool, int first, int stays) {
     uint8_t *u = le_third(pool);
     const unsigned hp = u ? rv_u16(u + 0x148) : 0;
-    if (first) { pf.dragon = hp ? 1 : 0; pf.dragon_hp = hp; }
+    if (first) {
+        pf.dragon = hp ? 1 : 0; pf.dragon_hp = hp;
+        /* The previous attempt may have woken the dragon and turned its side hostile. */
+        if (hp && stays) le_order(0x1b, LE_NEUTRAL);
+    }
     if (pf.dragon != 1) return;
     if (hp >= pf.dragon_hp && stays) {
         pf.dragon_hp = hp;
@@ -352,7 +356,7 @@ static void le_prepare(uint8_t *row, const RushCard *card) {
     const RushDare *d = rush_run() ? rush_dare(pd.sworn) : NULL;
     ev_prepare(row, card);
     if (!d) return;
-    if (d->feat == RX_SLEEPER) { row[0x13] = 1; row[0x15] = 0; row[0x1b] = 4; }
+    if (d->feat == RX_SLEEPER) { row[0x13] = 1; row[0x15] = 0; row[0x1b] = LE_NEUTRAL; }
     if (d->feat == RX_GATE) { row[0x14] = LE_ENDLESS; row[0xd4] = 0; row[0xd5] = 1; le_doors(row, card); }
 }
 /* More rows behind the enemies of the card. Returns how many there are now. */

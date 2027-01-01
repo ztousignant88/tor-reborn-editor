@@ -176,6 +176,19 @@ export const source = {
   async leftoverLoader() {
     return (await (await check(await fetch('/api/backups', { headers: HEADERS }))).json()).loader ?? [];
   },
+  /** The standalone mod somebody extracted beside the game: { name, version } or null. */
+  async standaloneInstalled() {
+    return (await (await check(await fetch('/api/backups', { headers: HEADERS }))).json()).standalone ?? null;
+  },
+  /** Opens the ZIP of a standalone project (or the mod beside the game, without a file) as a project: { project, about, files, again }. */
+  async standaloneOpen(file = null) {
+    return (await check(await fetch('/api/standalone/open', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/octet-stream' }, body: file ?? '' }))).json();
+  },
+  /** Move it out of the game's way (returns the folder), or put it back from there. */
+  async standaloneSwitch(on, folder) {
+    const res = await fetch(`/api/standalone/${on ? 'on' : 'off'}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ folder }) });
+    return (await (await check(res)).json()).folder;
+  },
   async restore() {
     return (await check(await fetch('/api/restore', { method: 'POST', headers: HEADERS }))).json();
   },

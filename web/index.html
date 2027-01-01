@@ -35,9 +35,12 @@
           <button role="menuitem" data-act="new">New project…</button>
           <button role="menuitem" data-act="save">Save project</button>
           <button role="menuitem" data-act="saveas">Save project as…</button>
-          <button role="menuitem" data-act="merge" disabled>Merge Projects…</button>
           <button role="menuitem" data-act="load">Load project…</button>
+          <button role="menuitem" data-act="merge" disabled>Merge Projects…</button>
+          <button role="menuitem" data-act="opensa">Open a standalone project…</button>
+          <button role="menuitem" data-act="addsa" disabled>Add a standalone project…</button>
           <button role="menuitem" data-act="apply">Apply project to the game…</button>
+          <button role="menuitem" data-act="standalone">Build Standalone Project…</button>
           <hr>
           <button role="menuitem" id="art-open">Art importer/exporter…</button>
           <button role="menuitem" id="save-editor-open">Save Editor…</button>
@@ -71,6 +74,7 @@
         </div>
       </div>
     </div>
+    <div id="standalone-notice" class="standalone-notice" role="status" hidden></div>
   </header>
 
   <dialog id="world-map" class="project-dialog world-map-dialog" aria-labelledby="world-map-title">

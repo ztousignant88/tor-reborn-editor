@@ -172,7 +172,7 @@ static void pd_clear(void) {
 /* rush_quick.h: a battle that a save can take along. */
 static size_t qs_append(uint8_t *base, size_t length, size_t capacity, int suspended);
 static void qs_load(const uint8_t *data, size_t size);
-static int qs_turn(uint8_t *battle), qs_picked(void);
+static int qs_pending(void), qs_turn(uint8_t *battle), qs_picked(void);
 static size_t pd_save(uint8_t *base, size_t length, size_t capacity) {
     const uint32_t data = sizeof pd + 12, head[4] = {PD_TAG, data + 4, PD_FOOT, 0};
     if (!rush_saves || !rush_run() || length < 80 || length > capacity || capacity - length < data + 20) return length;
@@ -215,7 +215,11 @@ static void pd_load(const uint8_t *data, size_t size) {
     for (unsigned k = 0; k < PD_GOODS; ++k) if (!pd.goods[k].item || pd.goods[k].item >= 2000 || !pd.goods[k].count) { pd.goods[k].item = 0; pd.goods[k].count = 0; }
     if (!rush_dare(pd.due) || ((pd.set == PS_PICK || pd.set == PS_BOTH) && !rush_trait(pd.pick[0])) || (pd.set == PS_ALL && !rush_dare(pd.due)->list[0]) || (pd.set == PS_GOODS && !pd.goods[0].item)) pd.due = 0;
     for (unsigned k = 0; k < RD_RANKS; ++k) if (!rush_dare(pd.offer[k])) pd.offer_at = 0;
-    if (was && rush.phase) pf.on = rush_dare(pd.sworn);                  /* read in the middle of a battle: the same one again */
+    if (was && rush.phase) {
+        pf.on = rush_dare(pd.sworn);
+        /* A suspended battle has its own saved counters, restored by qs_resume. */
+        if (pf.on == was && !qs_pending()) fd_countdown(was, 1);
+    }
     if (!pf.on || pf.on->feat != RX_UNDEAD) le_keep.on = 0;
     le_same();
     unsigned worn = 0;

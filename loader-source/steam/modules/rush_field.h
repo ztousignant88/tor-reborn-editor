@@ -259,9 +259,21 @@ static void fd_dress(uint8_t *row, uint8_t *pair, unsigned i, const RushCard *ca
     }
 }
 static int fd_copies(void) { return pf.on && pf.on->feat == RX_MIRROR; }
+/* Restart Battle keeps the card. Reset only its clock, without dealing traits or lending equipment again. */
+static void fd_countdown(const RushDare *d, int restart) {
+    const unsigned start = d->feat == RX_MELT ? FD_PIECES : d->feat == RX_GATE ? LE_ROUNDS : d->feat == RX_SLEEPER ? LE_NIGHT : 0;
+    if (restart && !start) return;
+    pf.pieces = start;
+    pf.turns = pf.last = 0;
+    if (restart) {
+        AcquireSRWLockExclusive(&rush_lock);
+        if (rush.ui.hall.tell == d->number) rush.ui.hall.tell = 0;
+        ReleaseSRWLockExclusive(&rush_lock);
+    }
+}
 static void fd_begin(const RushDare *d) {
-    pf.pieces = d->feat == RX_MELT ? FD_PIECES : d->feat == RX_GATE ? LE_ROUNDS : d->feat == RX_SLEEPER ? LE_NIGHT : 0;
-    pf.turns = pf.last = pf.orbs = pf.came_n = pf.general = 0;
+    fd_countdown(d, 0);
+    pf.orbs = pf.came_n = pf.general = 0;
     pf.near_ = 0;
     memset(pf.orb, 0, sizeof pf.orb);
     memset(pf.came, 0, sizeof pf.came);

@@ -8,6 +8,7 @@
 #include <wchar.h>
 #include "speed_rules.h"
 #include "fingerprints.h"
+#include "standalone/standalone.h"
 
 static unsigned char *mm_base;
 static wchar_t mm_log_path[32768];
@@ -356,6 +357,8 @@ static DWORD WINAPI mm_initialize(void *module){
     wchar_t *slash=wcsrchr(mm_log_path,L'\\');if(!slash)return 0;wcscpy(slash+1,L"menu-mods.log");mm_new_log();
     GetModuleFileNameW(0,exe,32768);wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"Tactics Ogre Reborn.exe");if(_wcsicmp(exe,config)){mm_log("Disabled: runtime must be beside Tactics Ogre Reborn.exe.\r\n");return 0;}
     mm_base=(unsigned char*)GetModuleHandleW(0);IMAGE_NT_HEADERS64 *nt=(void*)(mm_base+((IMAGE_DOS_HEADER*)mm_base)->e_lfanew);
+    if(standalone_begin()!=STANDALONE_NONE)mm_log(standalone_note());
+    if(standalone_begin()==STANDALONE_FAILED)return 0; /* the player has seen why */
     if(nt->FileHeader.TimeDateStamp!=MM_TIMESTAMP||nt->OptionalHeader.SizeOfImage!=MM_IMAGE_SIZE){
         mm_log("Disabled: unsupported game version.\r\n");
         wcscpy(config,mm_log_path);slash=wcsrchr(config,L'\\');wcscpy(slash+1,L"menu-mods.ini");
@@ -552,6 +555,7 @@ static HINSTANCE steam_runtime_module;
 static INIT_ONCE steam_runtime_once=INIT_ONCE_STATIC_INIT;
 static BOOL CALLBACK steam_initialize(PINIT_ONCE once, PVOID unused, PVOID *context){
     (void)once; (void)unused; (void)context;
+    standalone_begin(); /* from here on its folder stands in for the game's, see standalone.h */
     mm_initialize(steam_runtime_module);
     return TRUE;
 }
@@ -560,6 +564,7 @@ BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved){
     if(reason==DLL_PROCESS_ATTACH){
         DisableThreadLibraryCalls(module);
         steam_runtime_module=module;
+        standalone_attach(module);
     }
     return TRUE;
 }

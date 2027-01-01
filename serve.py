@@ -20,6 +20,7 @@ import argparse
 from backend import art_registry
 from backend import icon_import
 from backend.apply_progress import ApplyProgress
+from backend.standalone import credits as standalone_credits, installed as standalone_installed, opening as standalone_opening, server as standalone
 from backend import project_merge
 from backend import ai_validation
 from backend import ai_choices_data
@@ -332,6 +333,8 @@ class Handler(SimpleHTTPRequestHandler):
                     "dorgaluaXLFixVersion": 1,
                     "projectMergeVersion": 1,
                     "applyProgressVersion": 1,
+                    "standaloneVersion": 2,
+                    "standaloneMod": standalone_installed.found(self.config),
                     "specialClassChangeVersion": 2,
                     "specialClassChangeEnabled": menu_options["specialClassChange"],
                     "weaponModsVersion": 2,
@@ -372,6 +375,10 @@ class Handler(SimpleHTTPRequestHandler):
                 })
             if route == "/api/project/apply-status":
                 return self._json(self.config.apply_progress.status(self._query().get("id")))
+            if route == "/api/standalone":
+                return self._json(self.config.standalone.details(self._query().get("project")))
+            if route == "/api/standalone/status":
+                return self._json(self.config.standalone.status(self._query().get("id")))
             if route == "/api/menu-mods":
                 return self._json(menu_runtime.info(self.config))
             if route == "/api/project/export-class-change":
@@ -398,7 +405,9 @@ class Handler(SimpleHTTPRequestHandler):
             if route == "/api/map":
                 return self._map_read()
             if route == "/api/backups":
-                return self._json({"files": self._backed_up_files(), "loader": menu_runtime.unrecorded(self.config)})
+                mod = standalone_installed.found(self.config)
+                return self._json({"files": self._backed_up_files(), "standalone": mod,
+                                   "loader": [] if mod else menu_runtime.unrecorded(self.config)})
             if route == "/api/projects":
                 return self._projects()
             if route == "/api/project/characters":
@@ -427,6 +436,25 @@ class Handler(SimpleHTTPRequestHandler):
                 return save_editor.choose_folder(self, _atomic_replace)
             if self.config.read_only:
                 return self._error(HTTPStatus.FORBIDDEN, "server started with --readonly")
+            if route == "/api/standalone/build":
+                body = self._body()
+                return self._json({"id": self.config.standalone.start(body.get("project"), body.get("fields"))})
+            if route == "/api/standalone/open":
+                length = int(self.headers.get("Content-Length", "0"))
+                if length > standalone_opening.MOST:
+                    raise ValueError("This file is too large for a standalone project.")
+                data = self.rfile.read(length) or standalone_installed.data(self.config)
+                with self.config.write_lock:
+                    return self._json(standalone_opening.open_project(self.config, data, menu_runtime, _now, _atomic_replace))
+            if route in ("/api/standalone/off", "/api/standalone/on"):
+                body = self._body()
+                with self.config.write_lock:
+                    folder = (standalone_installed.switch_off(self.config) if route.endswith("off")
+                              else standalone_installed.switch_on(self.config, body.get("folder")))
+                return self._json({"folder": folder})
+            if route in ("/api/standalone/cancel", "/api/standalone/reveal"):
+                getattr(self.config.standalone, route.rsplit("/", 1)[1])(self._body().get("id"))
+                return self._json({"ok": True})
             if route == "/api/world-map":
                 return self._world_map(save=True)
             if route == "/api/map-backdrops":
@@ -517,7 +545,8 @@ class Handler(SimpleHTTPRequestHandler):
         except FileNotFoundError as e:
             return self._error(HTTPStatus.NOT_FOUND, str(e))
         except (OSError, ValueError) as e:
-            if (route in (save_editor.API + "slot", save_editor.API + "folder", "/api/world-map", "/api/map-backdrops") or route.startswith(versus.API)) and isinstance(e, ValueError):
+            if (route in (save_editor.API + "slot", save_editor.API + "folder", "/api/world-map", "/api/map-backdrops")
+                    or route.startswith((versus.API, "/api/standalone/"))) and isinstance(e, ValueError):
                 return self._error(HTTPStatus.UNPROCESSABLE_ENTITY, str(e))
             return self._error(HTTPStatus.INTERNAL_SERVER_ERROR, str(e))
 
@@ -1352,6 +1381,8 @@ class Handler(SimpleHTTPRequestHandler):
                 meta["files"] = current_meta.get("files", {})
                 if "editor" in current_meta:
                     meta["editor"] = current_meta["editor"]
+                if current_meta.get(standalone_credits.KEY):
+                    meta[standalone_credits.KEY] = current_meta[standalone_credits.KEY]
                 for rel in meta["files"]:
                     (d / "files" / rel).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src / "files" / rel, d / "files" / rel)
@@ -1579,7 +1610,12 @@ class Handler(SimpleHTTPRequestHandler):
                     read(rel)
                 except FileNotFoundError:
                     continue
-                raise ValueError('An overworld encounter needs this path, which the project already uses: ' + rel)
+                titles = [menu_runtime.LABELS[key] for key in battle_encounters.FIGHTS if value[key]
+                          and any(row['path'] == rel for row in battle_encounters.registrations({key: True}))]
+                name = f'The integrated battle “{titles[0]}”' if titles else 'A World Map Event'
+                raise ValueError(f'{name} needs {rel.rsplit("/", 1)[-1]}, which this project already has for something of its own. '
+                                 + ('Turn that battle off in Integrated Mods, or take the file out of the project.' if titles
+                                    else 'Take the file out of the project, or remove the event.'))
             def encounter_input(rel):
                 # Some stock roster filenames have different case on disk.
                 return effective(self.config.rel(self.config.resolve(rel)))
@@ -1774,6 +1810,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _apply_project(self, body, progress):
         name = body.get("name", "")
         with self.config.write_lock:
+            if (mod := standalone_installed.found(self.config)):
+                raise ValueError(f'The standalone mod "{mod["name"]}" is beside the game. Switch it off first, or the game plays it instead of this project.')
             progress(4, "Reading project settings")
             meta = self.config.project(name)
             project_files = meta.get("files", {})
@@ -2042,11 +2080,12 @@ class Handler(SimpleHTTPRequestHandler):
     def _restore(self):
         restored = []
         skipped_saves = set()
-        with self.config.write_lock:
+        with self.config.write_lock, standalone_installed.kept(self.config):
             state = self.config.state()
             notes = class_change.removal_notes(skipped_saves) if (state.get("applied") or {}).get("classChangeFiles") else []
             notes += weapon_mods.removal_notes((state.get("menuRuntime") or {}).get("settings", {}), menu_runtime.settings(), skipped_saves)
-            if notes:
+            # With a standalone mod beside the game, the applied project is not what those saves are played with.
+            if notes and not standalone_installed.found(self.config):
                 raise ValueError(f"{notes[0]}. Use Apply Project to review the save compatibility warnings before removing mods.")
             runtime = menu_runtime.prepare(self.config, menu_runtime.settings())
             files = self._backed_up_files()
@@ -2502,6 +2541,7 @@ def main():
     Handler.config = EditorConfig(data_root, backup_root, project_root, args.readonly,
                                   args.saves.resolve() if args.saves is not None else None)
     save_editor.attach(Handler.config)
+    Handler.config.standalone = standalone.Builds(Handler.config)
     # If the port is taken (another editor, maybe a read-only one), use the next free one
     # rather than leaving the browser to open whatever is already listening there.
     server = None

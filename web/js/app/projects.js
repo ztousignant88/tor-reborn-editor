@@ -9,6 +9,7 @@
 import { source } from '../game/source.js';
 import { mergeProjects } from './projectmerge.js';
 import { runProjectApply } from './projectapply.js';
+import { buildStandalone, openStandalone, standaloneNotice, switchOffStandalone } from './standalone.js';
 import { uiText } from '../ui/interface-language.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,6 +46,11 @@ export class Projects {
     const merge = document.querySelector('#files-menu [data-act="merge"]');
     merge.disabled = !info?.projectMergeVersion || !info.project || info.readOnly;
     merge.title = !info?.projectMergeVersion ? 'Restart the editor to merge projects' : !info.project ? 'Open the starting project' : '';
+    const add = document.querySelector('#files-menu [data-act="addsa"]');
+    add.disabled = merge.disabled;
+    add.title = merge.disabled ? merge.title.replace('Open the starting project', 'Open the project you want to add it to') : '';
+    standaloneNotice(document.querySelector('#standalone-notice'), info, {
+      restore: () => this.ctx.restore(), refresh: () => this.ctx.refreshInfo(), toast: this.ctx.toast });
   }
 
   async run(act) {
@@ -54,7 +60,10 @@ export class Projects {
     if (act === 'saveas') return this.saveAs();
     if (act === 'load') return this.load();
     if (act === 'merge') return this.merge();
+    if (act === 'opensa') return this.openStandalone();
+    if (act === 'addsa') return this.addStandalone();
     if (act === 'apply') return this.apply();
+    if (act === 'standalone') return this.standalone();
     if (act === 'restore') return this.ctx.restore();
   }
 
@@ -99,20 +108,55 @@ export class Projects {
     this.ctx.toast(`Saved as "${name}"${r.files.length ? ` (${plural(r.files.length, 'file')} carried over)` : ''}${saved ? '' : ', but the unsaved changes were not saved'}. Saves now go into it.`, !saved);
   }
 
+  /** False when the open project still has changes that were not saved. */
+  async savedForMerge() {
+    if (!this.ctx.pending().total) return true;
+    return confirm('Save changes to the open project before merging?') && !!(await this.ctx.save({ quiet: true }));
+  }
+
   async merge() {
     const current = this.open;
-    if (!current) return;
-    if (this.ctx.pending().total) {
-      if (!confirm('Save changes to the open project before merging?')) return;
-      if (!(await this.ctx.save({ quiet: true }))) return;
-    }
+    if (!current || !(await this.savedForMerge())) return;
     const incoming = await this.pick({ title: 'Choose a project to merge', ok: 'Compare', exclude: current,
       hint: `Review changes from another saved project and save the result as a new project based on “${current}”.` });
-    if (!incoming) return;
-    const result = await mergeProjects(current, incoming);
-    if (!result) return;
+    if (incoming) await this.mergeWith(incoming);
+  }
+
+  async mergeWith(incoming) {
+    const result = await mergeProjects(this.open, incoming);
+    if (!result) return false;
     await source.project('open', { name: result });
     this.reload(`Merged project “${result}” is open.`);
+    return true;
+  }
+
+  /** The ZIP of a standalone project becomes a project of its own. */
+  async openStandalone() {
+    if (this.outdated()) return;
+    const opened = await openStandalone({ title: 'Open a standalone project',
+      hint: 'Opens the ZIP of a mod made with TO:R Editor as a new project. Then you can look at it, change it and build your own version. Its author is named in the read me.' });
+    if (!opened) return;
+    const what = `“${opened.project}”${opened.about.author ? ` by ${opened.about.author}` : ''}`;
+    if (this.ctx.pending().total && !confirm(`${what} is in your projects now. Load it? Unsaved changes will be dropped.`)) return;
+    await source.project('open', { name: opened.project });
+    this.reload(`${what} is open.`);
+  }
+
+  /** The same, and then into the open project: one step for the user. */
+  async addStandalone() {
+    const current = this.open;
+    if (this.outdated() || !current || !(await this.savedForMerge())) return;
+    const opened = await openStandalone({ title: 'Add a standalone project',
+      hint: `Adds a mod made with TO:R Editor to “${current}”. You get a new project with both; “${current}” stays as it is. Its author is named in the read me.` });
+    if (!opened) return;
+    if (await this.mergeWith(opened.project)) return;
+    this.ctx.toast(`Nothing was added. “${opened.project}” is in your projects now, for Merge Projects.`);
+  }
+
+  outdated() {
+    if (this.ctx.info()?.standaloneVersion >= 2) return false;
+    this.ctx.toast('Restart the editor to open standalone projects.', true);
+    return true;
   }
 
   async load() {
@@ -149,6 +193,20 @@ export class Projects {
       this.ctx.setStatus('Apply stopped to look at the cutscenes. Nothing was applied.');
       return;
     }
+    const off = await switchOffStandalone(`apply "${pick}"`, 'your project');
+    if (off === null) return stopped('a standalone mod is in the game. Nothing was changed.');
+    let done = false;
+    try {
+      done = await this.applyNow(pick, revertOthers, stopped);
+    } finally {
+      if (off && !done) {
+        await source.standaloneSwitch(true, off).catch((err) => this.ctx.toast(`The standalone mod is still switched off. It is in the folder "${off}" beside the game. ${err.message}`, true));
+      }
+    }
+  }
+
+  /** The second half of Apply: preview, questions, writing. True when the project is in the game. */
+  async applyNow(pick, revertOthers, stopped) {
     this.ctx.setStatus(`Preparing to apply "${pick}"…`);
     const request = this.ctx.info().applyProgressVersion ? runProjectApply : body => source.project('apply', body);
     let plan = await request({ name: pick, dryRun: true, revertOthers });
@@ -172,8 +230,8 @@ export class Projects {
     // A loader taken over from an earlier install still needs this Apply to record it.
     if (!write.length && !others.length && !runtimeFiles.length && !plan.runtime?.adopted?.length) {
       const same = `Everything in "${pick}" is already in the game.`;
-      if (restoredFirst) return this.reload(`Original game files restored. ${same}`);
-      this.ctx.setStatus(same); this.ctx.toast(same); return;
+      if (restoredFirst) { this.reload(`Original game files restored. ${same}`); return true; }
+      this.ctx.setStatus(same); this.ctx.toast(same); return true;
     }
     const text = [
       `Apply "${pick}" to the game in:\n${this.ctx.info().dataRoot}`,
@@ -200,6 +258,22 @@ export class Projects {
     this.ctx.setStatus(message);
     if (this.ctx.pending().total) this.ctx.toast(`${message} Reload the editor before editing those files.`);
     else this.reload(message);
+    return true;
+  }
+
+  /** A project as one ZIP for other players. The open project, or one from the list. */
+  async standalone() {
+    if (!this.ctx.info()?.standaloneVersion) { this.ctx.toast('Restart the editor to build standalone projects.', true); return; }
+    const saving = this.ctx.finishSave();
+    if (saving && !(await saving)) return;
+    const name = this.open ?? await this.pick({ title: 'Build Standalone Project', ok: 'Next…', hint: 'Choose the project you want to share.' });
+    if (!name) return;
+    if (name === this.open && this.ctx.pending().total
+        && confirm(`"${name}" has unsaved changes. Save them into the project first?\n\nOK: save, then build. Cancel: build what was saved last.`)
+        && !(await this.ctx.save({ quiet: true }))) return;
+    if (name === this.open && !(await this.ctx.checkScenes(name, 'Build'))) { this.ctx.setStatus('Stopped to look at the cutscenes. No ZIP was made.'); return; }
+    this.ctx.setStatus('');
+    await buildStandalone(name);
   }
 
   /**

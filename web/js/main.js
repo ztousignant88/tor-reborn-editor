@@ -26,6 +26,7 @@ import { ALLY_TEAM, STAGE_SIDES, battleDataFile, battleDataSaved, changeStageCou
 import { saveDataFiles, SaveCancelled } from './app/savefiles.js';
 import { setHidePspFields, setHideUnknown, settings } from './app/settings.js';
 import { Projects } from './app/projects.js';
+import { switchOffStandalone } from './app/standalone.js';
 import { renderPreferences,setRenderPreferences } from './ui/renderpreferences.js';
 import {genericRoster,makeGeneric} from './game/genericroster.js';
 import {installCharacterPickers} from './ui/characterpickers.js';
@@ -1276,6 +1277,11 @@ async function savePending({ quiet = false } = {}) {
     ? `Save ${what} into the project "${project}"?\n\nThe game doesn't change until you apply the project (Files > Apply project to the game).`
     : `Write ${what} and update FileTable.bin in:\n${state.info.dataRoot}\n\nOriginals are backed up the first time a file is changed. (To keep edits apart from the game, use Files > New project or Save project as.)`);
   if (!ok) return false;
+  let switchedOff = '';
+  if (!project) {
+    switchedOff = await switchOffStandalone('save to the game', 'what you save').catch(err => { toast(err.message, true); return null; });
+    if (switchedOff === null) return false;
+  }
   try {
     $('#save').disabled = true;
     setStatus('Saving…');
@@ -1307,6 +1313,7 @@ async function savePending({ quiet = false } = {}) {
     toast(!saved.length ? (notes.length?notes.join(' '):'Nothing to save: everything is as it was.')
       : project ? `Saved ${saved.length} file${saved.length > 1 ? 's' : ''} into the project "${project}".${notes.length ? ` ${notes.join('; ')}.` : ''}`
       : `Saved ${saved.length} file${saved.length > 1 ? 's' : ''} and updated FileTable.bin.${notes.length ? ` ${notes.join('; ')}.` : ''}`);
+    if (switchedOff) { switchedOff = ''; await projects.ctx.refreshInfo(); }     // saved: the mod stays off
     setStatus(`Saved ${saved.length?saved.join(', '):'editor settings'}${project ? ` into ${project}` : ''}`);
     state.editedFiles = await editedFiles();
     if (!quiet && dataEditor?.refreshIntegratedContent) {
@@ -1319,6 +1326,7 @@ async function savePending({ quiet = false } = {}) {
     renderBattleList();
     return true;
   } catch (err) {
+    if (switchedOff) await source.standaloneSwitch(true, switchedOff).catch(() => {});
     if (err instanceof SaveCancelled) {
       setStatus(err.message);
       return false;
@@ -1334,10 +1342,11 @@ async function restore() {
   const files = await source.backups();
   const loader = await source.leftoverLoader();
   if (!files.length && !loader.length) { toast('No backups yet: nothing has been changed by the editor.'); return; }
+  const standalone = await source.standaloneInstalled();
   const leftover = loader.length ? `Remove the menu loader an earlier editor install left beside the game (this editor folder has no record of it):\n${loader.join(', ')}\n\nThat install's changes to game files can only be put back from its backups. If some stay, use Steam: right-click Tactics Ogre: Reborn → Properties → Installed Files → Verify integrity of game files.` : '';
   const ok = confirm([
     files.length ? `Restore ${files.length} original file${files.length > 1 ? 's' : ''} from the editor's backups?\n\n${files.slice(0, 12).join('\n')}${files.length > 12 ? '\n…' : ''}` : '',
-    leftover, 'Unsaved edits will be discarded.',
+    leftover, standalone ? `The standalone mod "${standalone.name}" stays in the game.` : '', 'Unsaved edits will be discarded.',
   ].filter(Boolean).join('\n\n'));
   if (!ok) return;
   const { restored, runtimeFiles, skippedSaves } = await source.restore();
@@ -1361,7 +1370,7 @@ const projects = new Projects({
   pending: () => pendingChanges(),
   save, finishSave: () => saveInProgress, restore,
   // A check that fails must not keep anyone from applying.
-  checkScenes: (project) => sceneCheck.beforeApply(project).catch((err) => { console.error(err); return true; }),
+  checkScenes: (project, what) => sceneCheck.beforeApply(project, what).catch((err) => { console.error(err); return true; }),
   leave: () => { leaving = true; },
   closeMenu: () => showMenu('files', false),
   toast, setStatus,

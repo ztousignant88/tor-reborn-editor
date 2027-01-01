@@ -1,178 +1,179 @@
+// The merge window: two projects become a new one. Whatever only one of them changes is simply taken;
+// here somebody only decides what both change. The questions come in groups (Equipment, Battles, Story …),
+// each with the two values side by side.
+
 import { source } from '../game/source.js';
 
-const esc = value => String(value).replace(/[&<>"']/g, char => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[char]));
-const labels = { current: 'Keep current', incoming: 'Use incoming', both: 'Keep both' };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export async function mergeProjects(current, incoming) {
-  const { projects } = await source.projects();
-  const occupied = new Set(projects.map(project => project.name.toLowerCase()));
-  const base = `Merged - ${current}`;
-  let suggestion = base.slice(0, 60).trimEnd();
-  for (let number = 2; occupied.has(suggestion.toLowerCase()); number++) {
-    const suffix = ` ${number}`;
-    suggestion = base.slice(0, 60 - suffix.length).trimEnd() + suffix;
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value !== false && value != null) node.setAttribute(key, value === true ? '' : value);
   }
-  const dialog = document.createElement('dialog');
-  dialog.className = 'project-dialog merge-dialog';
-  dialog.setAttribute('aria-labelledby', 'merge-title');
-  dialog.innerHTML = `<form method="dialog">
-    <h2 id="merge-title">Merge Projects</h2>
-    <p class="hint"><b>${esc(current)}</b> receives changes from <b>${esc(incoming)}</b> in a new project.</p>
-    <label class="merge-name">Merged project name <input name="project-name" maxlength="60" required value="${esc(suggestion)}"></label>
-    <p data-merge-status class="hint" role="status"></p>
-    <div class="merge-bulk" hidden>
-      <button type="button" class="ghost" data-merge-fill="current">Keep current for unresolved conflicts</button>
-      <button type="button" class="ghost" data-merge-fill="incoming">Use incoming for unresolved conflicts</button>
-    </div>
-    <div class="merge-review" data-merge-review></div>
-    <div class="pd-actions">
-      <button type="button" class="ghost" data-merge-cancel>Cancel</button>
-      <button type="button" data-merge-preview>Review merge</button>
-      <button type="submit" class="primary" data-merge-create disabled>Create merged project</button>
-    </div>
-  </form>`;
-  document.body.append(dialog);
-  const $ = selector => dialog.querySelector(selector);
-  const name = $('[name="project-name"]');
-  const status = $('[data-merge-status]');
-  const review = $('[data-merge-review]');
-  const create = $('[data-merge-create]');
-  const inspect = $('[data-merge-preview]');
-  const cancel = $('[data-merge-cancel]');
+  node.append(...children.flat().filter(child => child != null && child !== false));
+  return node;
+}
+
+/** [[key, rows]] in the order in which the keys first appear. */
+function grouped(rows, key) {
+  const groups = new Map();
+  for (const row of rows) {
+    const name = key(row);
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(row);
+  }
+  return [...groups];
+}
+
+async function freeName(current) {
+  const { projects } = await source.projects();
+  const taken = new Set(projects.map(project => project.name.toLowerCase()));
+  const base = `Merged - ${current}`;
+  let name = base.slice(0, 60).trimEnd();
+  for (let number = 2; taken.has(name.toLowerCase()); number++) {
+    const suffix = ` ${number}`;
+    name = base.slice(0, 60 - suffix.length).trimEnd() + suffix;
+  }
+  return name;
+}
+
+/** Opens the window. Resolves to the name of the new project, or undefined. */
+export async function mergeProjects(current, incoming) {
   const choices = Object.create(null);
-  let plan;
+  const name = el('input', { name: 'project-name', maxlength: 60, required: true, autocomplete: 'off', value: await freeName(current) });
+  const status = el('p', { class: 'hint merge-status', role: 'status' });
+  const review = el('div', { class: 'merge-review' });
+  const cancel = el('button', { type: 'button', class: 'ghost', onclick: () => dialog.close() }, 'Cancel');
+  const create = el('button', { type: 'submit', class: 'primary', disabled: true }, 'Create project');
+  const all = el('div', { class: 'merge-bulk', hidden: true }, el('span', { class: 'hint' }, 'Answer all with'),
+    el('button', { type: 'button', class: 'ghost', onclick: () => answer(plan.conflicts, 'current') }, 'mine'),
+    el('button', { type: 'button', class: 'ghost', onclick: () => answer(plan.conflicts, 'incoming') }, 'theirs'));
+  const form = el('form', { method: 'dialog' }, el('h2', { id: 'merge-title' }, 'Merge Projects'),
+    el('p', { class: 'hint' }, 'Adds ', el('b', {}, incoming), ' to ', el('b', {}, current), ' and saves the result as a new project. Both stay as they are.'),
+    el('label', { class: 'merge-name' }, 'Name of the new project', name), status, all, review,
+    el('div', { class: 'pd-actions' }, cancel, create));
+  const dialog = el('dialog', { class: 'project-dialog merge-dialog', 'aria-labelledby': 'merge-title' }, form);
+  let plan;                                             // the last answer of the server
   let busy = false;
-  let reviewed = false;
+  let settled = false;                                  // plan was made with the choices as they are now
+  let warned = '';                                      // the Apply problem the user has already seen
   let created;
 
-  const updateButtons = () => {
-    inspect.disabled = busy;
-    create.disabled = busy || !reviewed || !!plan?.pending;
-    cancel.disabled = busy;
-    name.disabled = busy;
-    for (const control of dialog.querySelectorAll('[data-merge-choice], [data-merge-fill]')) control.disabled = busy;
-  };
-  const markChanged = () => {
-    reviewed = false;
-    status.textContent = 'Review the selected choices before creating the project.';
-    status.classList.remove('warn');
-    updateButtons();
-  };
+  const open = () => (plan?.conflicts ?? []).filter(row => !choices[row.id]).length;
 
-  function show(result) {
+  function update() {
+    create.disabled = busy || !plan || open() > 0;
+    cancel.disabled = name.disabled = busy;
+    for (const control of dialog.querySelectorAll('.merge-review input, .merge-review button, .merge-bulk button')) control.disabled = busy;
+  }
+
+  function say(text, warn = false) {
+    status.textContent = text;
+    status.classList.toggle('warn', warn);
+  }
+
+  function count() {
+    const left = open(), asked = plan.conflicts.length;
+    say(!asked ? 'Nothing to decide: the two projects change different things.'
+      : left ? `Both projects change the same thing in ${plural(asked, 'place')}. ${left === asked ? 'Choose which one counts.' : `${left} left.`}`
+        : 'Everything is decided.');
+    for (const box of review.querySelectorAll('[data-left]')) {
+      const waiting = box.rows.filter(row => !choices[row.id]).length;
+      box.textContent = waiting ? `${waiting} left` : 'done';
+      box.classList.toggle('done', !waiting);
+    }
+  }
+
+  function answer(rows, side) {
+    for (const row of rows) {
+      choices[row.id] = side;
+      const input = review.querySelector(`input[name="${row.id}"][value="${side}"]`);
+      if (input) input.checked = true;
+    }
+    settled = false;
+    count();
+    update();
+  }
+
+  const both = rows => [['mine', 'current'], ['theirs', 'incoming']].map(([text, side]) =>
+    el('button', { type: 'button', class: 'ghost small', onclick: () => answer(rows, side) }, `all ${text}`));
+
+  function question(row, field) {
+    const labels = { current: 'Mine', incoming: 'Theirs', both: 'Both' };
+    return el('fieldset', { class: 'merge-question' },
+      el('legend', {}, field || 'Which one counts?', row.original !== null && row.original !== '' ? el('span', { class: 'muted' }, ` · in the game: ${row.original}`) : null),
+      row.reason ? el('p', { class: 'hint' }, row.reason) : null,
+      el('div', { class: 'merge-options' }, Object.entries(row.options).map(([side, value]) => el('label', { class: 'merge-option' },
+        el('input', { type: 'radio', name: row.id, value: side, checked: choices[row.id] === side, onchange: () => answer([row], side) }),
+        el('span', {}, el('b', {}, labels[side]), value ? el('span', { class: 'merge-value' }, value) : null)))));
+  }
+
+  function show() {
+    const groups = grouped(plan.conflicts, row => row.location[0]).map(([title, rows]) => {
+      const left = el('span', { class: 'merge-left', 'data-left': true });
+      left.rows = rows;
+      const things = grouped(rows, row => row.location[1] ?? '').map(([thing, parts]) => el('section', { class: 'merge-thing' },
+        thing || parts.length > 1 ? el('div', { class: 'merge-head' }, el('h4', {}, thing), parts.length > 1 ? both(parts) : null) : null,
+        parts.map(row => question(row, row.location.slice(2).join(' · ')))));
+      return el('details', { class: 'merge-group', open: plan.conflicts.length <= 40 || undefined },
+        el('summary', {}, el('span', { class: 'merge-title' }, title), left),
+        rows.length > 1 ? el('div', { class: 'merge-all' }, both(rows)) : null, things);
+    });
+    const listed = (title, rows, note) => rows.length ? el('details', { class: 'merge-more' }, el('summary', {}, title),
+      note ? el('p', { class: 'hint' }, note) : null, el('ul', {}, rows.map(row => el('li', {}, row)))) : null;
+    all.hidden = plan.conflicts.length < 2;
+    review.replaceChildren(...groups, ...[
+      listed(`${plural(plan.renumbered.length, 'new number')}`, plan.renumbered, 'Both projects had used the same free numbers. These moved to other ones; everything that refers to them follows.'),
+      listed(`Integrated mods in the new project (${plan.mods.length})`, plan.mods),
+      listed(`Changed files (${plan.files.length})`, plan.files),
+    ].filter(Boolean));
+    if (groups.length === 1) review.querySelector('details').open = true;
+    count();
+  }
+
+  /** Asks the server. An answer can bring up another question, so this runs again before the project is made. */
+  async function ask({ check, commit } = {}) {
+    const body = { current, incoming, name: name.value.trim(), choices, ...(check && { check }), ...(commit && { commit, token: plan.token }) };
+    const result = await source.project('merge', body);
+    if (commit) { created = result.project; return; }
     plan = result;
-    status.textContent = result.pending
-      ? `${result.pending} conflict${result.pending === 1 ? '' : 's'} to resolve.`
-      : `${result.files.length} project file${result.files.length === 1 ? '' : 's'} ready to merge.`;
-    status.classList.remove('warn');
-    $('.merge-bulk').hidden = !result.pending;
-    const files = result.files.map(path => `<li>${esc(path)}</li>`).join('');
-    const moved = result.renumbered?.length ? `<section class="merge-renumbered"><h3>Given new IDs</h3><p class="hint">These new records clashed with the current project's own new records, so the incoming ones take the next free IDs. Battles, shops, equipment and texts in the incoming changes follow them.</p><ul>${result.renumbered.map(note => `<li>${esc(note)}</li>`).join('')}</ul></section>` : '';
-    const clash = result.conflicts.find(conflict => conflict.location[0] === 'Linked project changes' && /character or art ID/.test(conflict.reason));
-    const copy = clash ? `<section class="merge-copy"><h3>Characters with the same IDs</h3><p class="hint">Both projects made characters with the same sprite, appearance or sheet numbers. Copy the incoming project's characters into <b>${esc(current)}</b> with new numbers first; the merge then leaves them out of the incoming side, so you don't have to keep one project's files whole. Choose <b>Keep current</b> for the character art files it still lists.</p><button type="button" data-merge-copy>Copy characters from ${esc(incoming)} into ${esc(current)}</button></section>` : '';
-    const mods = result.mods.length ? `<p><b>Enabled mods</b> ${esc(result.mods.join(' · '))}</p>` : '';
-    review.innerHTML = copy + moved + result.conflicts.map(conflict => `
-      <section class="merge-conflict">
-        <h3>${conflict.location.map(esc).join(' › ')}</h3>
-        <p class="hint">${esc(conflict.reason)}</p>
-        ${conflict.original === null ? '' : `<p class="hint"><b>Original</b> ${esc(conflict.original)}</p>`}
-        <dl class="merge-values">${Object.entries(conflict.options).map(([side,value]) =>
-          `<div><dt>${esc(labels[side])}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-        <label>Resolve conflict <select data-merge-choice="${esc(conflict.id)}">
-          <option value="">Choose an option</option>
-          ${Object.keys(conflict.options).map(side => `<option value="${esc(side)}" ${conflict.choice === side ? 'selected' : ''}>${esc(labels[side])}</option>`).join('')}
-        </select></label>
-      </section>`).join('') + mods + (files ? `<details><summary>Project files (${result.files.length})</summary><ul>${files}</ul></details>` : '')
-      + (result.applyIssue ? `<p class="hint warn"><b>Apply preview</b> ${esc(result.applyIssue)}</p>` : '')
-      + (result.apply?.changed.length ? `<p class="hint warn">Apply will flag ${result.apply.changed.length} file(s) that differ from the project’s original game data.</p>` : '');
-    const copyButton = review.querySelector('[data-merge-copy]');
-    if (copyButton) copyButton.onclick = () => copyCharacters();
-    for (const select of review.querySelectorAll('[data-merge-choice]')) {
-      select.onchange = () => {
-        if (select.value) choices[select.dataset.mergeChoice] = select.value;
-        else delete choices[select.dataset.mergeChoice];
-        markChanged();
-      };
-    }
+    settled = true;
+    show();
   }
 
-  async function request(commit = false) {
-    if (busy || (commit && !reviewed) || !name.reportValidity()) return;
-    busy = true;
-    updateButtons();
-    status.classList.remove('warn');
-    status.textContent = commit ? 'Creating the merged project…' : 'Comparing the saved projects…';
-    try {
-      const result = await source.project('merge', { current, incoming, name: name.value.trim(), choices,
-        ...(commit ? { commit: true, token: plan.token } : {}) });
-      if (commit) {
-        created = result.project;
-        dialog.close();
-      } else {
-        show(result);
-        reviewed = true;
-      }
-    } catch (error) {
-      reviewed = false;
-      status.textContent = error.message;
-      status.classList.add('warn');
-    } finally {
-      busy = false;
-      updateButtons();
-    }
-  }
-
-  async function copyCharacters() {
+  async function run(work, text) {
     if (busy) return;
     busy = true;
-    updateButtons();
-    status.classList.remove('warn');
-    try {
-      const [{ copyCharactersPlan }, { stageArtImport }] = await Promise.all([import('../game/artcopycharacter.js'), import('../game/artimport.js')]);
-      const [theirs, ours, info] = await Promise.all([source.projectCharacters(incoming), source.projectCharacters(current), source.info()]);
-      const done = new Set(ours.characters.filter(c => c.copiedFrom?.project === incoming).map(c => `${c.copiedFrom.stem.toLowerCase()}:${c.copiedFrom.template}`));
-      const clashes = theirs.characters.filter(c => !done.has(`${c.stem.toLowerCase()}:${c.template}`)
-        && ours.characters.some(o => o.template === c.template || o.actor === c.actor || o.appearance === c.appearance || o.stem.toLowerCase() === c.stem.toLowerCase()));
-      if (!clashes.length) throw new Error('No incoming character shares an ID with this project.');
-      const plan = await copyCharactersPlan({ from: incoming, characters: clashes, progress: text => { status.textContent = text; } });
-      status.textContent = 'Adding the copied characters to the project…';
-      if (info.project !== current) throw new Error(`Open “${current}” to copy characters into it.`);
-      await stageArtImport(plan, { name: current, baseProject: current, dataRoot: info.dataRoot, intoOpen: true });
-      status.textContent = plan.notes.slice(0, -1).join(' ');
-    } catch (error) {
-      status.textContent = error.message;
-      status.classList.add('warn');
-      busy = false;
-      updateButtons();
-      return;
-    }
-    busy = false;
-    const note = status.textContent;
-    await request();
-    status.textContent = `${note} ${status.textContent}`;
+    say(text);
+    update();
+    try { await work(); } catch (error) { say(error.message, true); } finally { busy = false; update(); }
   }
 
-  name.oninput = markChanged;
-  inspect.onclick = () => request();
-  cancel.onclick = () => dialog.close();
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  $('form').onsubmit = event => { event.preventDefault(); request(true); };
-  for (const button of dialog.querySelectorAll('[data-merge-fill]')) {
-    button.onclick = () => {
-      for (const select of review.querySelectorAll('[data-merge-choice]')) {
-        if (select.value) continue;
-        select.value = button.dataset.mergeFill;
-        choices[select.dataset.mergeChoice] = select.value;
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (create.disabled || !name.reportValidity()) return;
+    run(async () => {
+      if (!settled || !plan.checked) await ask({ check: true });
+      if (open()) return;
+      if (plan.applyIssue && plan.applyIssue !== warned) {
+        warned = plan.applyIssue;
+        say(`This project can be made, but it can't go into the game like this yet: ${warned} Press "Create project" again to make it anyway.`, true);
+        return;
       }
-      markChanged();
-    };
-  }
+      say('Creating the project…');
+      await ask({ commit: true });
+      dialog.close();
+    }, 'Putting the projects together and checking them. This can take a minute or two…');
+  });
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  document.body.append(dialog);
   try {
     const closed = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
     dialog.showModal();
-    request();
+    run(() => ask(), 'Comparing the projects…');
     await closed;
     return created;
   } finally {

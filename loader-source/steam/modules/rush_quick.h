@@ -35,6 +35,7 @@ static uint32_t qs_print(void) {
     const uint32_t n[] = {QS_VERSION, sizeof(QsBattle), sizeof pf, sizeof ev, sizeof pw, sizeof dg, sizeof(QsSoldier), rush_data.n_rival_donors, RD_DARES, battle_capacity_unit_count()};
     return ir_hash(ir_print(), n, sizeof n);
 }
+static int qs_pending(void) { return qs.block != NULL; }
 static void qs_drop(void) { free(qs.block); qs.block = NULL; qs.bytes = 0; }
 static void qs_forget(void) { qs.count = 0; qs.list = qs.turn = qs.picked = 0; }
 

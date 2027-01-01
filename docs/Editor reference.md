@@ -114,38 +114,34 @@ To look around without any risk of writing, add `--readonly`.
 
 ## Merge projects
 
-Open the project you want to start from and choose **Files → Merge Projects…**.
-Select the incoming project, review the changes, and choose how to resolve each
-conflict. The result opens as a new saved project, ready for the usual Apply
-Project workflow. The preview checks whether the result can apply to the
-selected game installation.
+Open the project you want to start from and choose **Files → Merge Projects…**,
+or **Files → Add a standalone project…** to add the ZIP of a mod made with the
+editor. The result opens as a new saved project. Both projects stay as they are.
 
-With a matching original file, the editor can combine separate changes to
-known table fields, records and localization keys. For other files it offers
-the complete versions when both projects make edits. Keep both can assign a
-free ID to project-defined groups and sets. The editor stores originals for new
-edits so they remain available to future merges.
+**Questions.** The editor only asks where both projects changed the same thing.
+**Mine** is the open project, **Theirs** is the one you add. Answer one by one,
+for a whole group, or everything at once. The editor compares with the original
+game files, so separate changes to the same table, text list, chapter or battle
+script are combined without a question. Files that can't be compared piece by
+piece, such as a map or a picture, are offered whole.
 
-**New records with the same ID.** Projects made separately each give their new
-items, spells and abilities, equipment, classes and character sheets the first
-free ID of that project, so two projects often use the same number for different
-things. The merge gives the incoming project's clashing records the next free
-IDs (equipment and classes take an unused row, since the game can't add more)
-and carries over what points at them in the incoming changes: their texts,
-spells used by equipment, items and skills, units in battles (character sheet,
-class, equipment, items, drops) and shop rows. The review lists each record that
-moved under **Given new IDs**. If the incoming project changed something else
-that might hold the old ID, where a rewrite would be a guess, the merge says so
-and asks you to keep one project's linked files instead.
+**New things with the same number.** Projects made separately each give their
+new weapons, items, spells, skills, classes, characters, AI settings, bonus
+rewards, icons and pictures the first free number, so two projects often use the
+same one for different things. The merge gives the added project's things the
+next free numbers and carries over everything that points at them. Battles that
+both projects added get a new number too. The review lists each of them.
 
-**Characters with the same IDs.** A character's art also has sprite and
-appearance numbers. When those clash, the review offers **Copy characters from
-… into …**: it copies the incoming characters' art, portrait, menu faces, actor
-row and character sheet into the open project with new numbers (renaming files
-if the name is taken). The merge then leaves those characters out of the
-incoming side and points the incoming battles at the copies. Choose **Keep
-current** for the character art files it still lists (actor table, menu faces,
-menu portraits).
+**Integrated mods.** Some integrated mods need fixed numbers for their own
+things. If the other project has something of its own there, it moves out of the
+way. A few integrated battles need a scene file that a project can already have.
+Then **Create project** names the battle to turn off.
+
+**Check.** **Create project** first works out everything Apply Project would
+write. With many integrated mods this can take a minute or two.
+
+**Credits.** A project made from a standalone project keeps its author and link.
+The read me and mod-page text of the next standalone project list them.
 
 ## 3D map view
 

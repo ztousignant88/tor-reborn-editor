@@ -288,13 +288,13 @@ export class SceneCheck {
   }
 
   /** Before Apply: true to go on. Only problems not already accepted stop to ask. */
-  async beforeApply(project) {
-    const result = await this.run((i, n) => this.ctx.setStatus(`Checking scene ${i} of ${n} before Apply…`));
+  async beforeApply(project, what = 'Apply') {
+    const result = await this.run((i, n) => this.ctx.setStatus(`Checking scene ${i} of ${n} before ${what === 'Apply' ? 'Apply' : 'the build'}…`));
     const problems = result.findings.filter((f) => f.level === 'problem');
     const store = `scene-check:${project}`, sign = (list) => JSON.stringify(list.map((f) => `${f.file}|${f.key}`).sort());
     const accepted = new Set(JSON.parse(localStorage.getItem(store) ?? '[]'));
     if (problems.every((f) => accepted.has(`${f.file}|${f.key}`))) return true;
-    const go = await this.show(result, { apply: true });
+    const go = await this.show(result, { apply: what });
     if (go) localStorage.setItem(store, sign(problems));
     return go;
   }
@@ -311,6 +311,7 @@ export class SceneCheck {
       <div><button type="button" class="ghost" data-open="${findings.indexOf(f)}">Open</button>${f.fix ? `<button type="button" class="ghost" data-fix="${findings.indexOf(f)}">${esc(f.fix.label)}</button>` : ''}</div></div>`).join('')}</section>`).join('');
     const go = dialog.querySelector('#sc-apply');
     go.hidden = !apply;
+    if (apply) go.textContent = `${apply} anyway`;
     dialog.querySelector('#sc-close').textContent = apply ? 'Stop and fix' : 'Close';
     dialog.returnValue = '';
     return new Promise((resolve) => {

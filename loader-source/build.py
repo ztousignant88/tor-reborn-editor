@@ -22,7 +22,8 @@ def inputs(profile):
         sources += [source / 'rogue/steal_runtime.c', source / 'equip/equip_runtime.c',
                     source / 'throw/throw_reborn.c', *sorted(expansion.glob('*.c')),
                     source / 'battle_capacity/steam_battle_pilot_install.c',
-                    source / 'modules/versus_round_card.c']
+                    source / 'modules/versus_round_card.c',
+                    source / 'standalone/standalone.c']
         return [expansion], sources
     legacy = ROOT / 'legacy'
     shared = legacy / 'build/shared-inventory'

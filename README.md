@@ -1,6 +1,6 @@
 # TO:R Editor
 
-**December 31, 2026 · Rush Mode and expanded battle fixes**
+**January 1, 2027 · Build Standalone Project**
 
 A free, unofficial Windows editor for Tactics Ogre: Reborn. Edit battles, maps, cutscenes, game data, AI and art, and use Integrated Mods to configure gameplay changes per project.
 
@@ -72,7 +72,13 @@ When you add a unit in **Battles**, Save checks that the stage will load enough 
 
 **New classes in Change Class:** Make a class with **New class from this one** on a real class such as Cleric or Knight, never an "(unnamed)" row: those have no race permissions. The game only lists classes the player has unlocked and never unlocks a new one, so new classes get **Always available in Change Class** ticked; the editor's game loader then lists them. Apply the project and restart the game.
 
-**Share a project:** Zip the individual folder under `editor/projects` that contains `project.json` and `files`. The recipient extracts that folder under their own `editor/projects`, then loads and applies it. Use **Files → Merge Projects…** to review conflicts before combining edits. Review exported art packages and project files for third-party game assets before sharing them.
+**Share a project with players:** Open the project and choose **Files → Build Standalone Project…**. Enter a name, a version and a description. The editor puts one ZIP into `editor/standalone`. Players extract it beside `Tactics Ogre Reborn.exe` and start the game. They don't need the editor. The ZIP holds your changes and your own art, not the game's files. Before you get it, the editor rebuilds every file from the ZIP and compares it with what Apply writes. Rush Mode and Versus Mode are left out. The read me in the ZIP lists the integrated mods you used. Please put the same list on your mod page.
+
+**Play a standalone project:** Choose **Files → Restore originals…** first, then extract the ZIP beside the game. While it is there, the game plays it and not the project you applied. When you apply a project, the editor asks and moves the standalone mod into a **Switched off** folder beside the game.
+
+**Use somebody's standalone project:** Choose **Files → Open a standalone project…** and pick the ZIP. It opens as a project of its own that you can change, apply and build again. To put it into the project you have open, choose **Files → Add a standalone project…** instead. The result is a new project, and both stay as they are. Repeat it to add more mods. The editor only asks where both changed the same thing. The read me of the combined project names every mod in it and its author. Rush Mode and mods that weren't made with this editor can't be added.
+
+**Share a project with other authors:** Zip the individual folder under `editor/projects` that contains `project.json` and `files`. The recipient extracts that folder under their own `editor/projects`, then loads and applies it. Use **Files → Merge Projects…** to review conflicts before combining edits. Review exported art packages and project files for third-party game assets before sharing them.
 
 **Edit a game save:** Open **Files → Save Editor…** and choose a profile and slot. The save editor reads names and art from the installed game. It can edit your army, inventory, campaign records, faction reputation, shop level, and the Auto-battle and Chariot Tarot unlocks. See the [Save Editor guide](docs/Save%20Editor.md) for supported save layouts and backups.
 
